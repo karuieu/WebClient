@@ -4,7 +4,7 @@ import { encryptMessage, decryptMessage } from "@/lib/account/crypto";
 import { ensureAesKey, getUser, onSessionCleared } from "@/lib/account/session";
 import { listTools, forgetServer, type McpServer, type McpTool } from "./mcpClient";
 import { isExpiring, refreshGrant, signIn, type OAuthGrant } from "./mcpOAuth";
-import { isGoogleConnector, type ConnectorApi, type ConnectorInfo, type ConnectorRoute, type ConnectorSetup } from "./connectors";
+import { CONNECTOR_CATALOG, isGoogleConnector, type ConnectorApi, type ConnectorInfo, type ConnectorRoute, type ConnectorSetup } from "./connectors";
 import { googleRequest, googleTools } from "./googleWorkspace";
 
 const STORAGE_PREFIX = "karui-connectors:";
@@ -122,10 +122,15 @@ async function refreshToken(id: string, staleToken: string): Promise<string | nu
     const connector = (await loadConnectors({ fresh: true })).find((c) => c.id === id);
     if (!connector?.oauth || connector.signedOut) return null;
     if (connector.oauth.accessToken !== staleToken && !isExpiring(connector.oauth)) return connector.oauth.accessToken;
-    const grant = await refreshGrant(connector.oauth, connector.route);
+    const info = CONNECTOR_CATALOG.find((entry) => entry.id === connector.catalogId);
+    const grant = await refreshGrant(connector.oauth, oauthRoute(info, connector.route));
     await mutate((list) => list.map((c) => (c.id !== id ? c : grant ? { ...c, oauth: grant } : { ...c, signedOut: true })));
     return grant?.accessToken ?? null;
   });
+}
+
+function oauthRoute(info: ConnectorInfo | undefined, route: ConnectorRoute): ConnectorRoute {
+  return info?.oauthInEnclave ? "server" : route;
 }
 
 export async function serverFor(connector: UserConnector): Promise<McpServer | null> {
@@ -194,7 +199,7 @@ export async function connectCatalogConnector(input: {
   const existing = (await loadConnectors({ fresh: true })).find((c) => c.catalogId === info.id);
   signal.throwIfAborted();
   const oauth = !token && popup ? await signIn({
-    name: info.name, serverUrl: url, route, app: info.app, api: info.api, scopes: info.scopes, registration: info.registration,
+    name: info.name, serverUrl: url, route: oauthRoute(info, route), app: info.app, api: info.api, scopes: info.scopes, registration: info.registration,
     previous: existing?.url === url ? existing.oauth : undefined, credentials, popup, signal,
   }) : undefined;
   signal.throwIfAborted();

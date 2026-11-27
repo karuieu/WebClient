@@ -65,7 +65,7 @@ const ENCLAVE_NOTE = "Your browser checks which code the enclave runs before it 
 export function routeNote(c: ConnectorItem) {
   if (!c.browser) return `This connection goes through Karui's enclave. ${ENCLAVE_NOTE}`;
   if (c.route === "server") return `What ${c.name} sends passes through Karui's enclave on its way to you. ${ENCLAVE_NOTE}`;
-  if (c.app) return `Signing in goes through Karui's enclave. After that, what ${c.name} sends never passes through Karui.`;
+  if (c.app || c.oauthInEnclave) return "Sign-in and token renewal go through Karui's enclave. Tool requests go straight from your browser.";
   return `Straight from your browser. What ${c.name} sends never passes through Karui's servers.`;
 }
 

@@ -24,6 +24,7 @@ export type ConnectorInfo = {
   url: string;
   browser: boolean;
   app?: ConnectorApp;
+  oauthInEnclave?: true;
   api?: ConnectorApi;
   scopes?: string;
   registration?: "dynamic";
@@ -235,7 +236,7 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     name: "Trello",
     description: "Boards, lists and cards",
     url: "https://mcp.trello.com/v1",
-    browser: false,
+    browser: true,
     notice: {
       text: "Your Atlassian admin may need to allow karui.eu in the MCP server settings. Each connection gives access to one workspace.",
       href: "https://support.atlassian.com/trello/docs/troubleshoot-trello-mcp-connection-errors/",
@@ -258,7 +259,7 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     name: "Miro",
     description: "Whiteboards, workshop notes and diagrams",
     url: "https://mcp.miro.com/",
-    browser: false,
+    browser: true,
     notice: {
       text: "Your Miro admin may need to enable MCP on Enterprise plans. Choose the team with the boards you want to use when you sign in.",
       href: "https://developers.miro.com/docs/miro-mcp-server-frequently-asked-questions",
@@ -271,7 +272,7 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     name: "ClickUp",
     description: "Tasks, projects and workspace documents",
     url: "https://mcp.clickup.com/mcp",
-    browser: false,
+    browser: true,
     category: "business",
     abilities: [{ label: "Find tasks and documents" }, { label: "Create and update tasks", changes: true }],
   },
@@ -280,7 +281,8 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     name: "GitLab",
     description: "Repositories, merge requests and pipelines",
     url: "https://gitlab.com/api/v4/mcp",
-    browser: false,
+    browser: true,
+    oauthInEnclave: true,
     notice: {
       text: "A GitLab group owner must enable the MCP server for your top-level group. For a self-managed instance, use Add own with its MCP address.",
       href: "https://docs.gitlab.com/user/model_context_protocol/mcp_server/",
@@ -396,7 +398,7 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     name: "Outlook Mail",
     description: "Email from your Microsoft account",
     url: "https://graph.microsoft.com/v1.0/me/messages",
-    browser: false,
+    browser: true,
     app: "microsoft",
     api: "outlook-mail",
     scopes: "Mail.Read",
@@ -408,7 +410,7 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     name: "Outlook Calendar",
     description: "Meetings and events from your Microsoft account",
     url: "https://graph.microsoft.com/v1.0/me/calendarView",
-    browser: false,
+    browser: true,
     app: "microsoft",
     api: "outlook-calendar",
     scopes: "Calendars.ReadBasic",
@@ -420,7 +422,7 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     name: "OneDrive",
     description: "Personal and work files in Microsoft OneDrive",
     url: "https://graph.microsoft.com/v1.0/me/drive",
-    browser: false,
+    browser: true,
     app: "microsoft",
     api: "onedrive",
     scopes: "Files.Read",
@@ -432,7 +434,7 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     name: "SharePoint",
     description: "Sites and document libraries from your organization",
     url: "https://graph.microsoft.com/v1.0/sites",
-    browser: false,
+    browser: true,
     app: "microsoft",
     api: "sharepoint",
     scopes: "Sites.Read.All",
@@ -448,7 +450,7 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     name: "Microsoft Teams",
     description: "Teams, channels and channel messages",
     url: "https://graph.microsoft.com/v1.0/me/joinedTeams",
-    browser: false,
+    browser: true,
     app: "microsoft",
     api: "teams",
     scopes: "Team.ReadBasic.All Channel.ReadBasic.All ChannelMessage.Read.All",
