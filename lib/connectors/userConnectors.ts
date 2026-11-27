@@ -4,7 +4,7 @@ import { encryptMessage, decryptMessage } from "@/lib/account/crypto";
 import { ensureAesKey, getUser, onSessionCleared } from "@/lib/account/session";
 import { listTools, forgetServer, type McpServer, type McpTool } from "./mcpClient";
 import { isExpiring, refreshGrant, signIn, type OAuthGrant } from "./mcpOAuth";
-import type { ConnectorInfo, ConnectorRoute, GoogleConnector } from "./connectors";
+import { isGoogleConnector, type ConnectorApi, type ConnectorInfo, type ConnectorRoute, type ConnectorSetup } from "./connectors";
 import { googleRequest, googleTools } from "./googleWorkspace";
 
 const STORAGE_PREFIX = "karui-connectors:";
@@ -24,7 +24,7 @@ export type UserConnector = {
   url: string;
   route: ConnectorRoute;
   catalogId?: string;
-  api?: GoogleConnector;
+  api?: ConnectorApi;
   googleAccountId?: string;
   token?: string;
   oauth?: OAuthGrant;
@@ -157,39 +157,75 @@ export async function addConnector(input: {
   return connector;
 }
 
-// Signing in again keeps the connector's id, so projects that use it keep it.
+function catalogAddress(info: ConnectorInfo, address: string | undefined): string {
+  if (!info.setup || !("urlPlaceholder" in info.setup)) return info.url;
+  try {
+    const url = new URL(address?.trim() ?? "");
+    if (url.protocol === "https:" && !url.username && !url.password && !url.hash) return url.href;
+  } catch {}
+  throw new Error("Enter the MCP server's HTTPS address.");
+}
+
+async function connectorTools(server: McpServer, api?: ConnectorApi, verify = false): Promise<McpTool[]> {
+  if (!api) return listTools(server);
+  if (isGoogleConnector(api)) return googleTools(api);
+  const { microsoftTools, verifyMicrosoftConnection } = await import("@/lib/connectors/microsoftGraph");
+  if (verify) await verifyMicrosoftConnection(server, api);
+  return microsoftTools(api);
+}
+
 export async function connectCatalogConnector(input: {
   info: ConnectorInfo;
   route: ConnectorRoute;
-  popup: Window;
+  setup?: ConnectorSetup;
   signal: AbortSignal;
+  popup?: Window;
 }): Promise<UserConnector[]> {
-  const { info, route, popup, signal } = input;
+  const { info, route, signal, setup, popup } = input;
+  const serverSetup = setup && "address" in setup ? setup : undefined;
+  const url = catalogAddress(info, serverSetup?.address);
+  const token = serverSetup?.token.trim() || undefined;
+  if (info.setup && "tokenLabel" in info.setup && !token) throw new Error("Enter a token to connect this server.");
+  const credentials = setup && "clientId" in setup ? { clientId: setup.clientId.trim(), clientSecret: setup.clientSecret.trim() } : undefined;
+  if (info.setup && "oauth" in info.setup && (!credentials?.clientId || !credentials.clientSecret)) {
+    throw new Error("Enter the OAuth client ID and client secret from your Box admin.");
+  }
+  if (!token && !popup) throw new Error("Open the sign-in window to connect this app.");
   const existing = (await loadConnectors({ fresh: true })).find((c) => c.catalogId === info.id);
-  const oauth = await signIn({ name: info.name, serverUrl: info.url, route, app: info.app, api: info.api, scopes: info.scopes, previous: existing?.oauth, popup, signal });
   signal.throwIfAborted();
-  const tools = info.api ? googleTools(info.api) : await listTools({ url: info.url, route, token: oauth.accessToken });
+  const oauth = !token && popup ? await signIn({
+    name: info.name, serverUrl: url, route, app: info.app, api: info.api, scopes: info.scopes, registration: info.registration,
+    previous: existing?.url === url ? existing.oauth : undefined, credentials, popup, signal,
+  }) : undefined;
+  signal.throwIfAborted();
+  const server = { url, route, token: oauth?.accessToken ?? token };
+  const tools = await connectorTools(server, info.api, true);
   let googleAccountId: string | undefined;
   if (info.api === "docs") {
-    const account = await googleRequest({ url: info.url, route, token: oauth.accessToken }, "https://www.googleapis.com/drive/v3/about?fields=user(permissionId)") as { user?: { permissionId?: string } };
+    const account = await googleRequest(server, "https://www.googleapis.com/drive/v3/about?fields=user(permissionId)") as { user?: { permissionId?: string } };
     googleAccountId = account.user?.permissionId;
     if (!googleAccountId) throw new Error("Google didn't identify this Drive account. Try connecting again.");
   }
   signal.throwIfAborted();
-  const connector: UserConnector = {
-    id: existing?.id ?? crypto.randomUUID(),
-    catalogId: info.id,
-    api: info.api,
-    googleAccountId,
-    name: info.name,
-    url: info.url,
-    route,
-    oauth,
-    tools: snapshotTools(tools),
-    addedAt: existing?.addedAt ?? new Date().toISOString(),
-    documents: googleAccountId && googleAccountId === existing?.googleAccountId ? existing.documents : undefined,
-  };
-  return mutate((list) => (existing ? list.map((c) => (c.id === existing.id ? connector : c)) : [...list, connector]));
+  return mutate((list) => {
+    signal.throwIfAborted();
+    const current = list.find((c) => c.catalogId === info.id);
+    const connector: UserConnector = {
+      id: current?.id ?? crypto.randomUUID(),
+      catalogId: info.id,
+      api: info.api,
+      googleAccountId,
+      name: info.name,
+      url,
+      route,
+      oauth,
+      token,
+      tools: snapshotTools(tools),
+      addedAt: current?.addedAt ?? new Date().toISOString(),
+      documents: googleAccountId && googleAccountId === current?.googleAccountId ? current.documents : undefined,
+    };
+    return current ? list.map((c) => c.id === current.id ? connector : c) : [...list, connector];
+  });
 }
 
 export async function updateConnector(id: string, patch: Partial<Pick<UserConnector, "name" | "route" | "tools">>): Promise<UserConnector[]> {
@@ -200,7 +236,7 @@ export async function refreshConnectorTools(id: string): Promise<UserConnector[]
   const connector = (await loadConnectors()).find((c) => c.id === id);
   const server = connector && (await serverFor(connector));
   if (!server) return loadConnectors();
-  const tools = connector.api ? googleTools(connector.api) : await listTools(server);
+  const tools = await connectorTools(server, connector.api);
   return updateConnector(id, { tools: snapshotTools(tools) });
 }
 
