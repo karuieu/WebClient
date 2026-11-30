@@ -1,7 +1,6 @@
 // Helper phases run at the provider selected in settings. The chat model answers
 // at its own provider and can replace a failed helper only when both match.
 
-import { nearAICompletion } from "@/lib/enclave/nearaiClient";
 import { phalaCompletion } from "@/lib/enclave/phalaClient";
 import { type ProviderId } from "@/lib/models/providers";
 import { buildReasoningParams, getReasoningLevelsFor, templateEffort } from "@/lib/models/reasoning";
@@ -45,14 +44,13 @@ export interface HelperTurn {
 type HelperTarget = ProviderId | HelperTurn;
 
 async function complete(
-  provider: ProviderId,
   model: HelperModel,
   messages: ModelMessage[],
   tools?: ToolDefinition[],
   phase?: "compression"
 ): Promise<ToolResponse> {
   const call = { ...model, turns: messages, tools, phase, withoutBasePrompt: lacksBasePrompt(messages) };
-  return provider === "nearai" ? nearAICompletion(call) : phalaCompletion(call);
+  return phalaCompletion(call);
 }
 
 async function decide(target: HelperTarget, messages: ModelMessage[], tools?: ToolDefinition[], phase?: "compression"): Promise<ToolResponse> {
@@ -65,7 +63,7 @@ async function decide(target: HelperTarget, messages: ModelMessage[], tools?: To
 
   if (helper) {
     try {
-      const result = await complete(turn.provider, helper, messages, tools, phase);
+      const result = await complete(helper, messages, tools, phase);
       throwIfStopped(turn.signal);
       return result;
     } catch (error) {
@@ -74,7 +72,7 @@ async function decide(target: HelperTarget, messages: ModelMessage[], tools?: To
     }
   }
   if (!main) throw new Error("No model for this helper phase");
-  const result = await complete(turn.provider, main, messages, tools, phase);
+  const result = await complete(main, messages, tools, phase);
   throwIfStopped(turn.signal);
   return result;
 }
@@ -82,7 +80,7 @@ async function decide(target: HelperTarget, messages: ModelMessage[], tools?: To
 // Helper calls send the template's "low" explicitly: left unset, Qwen thinks at xhigh and GLM at max, spending a whole answer's worth of tokens on a short decision.
 export function helperReasoningParams(model: string, provider: ProviderId): Record<string, unknown> {
   const level = getReasoningLevelsFor(model, provider).find((l) => templateEffort(model, l) === "low") ?? null;
-  return buildReasoningParams(model, provider, level);
+  return buildReasoningParams(model, level);
 }
 
 type HelperModels = Partial<Record<ProviderId, { model: string; provider_model_id: string }>>;
@@ -458,7 +456,6 @@ export async function organizeMemoryE2E(
   const { block: treeBlock, shown } = serializeMemoryTree(tree);
 
   const { toolCalls } = await complete(
-    provider,
     helper,
     [
       {
@@ -540,7 +537,6 @@ export async function organizeProjectMemoryE2E(
   const projectBlock = `<project name=${JSON.stringify(project.name)}>${project.goal ? `\nGoal: ${project.goal}\n` : ""}</project>`;
 
   const { toolCalls } = await complete(
-    provider,
     helper,
     [
       { role: "system", content: `${PROJECT_MEMORY_ORGANIZE_PROMPT}\n\n<current_datetime>${new Date().toUTCString()}</current_datetime>` },
