@@ -77,7 +77,7 @@ async function decide(target: HelperTarget, messages: ModelMessage[], tools?: To
   return result;
 }
 
-// Helper calls send the template's "low" explicitly: left unset, Qwen thinks at xhigh and GLM at max, spending a whole answer's worth of tokens on a short decision.
+// Helper calls send the template's "low" explicitly: left unset, GLM thinks at max, spending a whole answer's worth of tokens on a short decision.
 export function helperReasoningParams(model: string, provider: ProviderId): Record<string, unknown> {
   const level = getReasoningLevelsFor(model, provider).find((l) => templateEffort(model, l) === "low") ?? null;
   return buildReasoningParams(model, level);
