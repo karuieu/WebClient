@@ -2,7 +2,7 @@ import { useEffect, useRef, type ComponentProps } from "react";
 import { type Message } from "@/lib/chat/chat";
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/core/api";
 import { limitOf, statusOf } from "@/lib/core/errors";
-import { isProviderVerified } from "@/lib/chat/inference";
+import { isPhalaVerified } from "@/lib/enclave/phalaClient";
 import { getModelProvider, PROVIDERS } from "@/lib/models/providers";
 import type { EnclaveState } from "@/components/app/chat/ChatView";
 import { parseMessageContent, type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
@@ -348,6 +348,6 @@ export function enclaveFor(model: string, streaming: boolean): EnclaveState | un
   if (!provider) return undefined;
   return {
     provider: PROVIDERS[provider].name,
-    state: isProviderVerified(provider) ? "verified" : streaming ? "verifying" : "unverified",
+    state: isPhalaVerified() ? "verified" : streaming ? "verifying" : "unverified",
   };
 }

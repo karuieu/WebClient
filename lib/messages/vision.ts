@@ -61,8 +61,8 @@ export async function fileToChatTextFile(file: File): Promise<ChatTextFile> {
   return { name: file.name, content };
 }
 
-// Models with image input. Keep in sync with the live catalogues. Heavy at Phala is text only.
-const IMAGE_MODELS = new Set<string>(["fast", "glm-flash"]);
+// Models with image input. Keep in sync with the live catalogues. Heavy and GLM 5.3 Uncensored are text only.
+const IMAGE_MODELS = new Set<string>(["fast", "glm-flash", "deepseek-uncensored"]);
 
 export function modelSupportsImages(modelId: string): boolean {
   return IMAGE_MODELS.has(modelId);

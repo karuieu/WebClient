@@ -40,8 +40,7 @@ import { contextBudget, estimateTokens, estimateTurnTokens, trimTurns, type Trim
 import type { SkillReference } from "@/lib/messages/skillInvocation";
 import { libraryBlock, type LibraryIndexEntry } from "@/lib/projects/projectFiles";
 import { skillsPromptBlock, type SkillForChat } from "./skills";
-import { isNearAIVerified, prewarmNearAI, streamNearAIChat } from "@/lib/enclave/nearaiClient";
-import { isPhalaVerified, prewarmPhala, streamPhalaChat } from "@/lib/enclave/phalaClient";
+import { prewarmPhala, streamPhalaChat } from "@/lib/enclave/phalaClient";
 import { API_URL, SESSION_EXPIRED_MESSAGE, apiFetch } from "@/lib/core/api";
 import { fetchSystemPrompt } from "@/lib/enclave/systemPrompt";
 import { readTheme, type Theme } from "@/lib/ui/theme";
@@ -54,10 +53,6 @@ import {
   stripTitleBlock,
   type AnswerCall,
 } from "@/lib/messages/streamTags";
-
-export function isProviderVerified(provider: ProviderId): boolean {
-  return provider === "nearai" ? isNearAIVerified() : isPhalaVerified();
-}
 
 interface CachedModel {
 
@@ -132,8 +127,7 @@ export async function ensureModelAvailable(modelId: string, provider: ProviderId
 export function prewarmProvider(modelId: string): void {
   const provider = getModelProvider(modelId);
   if (!provider) return;
-  const prewarm = provider === "phala" ? prewarmPhala : prewarmNearAI;
-  fetchModelInfo(modelId, provider).then(({ providerModelID }) => prewarm(providerModelID), () => {});
+  fetchModelInfo(modelId, provider).then(({ providerModelID }) => prewarmPhala(providerModelID), () => {});
 }
 
 export function chatModelAsHelper(modelId: string, provider: ProviderId): () => Promise<HelperModel> {
@@ -514,7 +508,7 @@ export async function streamE2EChat(
   };
 
   // Translate the thinking level here: on this path the backend never builds the request, so its buildReasoning never runs.
-  const reasoningParams = buildReasoningParams(opts.model, opts.provider, opts.reasoningEffort ?? null);
+  const reasoningParams = buildReasoningParams(opts.model, opts.reasoningEffort ?? null);
   return streamAnswer(
     opts,
     {
@@ -530,7 +524,6 @@ export async function streamE2EChat(
 // The memory note doesn't end the round; it is cut from the stream and saved once the answer is complete.
 // A round runs its call and keeps its note only once the stream client verified it.
 async function streamAnswer(opts: E2EStreamOptions, turn: AnswerTurn, onToken: (token: string) => void): Promise<E2EStreamResult> {
-  const stream = opts.provider === "nearai" ? streamNearAIChat : streamPhalaChat;
   const round = startAnswerRound(opts.webSearch);
   if (opts.forcedSkill) {
     round.selection.skillIds.push(opts.forcedSkill.id);
@@ -570,7 +563,7 @@ async function streamAnswer(opts: E2EStreamOptions, turn: AnswerTurn, onToken: (
       const callFilter = createCallFilter(filteredTags, noteFilter.push, (call) => (found.call = call));
       const turns = [...await turn.buildMessages(round, emit, followUps.reduce((sum, message) => sum + estimateTurnTokens(message), 0)), ...followUps];
       throwIfStopped(opts.signal);
-      const result = await stream(
+      const result = await streamPhalaChat(
         {
           providerModelID: turn.model.providerModelID,
           turns,
