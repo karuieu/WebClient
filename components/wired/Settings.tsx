@@ -216,6 +216,7 @@ function UsageSection({ onUpgrade }: { onUpgrade: () => void }) {
       }}
       renewalPending={billing.renewal_pending}
       onUpgrade={onUpgrade}
+      maxHref={MAX_UPGRADE_PATH}
       credits={billing.credits_usd_nanos}
       creditAmounts={CREDIT_AMOUNTS}
       creditRange={{ min: billing.credit_min_usd, max: billing.credit_max_usd }}

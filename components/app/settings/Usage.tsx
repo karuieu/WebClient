@@ -3,7 +3,7 @@
 import * as React from "react";
 import { motion, useAnimate, useReducedMotion } from "motion/react";
 import { LANDING_URL } from "@/app/siteUrl";
-import { Button } from "@/components/kit/Button";
+import { Button, ButtonLink } from "@/components/kit/Button";
 import { Dialog } from "@/components/kit/Dialog";
 import { Checkbox, Field } from "@/components/kit/Field";
 import { Segmented } from "@/components/kit/Segmented";
@@ -42,6 +42,7 @@ export type UsageSettingsProps = {
   window: UsageWindow;
   renewalPending?: boolean;
   onUpgrade?: () => void;
+  maxHref?: string;
   credits: number;
   creditAmounts: readonly number[];
   creditRange: CreditRange;
@@ -62,14 +63,19 @@ function countdown(to: string, now: number) {
   return h > 0 ? `${h}h ${pad(m)}m` : `${pad(m)}m ${pad(s)}s`;
 }
 
-const usd = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-  maximumFractionDigits: 9,
-});
+const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+const exactUSD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 9 });
+
+const NANOS_PER_CENT = 10_000_000;
 
 function formatUSD(nanos: number): string {
   return usd.format(nanos / 1_000_000_000);
+}
+
+/** Rounded down to the cent, so a balance never reads as more than it is. */
+function formatBalance(nanos: number): string {
+  return formatUSD(Math.floor(nanos / NANOS_PER_CENT) * NANOS_PER_CENT);
 }
 
 const perMillion = new Intl.NumberFormat("en-US", {
@@ -83,13 +89,14 @@ function formatRate(nanosPerToken: number): string {
   return perMillion.format(nanosPerToken / 1000);
 }
 
-function UsageCard({ plan, window: w, renewalPending }: Pick<UsageSettingsProps, "plan" | "window" | "renewalPending">) {
+function UsageCard({ plan, window: w, renewalPending, maxHref }: Pick<UsageSettingsProps, "plan" | "window" | "renewalPending" | "maxHref">) {
   const reduce = useReducedMotion();
   const [now, setNow] = React.useState<number | null>(null);
   const pct = w.limit > 0 ? Math.min(100, Math.round((w.used / w.limit) * 100)) : 0;
   const high = pct >= 80;
   const spent = formatUSD(w.used);
   const limit = formatUSD(w.limit);
+  const offerMax = plan === "pro" && maxHref && w.used >= w.limit;
 
   React.useEffect(() => {
     if (!w.resetAt) return;
@@ -99,38 +106,51 @@ function UsageCard({ plan, window: w, renewalPending }: Pick<UsageSettingsProps,
   }, [w.resetAt]);
 
   return (
-    <section className="rounded-2xl border border-line bg-elevated p-6">
-      <div className="flex items-baseline justify-between gap-4">
-        <p className="text-label text-muted">{w.label}</p>
-        <p className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{PLAN_NAMES[plan]}</p>
+    <section className="overflow-hidden rounded-2xl border border-line bg-elevated">
+      <div className="p-6">
+        <div className="flex items-baseline justify-between gap-4">
+          <p className="text-label text-muted">{w.label}</p>
+          <p className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{PLAN_NAMES[plan]}</p>
+        </div>
+        <p className="mt-5 flex items-baseline gap-2">
+          <span className="text-[2.75rem] font-medium leading-none tracking-[-0.04em] tabular-nums">{pct}%</span>
+          <span className="text-[14px] text-muted">used</span>
+        </p>
+        <div
+          role="meter"
+          aria-label={`USD used, ${w.label.toLowerCase()}`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={pct}
+          aria-valuetext={`${spent} of ${limit} USD`}
+          className="mt-5 h-2 overflow-hidden rounded-full bg-surface-2"
+        >
+          <motion.div
+            initial={reduce ? false : { width: 0 }}
+            animate={{ width: `${pct}%` }}
+            transition={{ type: "spring", bounce: 0, duration: 0.9 }}
+            className={high ? "h-full rounded-full bg-fg" : "h-full rounded-full bg-fg/45"}
+          />
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[12px] text-muted tabular-nums">
+          <span>
+            {spent} / {limit} USD
+          </span>
+          {w.resetAt && now !== null && <span>Resets in {countdown(w.resetAt, now)}</span>}
+        </div>
+        {renewalPending && <p role="status" className="mt-3 text-[13px] text-muted">Your allowance resets when your subscription renews.</p>}
       </div>
-      <p className="mt-5 flex items-baseline gap-2">
-        <span className="text-[2.75rem] font-medium leading-none tracking-[-0.04em] tabular-nums">{pct}%</span>
-        <span className="text-[14px] text-muted">used</span>
-      </p>
-      <div
-        role="meter"
-        aria-label={`USD used, ${w.label.toLowerCase()}`}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={pct}
-        aria-valuetext={`${spent} of ${limit} USD`}
-        className="mt-5 h-2 overflow-hidden rounded-full bg-surface-2"
-      >
-        <motion.div
-          initial={reduce ? false : { width: 0 }}
-          animate={{ width: `${pct}%` }}
-          transition={{ type: "spring", bounce: 0, duration: 0.9 }}
-          className={high ? "h-full rounded-full bg-fg" : "h-full rounded-full bg-fg/45"}
-        />
-      </div>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[12px] text-muted tabular-nums">
-        <span>
-          {spent} / {limit} USD
-        </span>
-        {w.resetAt && now !== null && <span>Resets in {countdown(w.resetAt, now)}</span>}
-      </div>
-      {renewalPending && <p role="status" className="mt-3 text-[13px] text-muted">Your allowance resets when your subscription renews.</p>}
+      {offerMax && (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-line bg-surface px-6 py-4">
+          <div className="min-w-0">
+            <p className="text-[14.5px] font-medium tracking-[-0.01em]">You&apos;ve used all of Pro</p>
+            <p className="mt-0.5 text-[13px] text-muted">Max raises your allowance right away, for the rest of this period too.</p>
+          </div>
+          <ButtonLink href={maxHref} arrow>
+            See Max
+          </ButtonLink>
+        </div>
+      )}
     </section>
   );
 }
@@ -278,11 +298,11 @@ export function UsageSettings(p: UsageSettingsProps) {
 
   return (
     <>
-      <UsageCard plan={p.plan} window={p.window} renewalPending={p.renewalPending} />
+      <UsageCard plan={p.plan} window={p.window} renewalPending={p.renewalPending} maxHref={p.maxHref} />
 
       <Group title="Credits" className="mt-6">
         <Row
-          label={formatUSD(p.credits)}
+          label={<span title={`Exactly ${exactUSD.format(p.credits / 1_000_000_000)}`}>{formatBalance(p.credits)}</span>}
           description="Used after your plan allowance runs out."
           control={
             <Button variant="secondary" onClick={() => setBuying(true)}>
