@@ -9,11 +9,11 @@ import { API_URL, JSON_HEADERS, apiFetch } from "@/lib/core/api";
 
 type Approval = { status: "ready"; error?: string } | { status: "submitting" } | { status: "approved" };
 
-const APPROVAL_ERROR = "Couldn't approve sign-in. Please try again.";
+const APPROVAL_ERROR = "Couldn't authorize access. Please try again.";
 
 function approvalError(status: number): string {
   if (status === 400) {
-    return "Check the code in your terminal. If it has expired or was already used, start a new CLI sign-in.";
+    return "Check the code. If it has expired or was already used, start again to get a new one.";
   }
   if (status === 429) return "Too many attempts. Wait a few minutes and try again.";
   return APPROVAL_ERROR;
@@ -56,7 +56,7 @@ function ApprovalForm({ email }: { email: string }): ReactElement {
   if (approval.status === "approved") {
     return (
       <div tabIndex={-1} ref={focusOnMount} data-focus="within">
-        <StatusView label="Karui CLI" state="success" title="Sign-in approved." text="Return to your terminal to continue." />
+        <StatusView label="Authorization" state="success" title="Access granted." text="Return to where you got the code to continue." />
       </div>
     );
   }
@@ -81,16 +81,16 @@ export default function CliAuthorizePage(): ReactElement {
   const { isInitialized, isLoggedIn, sessionVerified, user } = useSession();
 
   if (!isInitialized || !sessionVerified) {
-    return <StatusView label="Karui CLI" state="working" title="Checking your session…" />;
+    return <StatusView label="Authorization" state="working" title="Checking your session…" />;
   }
 
   if (!isLoggedIn || !user) {
     return (
       <StatusView
-        label="Karui CLI"
+        label="Authorization"
         state="error"
-        title="Sign in to approve the CLI."
-        text="After signing in, enter the one-time code shown in your terminal."
+        title="Sign in to authorize access."
+        text="After signing in, enter your one-time code."
         action={{ href: LOGIN_FOR_CLI_PATH, label: "Sign in" }}
       />
     );
