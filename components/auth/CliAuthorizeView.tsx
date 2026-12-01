@@ -7,7 +7,7 @@ import { Field } from "@/components/kit/Field";
 import { Check } from "@/components/kit/icons";
 import { Rise } from "@/components/kit/Rise";
 
-// What the backend lets the issued token do; a change to its allowed routes or lifetime has to change this text.
+// What the backend lets the issued token do; a change to its allowed routes has to change this list.
 const PERMISSIONS = [
   "Send messages to AI models, which count toward your plan’s usage",
   "See your plan, usage limits and available models",
@@ -51,10 +51,6 @@ export function CliAuthorizeView({
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-sm leading-relaxed text-muted">
-          This access can’t see your name or email, open your saved chats or change your account. It ends after 24 hours,
-          or sooner if you change or reset your password.
-        </p>
       </Rise>
       <Rise delay={0.12}>
         <form
