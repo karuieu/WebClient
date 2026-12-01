@@ -18,8 +18,12 @@ import { LogoMark } from "@/components/kit/Logo";
 import { Spinner } from "@/components/kit/Spinner";
 import { codeLanguageOf, type ArtifactType } from "@/lib/artifacts/artifacts";
 import { cx } from "@/lib/ui/cx";
+import { composerCodeBlocks } from "@/lib/ui/composerCode";
+import { composerListItems } from "@/lib/ui/composerLists";
+import { webLinks } from "@/lib/ui/webLinks";
 import { AttachmentViewer, FileTile, type ViewerAttachment } from "./AttachmentViewer";
-import { Markdown } from "./Markdown";
+import { Markdown, MessageLink } from "./Markdown";
+import { writeMentionClipboard, type CopiedPart } from "@/components/app/mentionClipboard";
 import { PageCard, type PageCardData } from "./PageCard";
 import { Processing, type ProcessingStep } from "./Processing";
 import { Preparation, type PreparationSegment } from "./Preparation";
@@ -32,8 +36,23 @@ export type UserMessageData = {
   quote?: string | null;
   images?: { src: string; name: string }[];
   files?: { name: string; content: string; meta?: string }[];
+  mentions?: MessageMention[];
   decryptionFailed?: boolean;
 };
+
+export type ArtifactMention = { at: number; label: string; kind: "artifact"; chatId: string; path: string; type: ArtifactType };
+export type MessageMention = { at: number; label: string; kind: "skill"; id: string; source: "user" | "karui" } | ArtifactMention;
+
+function splitMentions(text: string, mentions: MessageMention[] = []): (string | MessageMention)[] {
+  const parts: (string | MessageMention)[] = [];
+  let from = 0;
+  for (const mention of [...mentions].sort((a, b) => a.at - b.at)) {
+    parts.push(text.slice(from, mention.at), mention);
+    from = mention.at;
+  }
+  parts.push(text.slice(from));
+  return parts;
+}
 
 export type ArtifactData = {
   id: string;
@@ -106,14 +125,21 @@ function ActionButton({ label, onClick, children }: { label: string; onClick?: (
   );
 }
 
-function CopyButton({ text }: { text: string }) {
+function CopyButton({ text, html }: { text: string; html?: string }) {
   const [done, setDone] = React.useState(false);
   return (
     <ActionButton
       label={done ? "Copied" : "Copy"}
       onClick={async () => {
         try {
-          await navigator.clipboard.writeText(text);
+          if (html) {
+            await navigator.clipboard.write([new ClipboardItem({
+              "text/plain": new Blob([text], { type: "text/plain" }),
+              "text/html": new Blob([html], { type: "text/html" }),
+            })]);
+          } else {
+            await navigator.clipboard.writeText(text);
+          }
           setDone(true);
           setTimeout(() => setDone(false), 1600);
         } catch {}
@@ -144,9 +170,87 @@ function Undecryptable() {
   );
 }
 
-export function UserMessage({ message, enter = true }: { message: UserMessageData; enter?: boolean }) {
+function linkMessageText(text: string): React.ReactNode {
+  const parts: React.ReactNode[] = [];
+  let offset = 0;
+  for (const { start, end, href } of webLinks(text)) {
+    parts.push(text.slice(offset, start), <MessageLink href={href} key={start}>{text.slice(start, end)}</MessageLink>);
+    offset = end;
+  }
+  if (parts.length === 0) return text;
+  parts.push(text.slice(offset));
+  return parts;
+}
+
+/**
+ * Shows the list items the composer formats the way the composer and the answers show lists. Like the composer, a line
+ * with a mention is not a list item. `renderInline` draws the rest of the text, with the mentions inside it.
+ */
+function userMessageText(text: string, mentionAts: number[], renderInline: (from: number, to: number) => React.ReactNode): React.ReactNode {
+  const parts: React.ReactNode[] = [];
+  let offset = 0;
+  for (const { start, markerStart, markerEnd, end } of composerListItems(text, composerCodeBlocks(text), mentionAts)) {
+    const marker = text.slice(markerStart, markerEnd).trimEnd();
+    const bullet = /^[-*+]/.test(marker);
+    parts.push(
+      <React.Fragment key={`text-${offset}`}>{renderInline(offset, start)}</React.Fragment>,
+      <span key={`item-${start}`} className="flex [&+&]:mt-1.5">
+        <span className="shrink-0 whitespace-pre">{text.slice(start, markerStart)}</span>
+        <span className="min-w-6 shrink-0 whitespace-pre pr-1.5 text-right text-muted">
+          {bullet ? <><span className="text-subtle">•</span>{marker.slice(1)}</> : <span className="font-mono text-[0.85em]">{marker}</span>}
+        </span>
+        <span className="min-w-0">{renderInline(markerEnd, end)}</span>
+      </span>,
+    );
+    offset = end + (text[end] === "\n" ? 1 : 0);
+  }
+  if (parts.length === 0) return renderInline(0, text.length);
+  parts.push(<React.Fragment key={`text-${offset}`}>{renderInline(offset, text.length)}</React.Fragment>);
+  return parts;
+}
+
+export function UserMessage({ message, enter = true, onOpenArtifact }: { message: UserMessageData; enter?: boolean; onOpenArtifact?: (mention: ArtifactMention) => void }) {
   const reduce = useReducedMotion();
   const [previewed, setPreviewed] = React.useState<number | null>(null);
+  const parts = splitMentions(message.text, message.mentions);
+  const mentions = parts.filter((part) => typeof part !== "string");
+  const renderMention = (part: MessageMention, key: string): React.ReactNode => {
+    if (part.kind === "skill") return <span key={key} className="text-link">{part.label}</span>;
+    if (!onOpenArtifact) return <span key={key} className="text-link underline decoration-link/40 underline-offset-[3px]">{part.label}</span>;
+    return (
+      // A span, not a button: a button wraps as one block and breaks the line around a long title.
+      <span
+        key={key}
+        role="button"
+        tabIndex={0}
+        title={`Open ${part.label}`}
+        onClick={() => onOpenArtifact(part)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          onOpenArtifact(part);
+        }}
+        className="cursor-pointer rounded-[3px] text-link underline decoration-link/40 underline-offset-[3px] transition-[text-decoration-color] duration-150 hover:decoration-link focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+      >
+        {part.label}
+      </span>
+    );
+  };
+  let nextMention = 0;
+  const renderInline = (from: number, to: number): React.ReactNode[] => {
+    const nodes: React.ReactNode[] = [];
+    for (let mention = mentions[nextMention]; mention && mention.at <= to; mention = mentions[++nextMention]) {
+      nodes.push(<React.Fragment key={`text-${from}`}>{linkMessageText(message.text.slice(from, mention.at))}</React.Fragment>, renderMention(mention, `mention-${nextMention}`));
+      from = mention.at;
+    }
+    nodes.push(<React.Fragment key={`text-${from}`}>{linkMessageText(message.text.slice(from, to))}</React.Fragment>);
+    return nodes;
+  };
+  const copied = writeMentionClipboard(parts.map((part): CopiedPart => {
+    if (typeof part === "string") return part;
+    if (part.kind === "skill") return { kind: "skill", id: part.id, source: part.source, label: part.label };
+    return { kind: "artifact", chatId: part.chatId, path: part.path, title: part.label, type: part.type };
+  }));
   const attachments: ViewerAttachment[] = [
     ...(message.images ?? []).map((img) => ({ kind: "image" as const, ...img })),
     ...(message.files ?? []).map((f) => ({ kind: "file" as const, ...f })),
@@ -183,7 +287,7 @@ export function UserMessage({ message, enter = true }: { message: UserMessageDat
 
       <div className="flex max-w-[85%] items-end gap-1">
         <div className="opacity-0 transition-opacity duration-150 group-hover/msg:opacity-100 group-focus-within/msg:opacity-100">
-          {!message.decryptionFailed && <CopyButton text={message.text} />}
+          {!message.decryptionFailed && <CopyButton text={copied.text} html={message.mentions?.length ? copied.html : undefined} />}
         </div>
         <div className="min-w-0 origin-bottom-right rounded-[20px] rounded-br-md bg-surface-2 px-4 py-2.5 text-[0.9375rem] leading-relaxed">
           {message.decryptionFailed ? (
@@ -193,7 +297,7 @@ export function UserMessage({ message, enter = true }: { message: UserMessageDat
               {message.quote && (
                 <p className="mb-2 line-clamp-3 border-l-2 border-line-strong pl-3 text-[13.5px] text-muted">{message.quote}</p>
               )}
-              <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.text}</p>
+              <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{userMessageText(message.text, mentions.map(({ at }) => at), renderInline)}</p>
             </>
           )}
         </div>
