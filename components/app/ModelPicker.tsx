@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Check, ChevronDown, Lock } from "@/components/kit/icons";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Lock } from "@/components/kit/icons";
 import { Sheet } from "@/components/kit/Sheet";
 import { useMediaQuery } from "@/components/kit/useMounted";
 import { Segmented } from "@/components/kit/Segmented";
@@ -34,6 +34,11 @@ function Badge({ children, solid }: { children: React.ReactNode; solid?: boolean
   );
 }
 
+type Page = "main" | "more";
+
+// The panel opens above the trigger: its mb-2 plus a gap to the window's top edge.
+const PANEL_GAP = 20;
+
 export function ModelPicker({
   options,
   value,
@@ -55,8 +60,12 @@ export function ModelPicker({
 }) {
   const [open, setOpen] = React.useState(false);
   const [hover, setHover] = React.useState<string | null>(null);
+  const [page, setPage] = React.useState<Page>("main");
+  const [maxHeight, setMaxHeight] = React.useState<number>();
   const rootRef = React.useRef<HTMLDivElement>(null);
   const sheetRef = React.useRef<HTMLDivElement>(null);
+  // Set when the user moves between pages, so focus follows; opening the picker leaves focus alone.
+  const focusAfterPageChange = React.useRef(false);
   const mobile = useMediaQuery("(max-width: 639px)");
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const reduce = useReducedMotion();
@@ -65,7 +74,6 @@ export function ModelPicker({
   const current = options.find((o) => o.id === value) ?? options[0];
   const main = options.filter((o) => !o.more);
   const more = options.filter((o) => o.more);
-  const [showMore, setShowMore] = React.useState(!!current?.more);
   const efforts = current?.efforts ?? [];
   const effortLabel = efforts.find((e) => e.value === effort)?.label;
 
@@ -88,6 +96,38 @@ export function ModelPicker({
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
+
+  React.useLayoutEffect(() => {
+    if (!open || mobile) return;
+    const measure = () => setMaxHeight((triggerRef.current?.getBoundingClientRect().top ?? 0) - PANEL_GAP);
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [open, mobile]);
+
+  const goTo = (next: Page) => {
+    focusAfterPageChange.current = true;
+    setHover(null);
+    setPage(next);
+  };
+
+  const focusPage = (el: HTMLDivElement | null) => {
+    if (!el || !focusAfterPageChange.current) return;
+    focusAfterPageChange.current = false;
+    const target =
+      page === "more"
+        ? (el.querySelector<HTMLElement>('[aria-selected="true"]') ?? el.querySelector<HTMLElement>('[role="option"]'))
+        : el.querySelector<HTMLElement>("[data-more-models]");
+    target?.focus({ preventScroll: true });
+  };
+
+  const highlight = (
+    <motion.span
+      layoutId={`model-picker-highlight-${page}`}
+      transition={spring}
+      className={cx("absolute inset-0 [border-radius:inherit]", menuStyles.selected)}
+    />
+  );
 
   const row = (o: ModelOption, locked = false) => {
     const selected = o.id === current?.id;
@@ -112,9 +152,7 @@ export function ModelPicker({
             locked ? "cursor-default" : "cursor-pointer",
           )}
         >
-          {lit && !locked && (
-            <motion.span layoutId="model-picker-highlight" transition={spring} className={cx("absolute inset-0 [border-radius:inherit]", menuStyles.selected)} />
-          )}
+          {lit && !locked && highlight}
           <span className={cx("relative min-w-0 flex-1", locked && "opacity-50")}>
             <span className="flex items-center gap-2">
               <span className="truncate text-sm font-medium tracking-[-0.01em]">{o.name}</span>
@@ -144,72 +182,99 @@ export function ModelPicker({
     </div>
   );
 
+  const mainPage = (
+    <>
+      {!mobile && <p className="text-label px-3 pb-2 pt-2.5 text-muted">Model</p>}
+      <ul role="listbox" aria-label="Model" className="flex flex-col">
+        {main.map((o) => row(o, o.pro && moreLocked))}
+      </ul>
+      {more.length > 0 && (
+        <button
+          type="button"
+          data-more-models
+          onPointerEnter={() => setHover("__more")}
+          onFocus={() => setHover("__more")}
+          onClick={() => goTo("more")}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowRight") goTo("more");
+          }}
+          className={cx(menuStyles.row, "mt-1 cursor-pointer items-center py-2.5 text-muted hover:text-fg focus-visible:outline-offset-0 max-sm:py-3")}
+        >
+          {!mobile && (hover === "__more" || (!hover && current?.more)) && highlight}
+          <span className="relative shrink-0 text-sm tracking-[-0.01em]">More models</span>
+          <span className="relative min-w-0 flex-1 truncate text-right text-[12.5px] text-fg">{current?.more ? current.name : ""}</span>
+          {moreLocked && (
+            <span className="relative">
+              <Badge solid>Pro</Badge>
+            </span>
+          )}
+          <ChevronRight className="relative size-3.5" />
+        </button>
+      )}
+    </>
+  );
+
+  const morePage = (
+    <div
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft") goTo("main");
+      }}
+    >
+      <button
+        type="button"
+        onPointerEnter={() => setHover("__back")}
+        onFocus={() => setHover("__back")}
+        onClick={() => goTo("main")}
+        className={cx(menuStyles.row, "cursor-pointer items-center gap-1.5 py-2 text-muted hover:text-fg focus-visible:outline-offset-0")}
+      >
+        {!mobile && hover === "__back" && highlight}
+        <ChevronLeft className="relative size-3.5" />
+        <span className="text-label relative">More models</span>
+      </button>
+      <ul role="listbox" aria-label="More models" className="flex flex-col">
+        {more.map((o) => row(o, moreLocked))}
+      </ul>
+      {moreLocked && (
+        <div className="mx-1.5 mb-1 mt-1.5 flex items-center justify-between gap-3 rounded-xl bg-surface px-3 py-2.5">
+          <p className="text-[12.5px] leading-snug text-muted">Included with Pro.</p>
+          {onUpgrade && (
+            <button
+              type="button"
+              onClick={onUpgrade}
+              className="h-7 shrink-0 cursor-pointer rounded-full bg-inverse px-3 text-xs font-medium text-on-inverse transition-[opacity,transform] duration-150 hover:opacity-85 active:scale-[0.97]"
+            >
+              Upgrade
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
   const body = (
     <>
       {fixed ? (
         fixedHead
       ) : (
-        <div className="p-1.5" onPointerLeave={() => setHover(null)}>
-          {!mobile && <p className="text-label px-3 pb-2 pt-2.5 text-muted">Model</p>}
-          <ul role="listbox" aria-label="Model" className="flex flex-col">
-            {main.map((o) => row(o, o.pro && moreLocked))}
-          </ul>
-
-          {more.length > 0 && (
-            <>
-              <button
-                type="button"
-                aria-expanded={showMore}
-                onPointerEnter={() => setHover("__more")}
-                onFocus={() => setHover("__more")}
-                onClick={() => setShowMore((s) => !s)}
-                className="relative mt-1 flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-muted transition-colors duration-150 hover:text-fg focus-visible:outline-offset-0"
-              >
-                {!mobile && hover === "__more" && (
-                  <motion.span layoutId="model-picker-highlight" transition={spring} className={cx("absolute inset-0 [border-radius:inherit]", menuStyles.selected)} />
-                )}
-                <span className="relative flex-1 tracking-[-0.01em]">More models</span>
-                <span className="relative">
-                  <Badge solid>Pro</Badge>
-                </span>
-                <ChevronDown
-                  className={cx("relative size-3.5 transition-transform duration-300 ease-out-soft", showMore && "rotate-180")}
-                />
-              </button>
-
-              <AnimatePresence initial={false}>
-                {showMore && (
-                  <motion.div
-                    key="more"
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0, transition: { duration: 0.18 } }}
-                    transition={{ type: "spring", bounce: 0, duration: 0.38 }}
-                    className="overflow-hidden"
-                  >
-                    <ul role="listbox" aria-label="More models" className="flex flex-col">
-                      {more.map((o) => row(o, moreLocked))}
-                    </ul>
-                    {moreLocked && (
-                      <div className="mx-1.5 mb-1 mt-1.5 flex items-center justify-between gap-3 rounded-xl bg-surface px-3 py-2.5">
-                        <p className="text-[12.5px] leading-snug text-muted">Included with Pro.</p>
-                        {onUpgrade && (
-                          <button
-                            type="button"
-                            onClick={onUpgrade}
-                            className="h-7 shrink-0 cursor-pointer rounded-full bg-inverse px-3 text-xs font-medium text-on-inverse transition-[opacity,transform] duration-150 hover:opacity-85 active:scale-[0.97]"
-                          >
-                            Upgrade
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </>
-          )}
-        </div>
+        <motion.div
+          layoutScroll
+          className="relative min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain p-1.5"
+          onPointerLeave={() => setHover(null)}
+        >
+          <AnimatePresence mode="popLayout" initial={false}>
+            {/* Opacity only: a moving page would make the highlight measure its layout animation mid-slide. */}
+            <motion.div
+              ref={focusPage}
+              key={page}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.12, ease: "easeOut" }}
+            >
+              {page === "more" ? morePage : mainPage}
+            </motion.div>
+          </AnimatePresence>
+        </motion.div>
       )}
 
       <AnimatePresence initial={false}>
@@ -220,7 +285,7 @@ export function ModelPicker({
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ type: "spring", bounce: 0, duration: 0.35 }}
-            className="overflow-hidden"
+            className="shrink-0 overflow-hidden"
           >
             <div className="border-t border-line p-3">
               <p className="text-label mb-2.5 px-0.5 text-muted">Thinking</p>
@@ -272,7 +337,7 @@ export function ModelPicker({
         aria-controls={panelId}
         onClick={() => {
           if (!open) {
-            setShowMore(!!current?.more);
+            setPage(current?.more ? "more" : "main");
             setHover(null);
           }
           setOpen((o) => !o);
@@ -296,7 +361,8 @@ export function ModelPicker({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.98, transition: { duration: 0.14 } }}
             transition={spring}
-            className={cx(menuStyles.panel, "absolute bottom-full right-0 z-50 mb-2 w-[min(340px,calc(100vw-2rem))] origin-bottom-right overflow-hidden")}
+            style={{ maxHeight }}
+            className={cx(menuStyles.panel, "absolute bottom-full right-0 z-50 mb-2 flex w-[min(340px,calc(100vw-2rem))] origin-bottom-right flex-col overflow-hidden")}
           >
             {body}
           </motion.div>

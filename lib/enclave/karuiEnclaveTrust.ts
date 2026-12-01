@@ -71,11 +71,8 @@ export const AMD_ROOTS: Record<string, AmdRoots> = {
 // the old and the new one before the image changes, and drop the old one in the release after. While the list is
 // empty the app refuses every enclave.
 export const ACCEPTED_MEASUREMENTS: string[] = [
-  // Enclave repo commit 9ba7fdf on a Milan processor.
-  "34c14d0ad48cc85a0b009e59a01aaec390d77e1e15f3056fa1b2f97d073e51ffac10a293d49bb4c500ceb65ec7316895",
+  // Enclave repo commit 46718d6 on a Milan processor.
+  "cdb185d5e8fd79c9d2e62c71719c504e8e48bba0b33f27a58e08d160a69d874ee90f56ff91bc09c116048bcdf667180c",
+  // Enclave repo commit f163c06 on a Milan processor.
+  "c796842acbb269eae776cd39b79441407cccec489d620be316ba3fced985caf4b13bcbd9b85c1c2c7f77ff858ba07bb6",
 ];
-
-// Whether connectors on Karui's route go through the enclave. Until a build is accepted they keep going through our
-// server, so the app can be released at any time; the first accepted measurement moves them to the enclave for good,
-// with no way back when the enclave is down. NEXT_PUBLIC_ENCLAVE_DEV=1 does the same for a local enclave run with -dev.
-export const ENCLAVE_IN_USE = ACCEPTED_MEASUREMENTS.length > 0 || process.env.NEXT_PUBLIC_ENCLAVE_DEV === "1";

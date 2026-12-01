@@ -3,72 +3,40 @@
 
 import { accountSettingKey } from "@/lib/account/session";
 
-export type ProviderId = "nearai" | "phala";
-
-export interface ProviderModel {
-  name: string;
-  region: string;
-  tier?: "light" | "heavy";
-}
+export type ProviderId = "phala";
 
 export interface ProviderInfo {
   id: ProviderId;
   name: string;
-
-  description: string;
-
-  tag: string;
-
-  models: ProviderModel[];
+  models: { name: string; tier: "light" | "heavy" }[];
   links: string[];
 }
 
-// Adding a provider means an entry here and in ALL_PROVIDERS.
 export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   phala: {
     id: "phala",
     name: "Phala",
-    description:
-      "Messages are encrypted in your browser to Phala's gateway. Light and Heavy can continue to Tinfoil's enclaves; the Gemma helper runs through NEAR AI's gateway. Your browser checks that Phala's gateway runs on genuine Intel TDX hardware, but doesn't yet pin which release of its code that is.",
-    tag: "USA",
     models: [
-      { name: "DeepSeek V4.1 Flash", region: "USA", tier: "light" },
-      { name: "GLM 5.3", region: "USA", tier: "heavy" },
+      { name: "DeepSeek V4.1 Flash", tier: "light" },
+      { name: "GLM 5.3", tier: "heavy" },
     ],
     links: ["https://phala.com/", "https://tinfoil.sh/"],
-  },
-  nearai: {
-    id: "nearai",
-    name: "NEAR AI",
-    description:
-      "Each message is encrypted in your browser to the model's own enclave key. Your browser checks that NEAR AI's gateway and the model run on genuine Intel TDX hardware, but doesn't yet pin which release of their code that is.",
-    tag: "USA",
-    models: [
-      { name: "GLM 5.3 Flash", region: "USA", tier: "light" },
-    ],
-    links: ["https://near.ai/"],
   },
 };
 
 export const HELPER_PROVIDER: ProviderId = "phala";
 
-export const ALL_PROVIDERS: ProviderId[] = ["phala", "nearai"];
-
-export const PRO_ONLY_PROVIDERS: ReadonlySet<ProviderId> = new Set<ProviderId>([]);
-
 // Mirror of the backend's offerings. Drift here sends a model to a provider that does not serve it.
-export const MODEL_PROVIDERS: Record<string, ProviderId[]> = {
-  fast: ["phala"],
-  smart: ["phala"],
-  "glm-flash": ["nearai"],
+export const MODEL_PROVIDERS: Record<string, ProviderId> = {
+  fast: "phala",
+  smart: "phala",
+  "glm-flash": "phala",
+  "glm-uncensored": "phala",
+  "deepseek-uncensored": "phala",
 };
 
-function providerAllowed(provider: ProviderId): boolean {
-  return !PRO_ONLY_PROVIDERS.has(provider);
-}
-
 export function getModelProvider(modelId: string): ProviderId | null {
-  return (MODEL_PROVIDERS[modelId] ?? []).find(providerAllowed) ?? null;
+  return MODEL_PROVIDERS[modelId] ?? null;
 }
 
 export function isModelAvailable(modelId: string): boolean {

@@ -1,5 +1,6 @@
 "use client";
 
+import { isPaidTier } from "@/lib/account/plan";
 import * as React from "react";
 import { notFound, useRouter } from "next/navigation";
 import {
@@ -49,7 +50,8 @@ import { ChatView, type HeaderProject } from "@/components/app/chat/ChatView";
 import { DropOverlay } from "@/components/app/DropOverlay";
 import { useComposer } from "./useComposer";
 import { LibraryContext } from "./useLibrary";
-import { artifactPanelOf, enclaveFor, errorText, pendingQuestions, resetTime, toViewData, useFollowNewVersions, type ShownArtifact, type Streaming } from "./messageView";
+import { artifactPanelOf, enclaveFor, errorText, pendingQuestions, resetTime, toViewData, useFollowNewVersions, type CardImages, type ShownArtifact, type Streaming } from "./messageView";
+import { useCardImageLoader } from "./useCardImages";
 import type { ProjectLibrary } from "./ProjectScreen";
 import { useGoogleDocsExport } from "./useGoogleDocsExport";
 
@@ -293,16 +295,19 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
   const [savedHere, setSavedHere] = React.useState<ReadonlyMap<string, string>>(new Map());
   const [savingArtifact, setSavingArtifact] = React.useState<string | null>(null);
   const libraryPaths = project?.library.paths;
-  const { data, artifacts } = React.useMemo(
+  const [cardImages, setCardImages] = React.useState<CardImages>(new Map());
+  const { data, artifacts, imageAddresses } = React.useMemo(
     () =>
       toViewData(
         visibleMessages(messages, selection),
         stream,
         { saved: savedSkills, saving: savingSkill },
         libraryPaths ? { paths: libraryPaths, savedHere, saving: savingArtifact } : undefined,
+        cardImages,
       ),
-    [messages, selection, stream, savedSkills, savingSkill, libraryPaths, savedHere, savingArtifact],
+    [messages, selection, stream, savedSkills, savingSkill, libraryPaths, savedHere, savingArtifact, cardImages],
   );
+  useCardImageLoader(imageAddresses, setCardImages);
 
   // Saved skills are only needed to label drafted ones, so a chat without drafts never loads them.
   const hasSkillDrafts = data.some((m) => m.role === "assistant" && !!m.skills?.length);
@@ -318,7 +323,7 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
     const fields = { name: draft.name.trim(), description: draft.description.trim(), content: draft.content.trim() };
     if (!skillFits(fields)) return showError("This skill is too long to save. Ask Karui to shorten it.");
     const { existing } = draftStatus(fields, savedSkills);
-    const limit = SKILL_COUNT_LIMIT[getUser()?.tier === "pro" ? "pro" : "free"];
+    const limit = SKILL_COUNT_LIMIT[isPaidTier(getUser()?.tier) ? "pro" : "free"];
     if (!existing && savedSkills.length >= limit) return showError(`You can keep up to ${limit} skills. Delete one in Workspace to save this one.`);
     setSavingSkill(draft.id);
     try {
