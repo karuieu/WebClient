@@ -101,7 +101,7 @@ export async function getCompressionQuota(): Promise<CompressionQuota> {
 const quotaCooldownUntil = new Map<string, number>();
 const QUOTA_COOLDOWN_MS = 15 * 60 * 1000;
 
-// Detected by status, falling back to the message text: the NEAR AI and Phala clients report the 429 differently.
+// Detected by status, falling back to the message text.
 function isQuotaExhausted(error: unknown): boolean {
   if (typeof error === "object" && error !== null && "status" in error) {
     if ((error as { status?: unknown }).status === 429) return true;

@@ -21,18 +21,8 @@ export class RateLimitError extends Error {
   }
 }
 
-/**
- * The limit an error reports, from wherever it carries it: our RateLimitError,
- * or the headers of the OpenAI SDK's APIError on the NEAR AI path (that SDK
- * keeps a failed response's status and headers but not the body's fields).
- */
 export function limitOf(error: unknown): { code?: string; resetAt?: string } {
-  if (error instanceof RateLimitError) return { code: error.code, resetAt: error.resetAt };
-  const headers = (error as { headers?: unknown } | null)?.headers;
-  if (headers instanceof Headers) {
-    return { code: headers.get("x-karui-error") ?? undefined, resetAt: headers.get("x-karui-reset-at") ?? undefined };
-  }
-  return {};
+  return error instanceof RateLimitError ? { code: error.code, resetAt: error.resetAt } : {};
 }
 
 export function statusOf(error: unknown): number | undefined {

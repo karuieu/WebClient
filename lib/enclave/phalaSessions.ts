@@ -39,7 +39,7 @@ async function routesToVerifiedTinfoil(id: string, fingerprint: string): Promise
   );
 }
 
-// Empty when the gateway has no Tinfoil host for the model (Qwen runs on Phala's own); the proxy then picks one.
+// Empty when the gateway has no Tinfoil host for the model; the proxy then picks one.
 export async function tinfoilSessionIds(model: string): Promise<string[]> {
   const now = Date.now() / 1000;
   const cached = pinned.get(model);

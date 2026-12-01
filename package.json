@@ -9,7 +9,6 @@
     "lint": "eslint . --max-warnings 0"
   },
   "dependencies": {
-    "@nearai/inference-sdk": "0.2.1",
     "@phala/aci-verifier": "0.7.3",
     "@tinfoilsh/verifier": "1.4.0",
     "cap-widget": "0.1.63",
