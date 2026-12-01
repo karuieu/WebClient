@@ -2,17 +2,20 @@
 // read a web page (<fetch_url>), call the user's connectors (<connector_call>) and leave a memory note. The browser runs each call and the model
 // continues with the result.
 
+import { isPaidTier } from "@/lib/account/plan";
 import { getUser } from "@/lib/account/session";
 import { loadConnectors, serverFor, type UserConnector, type UserConnectorTool } from "@/lib/connectors/userConnectors";
 import { callTool, readResource, SignInRequired } from "@/lib/connectors/mcpClient";
 import { callGoogleTool } from "@/lib/connectors/googleWorkspace";
+import { isGoogleConnector } from "@/lib/connectors/connectors";
 import type { LibraryIndexEntry } from "@/lib/projects/projectFiles";
 import { getToolApprovalMode, requestToolApproval } from "@/lib/connectors/toolApproval";
 import { type MemoryFileForChat } from "./memory";
 import { type SkillSource } from "./skills";
 import { type MemoryWriteRequest } from "./helperPhases";
 import { blockJSON, SEARCH_UNAVAILABLE_NOTICE_KIND, toolCallFailedNotice, type ToolCallFailure } from "@/lib/messages/messageBlocks";
-import { API_URL, apiFetch } from "@/lib/core/api";
+import { enclaveCall, EnclaveRefused } from "@/lib/enclave/karuiEnclave";
+import { parsePageCard } from "@/lib/messages/pageCard";
 import { throwIfStopped } from "@/lib/core/errors";
 import type { AnswerCall, CallProblem, CallTag } from "@/lib/messages/streamTags";
 
@@ -37,12 +40,13 @@ export interface ContextIndex {
   skills: SkillIndexEntry[];
   // Notes and documents written earlier in a normal chat, by path.
   chat: LibraryIndexEntry[];
+  artifactVersions?: { id: string; artifact: number; title: string; version: number }[];
 }
 
-type ContextKind = "memory" | "library" | "skill" | "chat";
+type ContextKind = "memory" | "library" | "skill" | "chat" | "artifactVersion";
 
 // "c" is taken by connector tool names.
-const ALIAS_PREFIX: Record<ContextKind, string> = { memory: "m", library: "f", skill: "s", chat: "a" };
+const ALIAS_PREFIX: Record<ContextKind, string> = { memory: "m", library: "f", skill: "s", chat: "a", artifactVersion: "h" };
 
 const aliasOf = (kind: ContextKind, i: number): string => `${ALIAS_PREFIX[kind]}${i + 1}`;
 
@@ -50,7 +54,7 @@ const aliasOf = (kind: ContextKind, i: number): string => `${ALIAS_PREFIX[kind]}
 export type ContextAliases = Map<string, { kind: ContextKind; id: string; label?: string }>;
 
 export function contextAliases(index: ContextIndex): ContextAliases {
-  const lists: Array<[ContextKind, { id: string }[]]> = [["memory", index.memory], ["library", index.library], ["skill", index.skills], ["chat", index.chat]];
+  const lists: Array<[ContextKind, { id: string }[]]> = [["memory", index.memory], ["library", index.library], ["skill", index.skills], ["chat", index.chat], ["artifactVersion", index.artifactVersions ?? []]];
   return new Map(lists.flatMap(([kind, items]) => items.map((item, i) => {
     const label = kind === "memory" ? [index.memory[i].category, index.memory[i].name].filter(Boolean).join(" / ") : undefined;
     return [aliasOf(kind, i), { kind, id: item.id, label }] as const;
@@ -62,6 +66,7 @@ export interface ContextSelection {
   libraryIds: string[];
   skillIds: string[];
   chatIds: string[];
+  artifactVersionIds?: string[];
 }
 
 // Unknown aliases are dropped: the model may invent or misspell them.
@@ -71,6 +76,7 @@ export function readContext(value: string, aliases: ContextAliases, selection: C
     library: [...selection.libraryIds],
     skill: [...selection.skillIds],
     chat: [...selection.chatIds],
+    artifactVersion: [...(selection.artifactVersionIds ?? [])],
   };
   const loaded: string[] = [];
   for (const alias of new Set(value.split(/[\s,]+/))) {
@@ -80,7 +86,13 @@ export function readContext(value: string, aliases: ContextAliases, selection: C
     ids[entry.kind].push(entry.id);
     loaded.push(alias);
   }
-  return { selection: { memoryIds: ids.memory, libraryIds: ids.library, skillIds: ids.skill, chatIds: ids.chat }, loaded };
+  return {
+    selection: {
+      memoryIds: ids.memory, libraryIds: ids.library, skillIds: ids.skill, chatIds: ids.chat,
+      ...(ids.artifactVersion.length ? { artifactVersionIds: ids.artifactVersion } : {}),
+    },
+    loaded,
+  };
 }
 
 export function memoryBlock(files: MemoryFileForChat[], ids: string[]): string {
@@ -118,10 +130,10 @@ const READ_RESOURCE: UserConnectorTool = {
   readOnly: true,
 };
 
-// Pro only; a connector that was signed out waits until the user signs in again. A project limits them to its own picks.
+// Paid plans only; a connector that was signed out waits until the user signs in again. A project limits them to its own picks.
 export async function loadConnectorTools(allowedIds?: string[]): Promise<Map<string, ConnectorTool>> {
   const tools = new Map<string, ConnectorTool>();
-  if ((getUser()?.tier ?? "free") !== "pro") return tools;
+  if (!isPaidTier(getUser()?.tier)) return tools;
   const connectors = (await loadConnectors().catch(() => [] as UserConnector[])).filter(
     (c) => !c.signedOut && (!allowedIds || allowedIds.includes(c.id))
   );
@@ -168,6 +180,10 @@ const CHAT_FILE_RULES =
   "<chat_files_index> lists the notes, documents and code files written earlier in this chat (id, path, size, title). The latest version of each is usually in the conversation above; " +
   "load one only when you need it and its latest version isn't there.";
 
+const ARTIFACT_VERSION_RULES =
+  "<artifact_version_index> lists older versions of artifacts the user referenced. The current versions are already in <referenced_artifacts>. " +
+  "Use <read> with a version entry's id when the user asks about an earlier version or wants to compare versions.";
+
 const CALL_FORMAT = '<connector_call>{"name":"<tool name>","arguments":{...}}</connector_call>';
 
 const CONNECTOR_RULES =
@@ -190,18 +206,22 @@ function indexBlocks(index: ContextIndex): string[] {
     index.library.length > 0 ? `<library_index>\n${index.library.map((f, i) => `<file id="${aliasOf("library", i)}" path=${JSON.stringify(f.path)} size="${f.size}">${f.preview}</file>`).join("\n")}\n</library_index>` : "",
     index.skills.length > 0 ? `<skill_index>\n${index.skills.map((s, i) => `<skill id="${aliasOf("skill", i)}" name=${JSON.stringify(s.name)}${s.source === "karui" ? ' from="Karui"' : ""}>${s.description}</skill>`).join("\n")}\n</skill_index>` : "",
     index.chat.length > 0 ? `<chat_files_index>\n${index.chat.map((f, i) => `<file id="${aliasOf("chat", i)}" path=${JSON.stringify(f.path)} size="${f.size}">${f.preview}</file>`).join("\n")}\n</chat_files_index>` : "",
+    index.artifactVersions?.length ? `<artifact_version_index>\n${index.artifactVersions.map((entry, i) => JSON.stringify({
+      id: aliasOf("artifactVersion", i), artifact: entry.artifact, title: entry.title, version: entry.version,
+    })).join("\n").replace(/</g, "\\u003c")}\n</artifact_version_index>` : "",
   ];
 }
 
 // Stable within a turn, so it sits above the loaded context in the prompt.
 export function answerToolsBlock(index: ContextIndex, connectorTools: Map<string, ConnectorTool>, memoryNotes: boolean): string {
-  const hasIndex = index.memory.length + index.library.length + index.skills.length + index.chat.length > 0;
+  const hasIndex = index.memory.length + index.library.length + index.skills.length + index.chat.length + (index.artifactVersions?.length ?? 0) > 0;
   const rules = [
     hasIndex ? READ_RULES : "",
     index.memory.length > 0 ? MEMORY_RULES : "",
     index.library.length > 0 ? LIBRARY_RULES : "",
     index.skills.length > 0 ? SKILL_RULES : "",
     index.chat.length > 0 ? CHAT_FILE_RULES : "",
+    index.artifactVersions?.length ? ARTIFACT_VERSION_RULES : "",
     connectorTools.size > 0 ? CONNECTOR_RULES : "",
     memoryNotes ? MEMORY_NOTE_RULES : "",
   ].filter(Boolean);
@@ -355,22 +375,17 @@ interface SearchResult {
 
 type SearchUnavailable = { reason: "limit"; resetAt?: string } | { reason: "exhausted" | "error" };
 
+const SEARCH_EXHAUSTED_CODE = "search_exhausted";
+
+// The query is sealed to Karui's enclave, which asks the search provider. There is no route around it: when the enclave
+// can't be reached or verified, the answer goes on without search.
 async function runSearch(query: string): Promise<{ results: SearchResult[]; unavailable?: SearchUnavailable }> {
   try {
-    const response = await apiFetch(`${API_URL}/api/ai/search`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query }),
-    });
-    if (response.status === 429) {
-      const data = (await response.json().catch(() => ({}))) as { reset_at?: string };
-      return { results: [], unavailable: { reason: "limit", resetAt: data.reset_at } };
-    }
-    if (!response.ok) return { results: [], unavailable: { reason: "error" } };
-    const data = (await response.json()) as { results?: SearchResult[]; exhausted?: boolean };
-    if (data.exhausted) return { results: [], unavailable: { reason: "exhausted" } };
-    return { results: data.results ?? [] };
-  } catch {
+    const { results } = await enclaveCall<{ results: SearchResult[] }>("search", { query });
+    return { results };
+  } catch (error) {
+    if (error instanceof EnclaveRefused && error.status === 429) return { results: [], unavailable: { reason: "limit", resetAt: error.resetAt } };
+    if (error instanceof EnclaveRefused && error.code === SEARCH_EXHAUSTED_CODE) return { results: [], unavailable: { reason: "exhausted" } };
     return { results: [], unavailable: { reason: "error" } };
   }
 }
@@ -408,24 +423,19 @@ interface FetchedPage {
   title: string;
   text: string;
   truncated?: boolean;
+  /** The enclave's card, kept as sent once parsePageCard accepts it. */
+  card?: unknown;
 }
 
-// The server answers a failed page with a short reason meant for the model; 429 means the per-minute limit is spent.
+// The enclave reads the page, so our server sees neither its address nor its text. A failed page comes back as a short
+// reason meant for the model; 429 means the per-minute limit is spent.
 async function fetchPage(url: string): Promise<{ page: FetchedPage } | { error: string; limited: boolean }> {
   try {
-    const response = await apiFetch(`${API_URL}/api/ai/fetch`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url }),
-    });
-    const data = (await response.json().catch(() => ({}))) as Partial<FetchedPage> & { error?: unknown };
-    if (response.ok && typeof data.text === "string") {
-      return { page: { url: data.url || url, title: data.title ?? "", text: data.text, truncated: data.truncated } };
-    }
-    if (response.status === 429) return { error: "too many pages in a short time", limited: true };
-    return { error: typeof data.error === "string" ? data.error : "the page didn't respond", limited: false };
-  } catch {
-    return { error: "the page didn't respond", limited: false };
+    const page = await enclaveCall<FetchedPage>("fetch", { url });
+    return { page: { ...page, url: page.url || url, card: parsePageCard(page.card) ? page.card : undefined } };
+  } catch (error) {
+    if (error instanceof EnclaveRefused && error.status === 429) return { error: "too many pages in a short time", limited: true };
+    return { error: error instanceof Error ? error.message : "the page didn't respond", limited: false };
   }
 }
 
@@ -444,7 +454,7 @@ async function runFetchCall(url: string, round: AnswerRound, ctx: AnswerCallCont
     return `Couldn't read ${url}: ${result.error}. Don't guess what the page says.`;
   }
   const { page } = result;
-  ctx.emit(`<fetched_page>${blockJSON({ url: page.url, title: page.title, status: "ok" })}</fetched_page>`);
+  ctx.emit(`<fetched_page>${blockJSON({ url: page.url, title: page.title, status: "ok", card: page.card })}</fetched_page>`);
   if (!page.text.trim()) return `${page.url} has no readable text; it may need JavaScript. Don't guess what the page says.`;
   round.untrusted = true;
   // A page that closes the tag itself could pass off the rest as our text.
@@ -502,7 +512,9 @@ async function approveAndCall(entry: ConnectorTool, args: Record<string, unknown
     throwIfStopped(signal);
     if (!server) throw new SignInRequired();
     const result = connector.api
-      ? await callGoogleTool(server, connector.api, { name: tool.name, args })
+      ? isGoogleConnector(connector.api)
+        ? await callGoogleTool(server, connector.api, { name: tool.name, args })
+        : await (await import("@/lib/connectors/microsoftGraph")).callMicrosoftTool(server, connector.api, { name: tool.name, args })
       : entry.readsResource
       ? { text: await readResource(server, String(args.uri)), isError: false }
       : await callTool(server, tool.name, args);

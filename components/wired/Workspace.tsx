@@ -1,5 +1,6 @@
 "use client";
 
+import { isPaidTier } from "@/lib/account/plan";
 import * as React from "react";
 import { PRICING_URL } from "@/app/siteUrl";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -123,7 +124,7 @@ function SkillsSection({ onCreateWithKarui }: { onCreateWithKarui: () => void })
     <SkillsSettings
       skills={skills}
       karuiSkills={karuiSkills}
-      limits={{ ...SKILL_LIMITS, skills: SKILL_COUNT_LIMIT[user?.tier === "pro" ? "pro" : "free"] }}
+      limits={{ ...SKILL_LIMITS, skills: SKILL_COUNT_LIMIT[isPaidTier(user?.tier) ? "pro" : "free"] }}
       onCreate={async (fields) => {
         try {
           put(await createSkill(fields));
@@ -179,6 +180,7 @@ function connectorItems(connectors: UserConnector[], clientIds: Record<string, s
     const mine = connectors.find((c) => c.catalogId === info.id);
     return {
       ...info,
+      url: mine?.url ?? info.url,
       status: !mine ? "available" : mine.signedOut ? "expired" : "connected",
       route: mine?.route ?? defaultRoute(info),
       abilities: mine && info.api !== "docs" ? abilitiesOf(mine) : info.abilities,
@@ -207,7 +209,7 @@ function ConnectorsSection({ onUpgrade }: { onUpgrade: () => void }) {
   const [connectors, setConnectors] = React.useState<UserConnector[] | null>(null);
   const [clientIds, setClientIds] = React.useState<Record<string, string>>({});
   const [approval, setApproval] = React.useState<ToolApprovalMode>(() => getToolApprovalMode());
-  const locked = (user?.tier ?? "free") !== "pro";
+  const locked = !isPaidTier(user?.tier);
 
   React.useEffect(() => {
     loadConnectors()
@@ -242,17 +244,18 @@ function ConnectorsSection({ onUpgrade }: { onUpgrade: () => void }) {
         await addConnector(c);
         setConnectors(await loadConnectors());
       }}
-      onConnect={async (id, route, signal) => {
+      onConnect={async (id, route, signal, setup) => {
         const info = CONNECTOR_CATALOG.find((c) => c.id === id);
         if (!info) return;
-        const popup = openSignInWindow();
-        if (!popup) throw new ConnectError("Your browser blocked the sign-in window. Allow pop-ups for Karui and try again.");
+        const needsPopup = !info.setup || "oauth" in info.setup;
+        const popup = needsPopup ? openSignInWindow() : undefined;
         try {
-          setConnectors(await connectCatalogConnector({ info, route, popup, signal }));
+          if (needsPopup && !popup) throw new Error("Your browser blocked the sign-in window. Allow pop-ups for Karui and try again.");
+          setConnectors(await connectCatalogConnector({ info, route, signal, setup, popup: popup ?? undefined }));
         } catch (error) {
           throw new ConnectError(error instanceof Error ? error.message : `Couldn't connect ${info.name}.`, info.notice?.href);
         } finally {
-          popup.close();
+          popup?.close();
         }
       }}
       onRoute={(id, route) => {

@@ -16,6 +16,7 @@ import { throwIfStopped } from "@/lib/core/errors";
 import { thinkingSince } from "@/lib/messages/streamTags";
 import { type AnswerActivity } from "./answerTools";
 import type { SkillReference } from "@/lib/messages/skillInvocation";
+import type { ArtifactReference } from "@/lib/messages/artifactReference";
 
 export type StreamPhase = "streaming" | "saving" | "done" | "error";
 
@@ -23,7 +24,7 @@ export interface ChatStreamState {
   phase: StreamPhase;
   kind: "send" | "retry";
   userMessage: Message | null;
-  request: { content: string; model: ModelType; images: ChatImage[]; files: ChatTextFile[]; skill?: SkillReference };
+  request: { content: string; model: ModelType; images: ChatImage[]; files: ChatTextFile[]; skill?: SkillReference; artifacts?: ArtifactReference[] };
   content: string;
   activity: AnswerActivity | null;
   thinkingSince: number | null;
@@ -84,6 +85,7 @@ export function startSendStream(opts: {
   images?: ChatImage[];
   files?: ChatTextFile[];
   skill?: SkillReference;
+  artifacts?: ArtifactReference[];
   discard?: string[];
   ready?: Promise<void>;
 }): boolean {
@@ -93,7 +95,7 @@ export function startSendStream(opts: {
     phase: "streaming",
     kind: "send",
     userMessage: opts.userMessage,
-    request: { content: opts.content, model: opts.model, images: opts.images ?? [], files: opts.files ?? [], ...(opts.skill ? { skill: opts.skill } : {}) },
+    request: { content: opts.content, model: opts.model, images: opts.images ?? [], files: opts.files ?? [], ...(opts.skill ? { skill: opts.skill } : {}), ...(opts.artifacts?.length ? { artifacts: opts.artifacts } : {}) },
     content: "",
     activity: null,
     thinkingSince: null,
@@ -144,6 +146,7 @@ export function startSendStream(opts: {
         signal,
         opts.discard ?? [],
         opts.skill,
+        opts.artifacts,
       );
       if (wantAiTitle && !titleCaptured) {
         void fallbackTitleChat(chatId, opts.content, imageNames);

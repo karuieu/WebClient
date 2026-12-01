@@ -17,6 +17,10 @@ export type UsageWindow = {
   resetAt?: string | null;
 };
 
+type Plan = "free" | "pro" | "max";
+
+const PLAN_NAMES: Record<Plan, string> = { free: "Free", pro: "Pro", max: "Max" };
+
 /** Rates are USD nanos per token. */
 export type RateRow = { key: string; name: string; meta: string; input: number; cachedInput: number; output: number };
 
@@ -25,14 +29,23 @@ export type RatesState = { state: "loading" } | { state: "error" } | { state: "r
 /** Whole US dollars. */
 export type CreditRange = { min: number; max: number };
 
+/** Karui's fee on top of the credits: a percentage with a minimum in cents. */
+export type CreditFee = { percent: number; minCents: number };
+
+/** Mirrors the backend's creditFeeCents. */
+function creditFeeCents(amountUSD: number, fee: CreditFee): number {
+  return Math.max(Math.floor((amountUSD * 100 * fee.percent) / 100), fee.minCents);
+}
+
 export type UsageSettingsProps = {
-  plan: "free" | "pro";
+  plan: Plan;
   window: UsageWindow;
   renewalPending?: boolean;
   onUpgrade?: () => void;
   credits: number;
   creditAmounts: readonly number[];
   creditRange: CreditRange;
+  creditFee: CreditFee;
   onBuyCredits: (amountUSD: number) => void;
   buyingCredits?: boolean;
   rates: RatesState;
@@ -89,7 +102,7 @@ function UsageCard({ plan, window: w, renewalPending }: Pick<UsageSettingsProps,
     <section className="rounded-2xl border border-line bg-elevated p-6">
       <div className="flex items-baseline justify-between gap-4">
         <p className="text-label text-muted">{w.label}</p>
-        <p className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{plan === "pro" ? "Pro" : "Free"}</p>
+        <p className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{PLAN_NAMES[plan]}</p>
       </div>
       <p className="mt-5 flex items-baseline gap-2">
         <span className="text-[2.75rem] font-medium leading-none tracking-[-0.04em] tabular-nums">{pct}%</span>
@@ -127,6 +140,7 @@ function BuyCreditsDialog({
   onClose,
   amounts,
   range,
+  fee,
   onBuy,
   buying,
 }: {
@@ -134,6 +148,7 @@ function BuyCreditsDialog({
   onClose: () => void;
   amounts: readonly number[];
   range: CreditRange;
+  fee: CreditFee;
   onBuy: (amountUSD: number) => void;
   buying?: boolean;
 }) {
@@ -145,6 +160,8 @@ function BuyCreditsDialog({
   const amount = Number(input);
   const valid = input !== "" && amount >= range.min && amount <= range.max;
   const amountError = input !== "" && !valid ? `Enter a whole amount from $${range.min} to $${range.max}.` : null;
+  const feeCents = valid ? creditFeeCents(amount, fee) : 0;
+  const total = usd.format(amount + feeCents / 100);
 
   // A disabled button gets no clicks, so its wrapper catches them and points at the box still to tick.
   const pointAtConsent = () => {
@@ -165,7 +182,7 @@ function BuyCreditsDialog({
           </Button>
           <span onClick={pointAtConsent} className="select-none">
             <Button loading={buying} disabled={!valid || !consent} onClick={() => onBuy(amount)}>
-              {valid ? `Pay $${amount}` : "Pay"}
+              {valid ? `Pay ${total}` : "Pay"}
             </Button>
           </span>
         </>
@@ -181,7 +198,7 @@ function BuyCreditsDialog({
             data-autofocus
             value={input}
             onChange={(e) => setInput(e.target.value.replace(/\D/g, ""))}
-            hint={`$${range.min} to $${range.max}`}
+            hint={valid ? `${usd.format(amount)} of credits + ${usd.format(feeCents / 100)} fee. VAT is added at checkout.` : `$${range.min} to $${range.max}`}
             error={amountError}
           />
           <Segmented
@@ -303,8 +320,10 @@ export function UsageSettings(p: UsageSettingsProps) {
         onClose={() => setBuying(false)}
         amounts={p.creditAmounts}
         range={p.creditRange}
+        fee={p.creditFee}
         onBuy={p.onBuyCredits}
-        buying={p.buyingCredits}      />
+        buying={p.buyingCredits}
+      />
     </>
   );
 }

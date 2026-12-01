@@ -27,15 +27,15 @@ There is no bug bounty. If you'd like, we'll credit you publicly in the fix.
 In scope:
 
 - the encryption path in the browser (`lib/account/crypto.ts`, `lib/account/session.ts`, `lib/account/recovery.ts`),
-- end-to-end inference to the enclaves (`lib/chat/inference.ts`, `lib/enclave/nearaiClient.ts`,
-  `lib/enclave/phalaClient.ts`), including attestation checks,
+- end-to-end inference to the enclaves (`lib/chat/inference.ts`, `lib/enclave/phalaClient.ts`),
+  including attestation checks,
 - anything in this app that sends plaintext anywhere other than an attested enclave,
 - the Karui API and server: reports are welcome by email, although that code is not public,
 - anything that lets someone read or change another user's data.
 
 Out of scope:
 
-- the inference providers' own infrastructure (NEAR AI and Phala enclaves): report to them,
+- the inference providers' own infrastructure (Phala, Tinfoil and Privatemode enclaves): report to them,
 - attacks that need physical access to the user's device,
 - automated scanner output without a confirmed impact,
 - a missing header or flag without a shown abuse scenario,

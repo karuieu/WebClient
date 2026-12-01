@@ -27,7 +27,7 @@ export function Segmented<T extends string>({
   const [pill, setPill] = React.useState<{ x: number; width: number } | null>(null);
 
   // Re-measure when the options change too: another model's levels resize the buttons while the value can stay
-  // (Off exists for GLM and Qwen), and the group keeps its width, so the observer doesn't fire.
+  // (Off exists for GLM and DeepSeek), and the group keeps its width, so the observer doesn't fire.
   const layout = options.map((o) => `${o.value}:${o.label}`).join("|");
 
   // Measure button offsets within the group; shared layoutId positions drift inside animated dialogs.

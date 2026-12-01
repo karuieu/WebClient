@@ -1,5 +1,6 @@
 "use client";
 
+import { isPaidTier } from "@/lib/account/plan";
 import * as React from "react";
 import { notFound, useRouter } from "next/navigation";
 import {
@@ -10,6 +11,7 @@ import {
   invalidateSummaryForMessage,
   MessageSaveError,
   NotFoundError,
+  readReferencedArtifact,
   setChatMemory,
   type Message,
   type ModelType,
@@ -26,6 +28,7 @@ import { clearPendingFocus, peekPendingFocus, subscribePendingFocus } from "@/li
 import { clearSearchTerms, markSearchTerms } from "@/lib/search/searchHighlight";
 import { packMessageContent, type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
 import type { SkillReference } from "@/lib/messages/skillInvocation";
+import type { ArtifactReference } from "@/lib/messages/artifactReference";
 import { downloadArtifact } from "@/lib/artifacts/artifacts";
 import { saveArtifactToLibrary } from "@/lib/projects/projectFiles";
 import { toBlockquote } from "@/lib/messages/messageBlocks";
@@ -40,14 +43,15 @@ import {
   updateSkill,
   type Skill,
 } from "@/lib/chat/skills";
-import type { ArtifactData, SkillDraftData } from "@/components/app/chat/Messages";
+import type { ArtifactData, ArtifactMention, SkillDraftData } from "@/components/app/chat/Messages";
 import { useTabTitle } from "@/lib/ui/tabTitle";
 import { useToast } from "@/components/Toast";
 import { ChatView, type HeaderProject } from "@/components/app/chat/ChatView";
 import { DropOverlay } from "@/components/app/DropOverlay";
 import { useComposer } from "./useComposer";
 import { LibraryContext } from "./useLibrary";
-import { artifactPanelOf, enclaveFor, errorText, pendingQuestions, resetTime, toViewData, useFollowNewVersions, type Streaming } from "./messageView";
+import { artifactPanelOf, enclaveFor, errorText, pendingQuestions, resetTime, toViewData, useFollowNewVersions, type CardImages, type ShownArtifact, type Streaming } from "./messageView";
+import { useCardImageLoader } from "./useCardImages";
 import type { ProjectLibrary } from "./ProjectScreen";
 import { useGoogleDocsExport } from "./useGoogleDocsExport";
 
@@ -79,6 +83,7 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
   const [gate, setGate] = React.useState<{ required: boolean; quota: CompressionQuota | null }>({ required: false, quota: null });
   const [compressing, setCompressing] = React.useState(false);
   const [openArtifact, setOpenArtifact] = React.useState<string | null>(null);
+  const [mentioned, setMentioned] = React.useState<{ id: string; artifact: ShownArtifact } | null>(null);
   const [memoryOn, setMemoryOn] = React.useState(true);
   const [loadedProjectId, setLoadedProjectId] = React.useState<string | undefined>();
   // The send path reads memory_enabled from the server, so a message sent right
@@ -126,7 +131,7 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
   React.useEffect(() => clearSearchTerms, [chatId]);
 
   const send = React.useCallback(
-    (content: string, model: ModelType, images: ChatImage[], files: ChatTextFile[], webSearch: boolean, skill?: SkillReference): boolean => {
+    (content: string, model: ModelType, images: ChatImage[], files: ChatTextFile[], webSearch: boolean, skill?: SkillReference, artifacts?: ArtifactReference[]): boolean => {
       if (getChatStream(chatId)?.error instanceof MessageSaveError) {
         showError("Save this reply before sending another message.");
         return false;
@@ -140,12 +145,12 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
         chat_id: chatId,
         tokens: 0,
         role: "user",
-        content: packMessageContent(content, images, files, skill),
+        content: packMessageContent(content, images, files, skill, artifacts),
         model,
         created_at: new Date().toISOString(),
         pinned: false,
       };
-      if (!startSendStream({ chatId, content, model, history, webSearch, userMessage, images, files, skill, discard, ready: memorySave.current })) return false;
+      if (!startSendStream({ chatId, content, model, history, webSearch, userMessage, images, files, skill, artifacts, discard, ready: memorySave.current })) return false;
       setQuote(null);
       clearQuoted();
       clearSearchTerms();
@@ -161,7 +166,7 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
     const typed = composer.message;
     const content = quote ? `${toBlockquote(quote)}\n\n${typed}`.trim() : typed;
     const { images, files, webSearch } = composer;
-    if (send(content, model, images, files, webSearch, composer.skill)) composer.reset();
+    if (send(content, model, images, files, webSearch, composer.skill, composer.artifacts)) composer.reset();
   }
 
   React.useEffect(() => {
@@ -203,7 +208,7 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
       const um = st.userMessage;
       if (um) {
         setMessages((prev) => prev.filter((m) => m.id !== um.id));
-        if (st.kind === "send") restoreComposer(st.request.content, st.request.skill);
+        if (st.kind === "send") restoreComposer(st.request.content, st.request.skill, st.request.artifacts);
       }
       if (!(st.error instanceof StoppedError)) {
         showError(errorText(st.error, st.kind === "send" ? "Failed to send message" : "Failed to retry"));
@@ -253,7 +258,7 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
     pendingRef.current = null;
     if (p.webSearch) setComposerWebSearch(true);
     setComposerModel(p.model);
-    send(p.content, p.model, p.images ?? [], p.files ?? [], !!p.webSearch, p.skill);
+    send(p.content, p.model, p.images ?? [], p.files ?? [], !!p.webSearch, p.skill, p.artifacts);
   }, [loading, send, setComposerModel, setComposerWebSearch]);
 
   const refreshGate = React.useCallback(async () => {
@@ -290,16 +295,19 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
   const [savedHere, setSavedHere] = React.useState<ReadonlyMap<string, string>>(new Map());
   const [savingArtifact, setSavingArtifact] = React.useState<string | null>(null);
   const libraryPaths = project?.library.paths;
-  const { data, artifacts } = React.useMemo(
+  const [cardImages, setCardImages] = React.useState<CardImages>(new Map());
+  const { data, artifacts, imageAddresses } = React.useMemo(
     () =>
       toViewData(
         visibleMessages(messages, selection),
         stream,
         { saved: savedSkills, saving: savingSkill },
         libraryPaths ? { paths: libraryPaths, savedHere, saving: savingArtifact } : undefined,
+        cardImages,
       ),
-    [messages, selection, stream, savedSkills, savingSkill, libraryPaths, savedHere, savingArtifact],
+    [messages, selection, stream, savedSkills, savingSkill, libraryPaths, savedHere, savingArtifact, cardImages],
   );
+  useCardImageLoader(imageAddresses, setCardImages);
 
   // Saved skills are only needed to label drafted ones, so a chat without drafts never loads them.
   const hasSkillDrafts = data.some((m) => m.role === "assistant" && !!m.skills?.length);
@@ -315,7 +323,7 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
     const fields = { name: draft.name.trim(), description: draft.description.trim(), content: draft.content.trim() };
     if (!skillFits(fields)) return showError("This skill is too long to save. Ask Karui to shorten it.");
     const { existing } = draftStatus(fields, savedSkills);
-    const limit = SKILL_COUNT_LIMIT[getUser()?.tier === "pro" ? "pro" : "free"];
+    const limit = SKILL_COUNT_LIMIT[isPaidTier(getUser()?.tier) ? "pro" : "free"];
     if (!existing && savedSkills.length >= limit) return showError(`You can keep up to ${limit} skills. Delete one in Workspace to save this one.`);
     setSavingSkill(draft.id);
     try {
@@ -329,9 +337,24 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
     }
   };
 
-  const current = openArtifact ? artifacts.get(openArtifact) : undefined;
+  const current = openArtifact ? (mentioned?.id === openArtifact ? mentioned.artifact : artifacts.get(openArtifact)) : undefined;
   const googleDocsExport = useGoogleDocsExport(openArtifact, current);
   useFollowNewVersions(current, setOpenArtifact);
+
+  // An artifact of this chat opens at its latest card, with its versions; one from elsewhere opens as read now.
+  const openMention = async ({ chatId: source, path, label, type }: ArtifactMention) => {
+    const card = source === chatId ? [...artifacts.values()].find((a) => a.file?.path === path)?.file?.latestCard : undefined;
+    if (card) return setOpenArtifact(card);
+    const id = `mention:${source}:${path}`;
+    try {
+      const { reference, current } = await readReferencedArtifact({ chatId: source, path, title: label, type });
+      if (!current) throw new Error("unavailable");
+      setMentioned({ id, artifact: { title: reference.title, type: reference.type, content: current.content, path } });
+      setOpenArtifact(id);
+    } catch {
+      showError(`Couldn't open “${label}”.`);
+    }
+  };
 
   // An artifact in the Library opens there, at its latest version; one that isn't opens from the message.
   const openArtifactData = (a: ArtifactData) => {
@@ -467,6 +490,7 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
         focusMessageId={focus?.messageId}
         onFocusShown={onFocusShown}
         onOpenArtifact={openArtifactData}
+        onOpenMention={(mention) => void openMention(mention)}
         onDownloadArtifact={(a) => {
           const art = artifacts.get(a.id);
           if (art) downloadArtifact(art);

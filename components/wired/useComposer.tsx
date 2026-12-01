@@ -13,18 +13,24 @@ import {
 } from "@/lib/models/reasoning";
 import { getMemorySettings } from "@/lib/chat/memory";
 import { IMAGES_UNSUPPORTED_NOTE, MAX_IMAGES_PER_MESSAGE, MAX_TEXT_FILES_PER_MESSAGE, modelSupportsImages } from "@/lib/messages/vision";
-import { TEXT_FILE_ACCEPT, useFileDrop, useImageAttachments, useTextFileAttachments } from "@/lib/ui/attachments";
+import { pastedTextFile, TEXT_FILE_ACCEPT, useFileDrop, useImageAttachments, useTextFileAttachments } from "@/lib/ui/attachments";
 import { useToast } from "@/components/Toast";
 import type { Composer, ComposerAttachment } from "@/components/app/Composer";
 import type { ModelOption } from "@/components/app/ModelPicker";
 import type { ComposerSkills, SelectedSkill, SkillCatalog } from "@/components/app/ComposerCommands";
 import { getSkillsForChat, SKILLS_UPDATED_EVENT } from "@/lib/chat/skills";
 import { getProject } from "@/lib/projects/projects";
-import { insertSkillCommand, skillCommandName, type SkillReference } from "@/lib/messages/skillInvocation";
+import { skillCommandName, type SkillReference } from "@/lib/messages/skillInvocation";
+import { readMentions, writeMentions } from "@/lib/messages/mentions";
+import { splitQuote } from "@/lib/messages/messageBlocks";
+import type { ArtifactReference } from "@/lib/messages/artifactReference";
+import { useArtifactMentions } from "./useArtifactMentions";
 
 const MAIN = ["fast", "smart"] as const;
 const EXTRA: { id: string; name: string; description: string }[] = [
-  { id: "glm-flash", name: "GLM 5.3 Flash", description: "Fast reasoning model on NEAR AI" },
+  { id: "glm-flash", name: "GLM 5.3 Flash", description: "Fast reasoning model on Privatemode" },
+  { id: "glm-uncensored", name: "GLM 5.3 Uncensored", description: "Heavy's model with fewer refusals" },
+  { id: "deepseek-uncensored", name: "DeepSeek V4.1 Flash Uncensored", description: "Light's model with fewer refusals" },
 ];
 const ALL = [...MAIN, ...EXTRA.map((m) => m.id)];
 
@@ -50,8 +56,10 @@ export function buildModelOptions(): ModelOption[] {
   ];
 }
 
-export function useComposer({ onSubmit, fixedModel, skillsEnabled = false, projectId }: { onSubmit: () => void; fixedModel?: boolean; skillsEnabled?: boolean; projectId?: string | null }) {
+export function useComposer({ onSubmit, fixedModel, skillsEnabled = false, artifactsEnabled = skillsEnabled, projectId }: { onSubmit: () => void; fixedModel?: boolean; skillsEnabled?: boolean; artifactsEnabled?: boolean; projectId?: string | null }) {
   const { showError } = useToast();
+  const artifactMentions = useArtifactMentions(artifactsEnabled);
+  const setArtifacts = artifactMentions.setSelected;
   const [text, setTextValue] = React.useState("");
   const scope = skillsEnabled ? projectId ?? "" : null;
   const [skillState, setSkillState] = React.useState<{ scope: string | null; catalog: SkillCatalog; selected: SelectedSkill | null }>({ scope: null, catalog: { status: "loading" }, selected: null });
@@ -64,15 +72,25 @@ export function useComposer({ onSubmit, fixedModel, skillsEnabled = false, proje
   const setText = React.useCallback((value: string) => {
     setTextValue(value);
     setSkillState((state) => ({ ...state, selected: null }));
-  }, []);
-  const restore = React.useCallback((content: string, reference?: SkillReference) => {
+    setArtifacts([]);
+  }, [setArtifacts]);
+  const restore = React.useCallback((content: string, reference?: SkillReference, artifacts: ArtifactReference[] = []) => {
     const catalog = skillStateRef.current?.catalog;
     const skill = reference && catalog?.status === "ready" ? catalog.items.find((item) => item.id === reference.id && item.source === reference.source) : undefined;
-    const command = skill ? skillCommandName(skill.name) : "";
-    const at = skill ? content.indexOf(command) : -1;
-    setTextValue(at >= 0 ? content.slice(0, at) + content.slice(at + command.length) : content);
-    setSkillState((state) => ({ ...state, selected: skill && at >= 0 ? { skill, at } : null }));
-  }, []);
+    // Offsets count the typed text, which follows the quote.
+    const base = content.length - splitQuote(content).text.length;
+    const read = readMentions(content, [
+      { at: skill && reference?.at !== undefined ? base + reference.at : -1, label: skill ? skillCommandName(skill.name) : "" },
+      ...artifacts.map(({ at, title }) => ({ at: at === undefined ? -1 : base + at, label: `@${title}` })),
+    ]);
+    const [skillAt, ...artifactAts] = read.offsets;
+    setTextValue(read.text);
+    setSkillState((state) => ({ ...state, selected: skill && skillAt !== null ? { skill, at: skillAt } : null }));
+    setArtifacts(artifacts.flatMap(({ chatId, path, title, type }, i) => {
+      const at = artifactAts[i];
+      return at === null ? [] : [{ artifact: { chatId, path, title, type }, at }];
+    }));
+  }, [setArtifacts]);
 
   React.useEffect(() => {
     if (scope === null) return;
@@ -161,6 +179,7 @@ export function useComposer({ onSubmit, fixedModel, skillsEnabled = false, proje
         ? "This skill is no longer available in this chat. Remove it or choose another."
         : undefined,
     } satisfies ComposerSkills,
+    artifacts: artifactMentions.props,
     attachments,
     accept: imagesOn ? `image/*,${TEXT_FILE_ACCEPT}` : TEXT_FILE_ACCEPT,
     fileAccept: TEXT_FILE_ACCEPT,
@@ -176,9 +195,12 @@ export function useComposer({ onSubmit, fixedModel, skillsEnabled = false, proje
     },
     onPaste: (e) => {
       const files = Array.from(e.clipboardData?.files ?? []);
-      if (files.length) {
+      const pasted = files.length === 0 && docs.files.length < MAX_TEXT_FILES_PER_MESSAGE
+        ? pastedTextFile(e.clipboardData.getData("text/plain"))
+        : undefined;
+      if (files.length || pasted) {
         e.preventDefault();
-        addAny(files);
+        addAny(pasted ? [pasted] : files);
       }
     },
     webSearch: { on: webSearch, onToggle: () => setWebSearch((w) => !w) },
@@ -197,11 +219,21 @@ export function useComposer({ onSubmit, fixedModel, skillsEnabled = false, proje
     },
   };
 
+  const selectedArtifacts = artifactMentions.selected;
+  const written = writeMentions(text, [
+    ...(selectedSkill ? [{ at: selectedSkill.at, label: skillCommandName(selectedSkill.skill.name) }] : []),
+    ...selectedArtifacts.map(({ artifact, at }) => ({ at, label: `@${artifact.title}` })),
+  ]);
+  const artifactOffsets = written.offsets.slice(selectedSkill ? 1 : 0);
+
   return {
     props,
     text,
-    message: selectedSkill ? insertSkillCommand(text, selectedSkill.skill.name, selectedSkill.at) : text.trim(),
-    skill: selectedSkill ? { id: selectedSkill.skill.id, source: selectedSkill.skill.source } : undefined,
+    message: written.text,
+    skill: selectedSkill ? { id: selectedSkill.skill.id, source: selectedSkill.skill.source, at: written.offsets[0] } : undefined,
+    artifacts: selectedArtifacts.length
+      ? selectedArtifacts.map(({ artifact: { chatId, path, title, type } }, i) => ({ chatId, path, title, type, at: artifactOffsets[i] }))
+      : undefined,
     setText,
     restore,
     model: activeModel,
@@ -213,7 +245,7 @@ export function useComposer({ onSubmit, fixedModel, skillsEnabled = false, proje
     images: imgs.images,
     files: docs.files,
     busy,
-    isEmpty: !text.trim() && !selectedSkill && imgs.images.length === 0 && docs.files.length === 0,
+    isEmpty: !text.trim() && !selectedSkill && !selectedArtifacts.length && imgs.images.length === 0 && docs.files.length === 0,
     reset: () => {
       setText("");
       imgs.clearImages();

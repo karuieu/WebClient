@@ -1,5 +1,7 @@
 "use client";
 
+import { planOf } from "@/lib/account/plan";
+import { MAX_UPGRADE_PATH } from "@/lib/account/afterLogin";
 import * as React from "react";
 import { PRICING_URL } from "@/app/siteUrl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -202,11 +204,12 @@ function UsageSection({ onUpgrade }: { onUpgrade: () => void }) {
     );
   }
 
+  const plan = planOf(billing.tier);
   return (
     <UsageSettings
-      plan={billing.tier}
+      plan={plan}
       window={{
-        label: billing.tier === "pro" ? "Current billing period" : "24-hour window",
+        label: plan === "free" ? "24-hour window" : "Current billing period",
         used: billing.used_usd_nanos,
         limit: billing.limit_usd_nanos,
         resetAt: billing.window_reset_at,
@@ -216,6 +219,7 @@ function UsageSection({ onUpgrade }: { onUpgrade: () => void }) {
       credits={billing.credits_usd_nanos}
       creditAmounts={CREDIT_AMOUNTS}
       creditRange={{ min: billing.credit_min_usd, max: billing.credit_max_usd }}
+      creditFee={{ percent: billing.credit_fee_percent, minCents: billing.credit_min_fee_cents }}
       onBuyCredits={buyCredits}
       buyingCredits={buying}
       rates={rates}
@@ -299,7 +303,8 @@ function BillingSection() {
   const [subscription, setSubscription] = React.useState<Subscription | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [busy, setBusy] = React.useState<"portal" | "cancel" | "reactivate" | null>(null);
-  const pro = (user?.tier ?? "free") === "pro";
+  const plan = planOf(user?.tier);
+  const paid = plan !== "free";
 
   React.useEffect(() => {
     billingCall<Subscription>("/api/billing/subscription")
@@ -312,7 +317,7 @@ function BillingSection() {
     setBusy(kind);
     try {
       await billingCall(`/api/billing/${kind}`, "POST");
-      showSuccess(kind === "cancel" ? "Plan cancelled. You keep Pro until the end of this billing period." : "Welcome back. Your plan will renew as usual.");
+      showSuccess(kind === "cancel" ? "Plan cancelled. You keep it until the end of this billing period." : "Welcome back. Your plan will renew as usual.");
       await refreshUser().catch(() => {});
     } catch (error) {
       showError(error instanceof Error ? error.message : "Something went wrong. Please try again.");
@@ -323,10 +328,11 @@ function BillingSection() {
 
   return (
     <BillingSettings
-      plan={pro ? "pro" : "free"}
-      price={pro ? "€18 / month" : "€0 / month"}
-      startedAt={pro ? subscription?.started_at : null}
-      renewsAt={pro ? subscription?.expires_at : null}
+      plan={plan}
+      price={plan === "max" ? "€50 / month" : plan === "pro" ? "€18 / month" : "€0 / month"}
+      maxHref={MAX_UPGRADE_PATH}
+      startedAt={paid ? subscription?.started_at : null}
+      renewsAt={paid ? subscription?.expires_at : null}
       cancelAtPeriodEnd={user?.cancel_at_period_end ?? false}
       loading={loading}
       openingPortal={busy === "portal"}

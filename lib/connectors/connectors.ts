@@ -1,12 +1,21 @@
+import type { MicrosoftConnector } from "@/lib/connectors/microsoftGraph";
+
 export type ConnectorRoute = "browser" | "server";
 
 export type ConnectorCategory = "everyday" | "development" | "business";
 
 export type ConnectorAbility = { label: string; changes?: boolean };
 
-export type ConnectorApp = "github" | "google" | "asana" | "hubspot" | "slack";
+export type ConnectorApp = "github" | "google" | "asana" | "hubspot" | "slack" | "microsoft" | "dropbox";
 
-export type GoogleConnector = "gmail" | "drive" | "docs";
+const GOOGLE_APIS = ["gmail", "drive", "docs"] as const;
+export type GoogleConnector = (typeof GOOGLE_APIS)[number];
+export type ConnectorApi = GoogleConnector | MicrosoftConnector;
+export type ConnectorSetup = { address: string; token: string } | { clientId: string; clientSecret: string };
+
+export function isGoogleConnector(api: ConnectorApi): api is GoogleConnector {
+  return GOOGLE_APIS.some((googleApi) => googleApi === api);
+}
 
 export type ConnectorInfo = {
   id: string;
@@ -15,8 +24,11 @@ export type ConnectorInfo = {
   url: string;
   browser: boolean;
   app?: ConnectorApp;
-  api?: GoogleConnector;
+  oauthInEnclave?: true;
+  api?: ConnectorApi;
   scopes?: string;
+  registration?: "dynamic";
+  setup?: { urlPlaceholder: string; tokenLabel: string } | { oauth: true };
   notice?: { text: string; href: string };
   category?: ConnectorCategory;
   pitch?: string;
@@ -208,6 +220,246 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     app: "hubspot",
     category: "business",
     abilities: [{ label: "Look up contacts, companies and deals" }, { label: "Read notes and activity" }, { label: "Update records", changes: true }],
+  },
+  {
+    id: "todoist",
+    name: "Todoist",
+    description: "Personal tasks, projects and due dates",
+    url: "https://ai.todoist.net/mcp",
+    browser: false,
+    scopes: "data:read",
+    category: "everyday",
+    abilities: [{ label: "Find tasks and projects" }, { label: "See upcoming due dates and priorities" }],
+  },
+  {
+    id: "trello",
+    name: "Trello",
+    description: "Boards, lists and cards",
+    url: "https://mcp.trello.com/v1",
+    browser: true,
+    notice: {
+      text: "Your Atlassian admin may need to allow karui.eu in the MCP server settings. Each connection gives access to one workspace.",
+      href: "https://support.atlassian.com/trello/docs/troubleshoot-trello-mcp-connection-errors/",
+    },
+    category: "everyday",
+    abilities: [{ label: "See boards, lists and cards" }, { label: "Create and update cards", changes: true }],
+  },
+  {
+    id: "airtable",
+    name: "Airtable",
+    description: "Bases, tables and records",
+    url: "https://mcp.airtable.com/mcp",
+    browser: false,
+    registration: "dynamic",
+    category: "business",
+    abilities: [{ label: "Find records in connected bases" }, { label: "Create and update records", changes: true }],
+  },
+  {
+    id: "miro",
+    name: "Miro",
+    description: "Whiteboards, workshop notes and diagrams",
+    url: "https://mcp.miro.com/",
+    browser: true,
+    notice: {
+      text: "Your Miro admin may need to enable MCP on Enterprise plans. Choose the team with the boards you want to use when you sign in.",
+      href: "https://developers.miro.com/docs/miro-mcp-server-frequently-asked-questions",
+    },
+    category: "business",
+    abilities: [{ label: "Read and summarize boards" }, { label: "Create diagrams and update board content", changes: true }],
+  },
+  {
+    id: "clickup",
+    name: "ClickUp",
+    description: "Tasks, projects and workspace documents",
+    url: "https://mcp.clickup.com/mcp",
+    browser: true,
+    category: "business",
+    abilities: [{ label: "Find tasks and documents" }, { label: "Create and update tasks", changes: true }],
+  },
+  {
+    id: "gitlab",
+    name: "GitLab",
+    description: "Repositories, merge requests and pipelines",
+    url: "https://gitlab.com/api/v4/mcp",
+    browser: true,
+    oauthInEnclave: true,
+    notice: {
+      text: "A GitLab group owner must enable the MCP server for your top-level group. For a self-managed instance, use Add own with its MCP address.",
+      href: "https://docs.gitlab.com/user/model_context_protocol/mcp_server/",
+    },
+    category: "development",
+    abilities: [{ label: "Read merge requests, issues and repository files" }, { label: "Inspect pipelines and jobs" }],
+  },
+  {
+    id: "readwise",
+    name: "Readwise",
+    description: "Highlights and saved Reader articles",
+    url: "https://mcp2.readwise.io/mcp",
+    browser: false,
+    scopes: "openid read",
+    category: "everyday",
+    abilities: [{ label: "Find highlights and saved articles" }, { label: "Read saved documents" }],
+  },
+  {
+    id: "vercel",
+    name: "Vercel",
+    description: "Projects, deployments and logs",
+    url: "https://mcp.vercel.com/",
+    browser: false,
+    category: "development",
+    abilities: [{ label: "List projects and see deployment status" }, { label: "Read build and runtime logs" }],
+  },
+  {
+    id: "dropbox",
+    name: "Dropbox",
+    description: "Files and folders",
+    url: "https://mcp.dropbox.com/mcp",
+    browser: false,
+    app: "dropbox",
+    scopes: "account_info.read files.metadata.read files.content.read",
+    notice: {
+      text: "Dropbox's MCP server is in beta. Your Dropbox admin may need to allow Karui to connect.",
+      href: "https://help.dropbox.com/integrations/connect-dropbox-mcp-server",
+    },
+    category: "everyday",
+    abilities: [{ label: "Search files and browse folders" }, { label: "Read text from supported files" }],
+  },
+  {
+    id: "monday",
+    name: "monday.com",
+    description: "Workspaces, boards and work items",
+    url: "https://mcp.monday.com/mcp",
+    browser: false,
+    notice: {
+      text: "Your monday.com admin needs to approve Karui as a dynamic connector before you can sign in.",
+      href: "https://developer.monday.com/api-reference/docs/mcp-dynamic-client-registration",
+    },
+    category: "business",
+    abilities: [{ label: "Read workspaces, boards and items" }, { label: "Create and update items", changes: true }],
+  },
+  {
+    id: "box",
+    name: "Box",
+    description: "Files and folders in your organization's Box account",
+    url: "https://mcp.box.com/",
+    browser: false,
+    setup: { oauth: true },
+    notice: {
+      text: "Your Box admin must create credentials for a Custom Box MCP Server and register Karui's redirect URL.",
+      href: "https://support.box.com/hc/en-us/articles/43847256139923-Managing-Box-MCP-Servers",
+    },
+    category: "business",
+    abilities: [{ label: "Search files and read supported documents" }],
+  },
+  {
+    id: "nextcloud",
+    name: "Nextcloud",
+    description: "Files and calendars on your own Nextcloud instance",
+    url: "https://nextcloud.com/",
+    browser: false,
+    setup: { urlPlaceholder: "https://cloud.example.com/index.php/apps/app_api/proxy/context_agent/mcp/", tokenLabel: "App password" },
+    notice: {
+      text: "Enable Context Agent on your Nextcloud instance and create an app password. The MCP address must be reachable over HTTPS.",
+      href: "https://docs.nextcloud.com/server/stable/admin_manual/ai/app_context_agent.html#using-nextcloud-mcp-server",
+    },
+    category: "everyday",
+    abilities: [{ label: "Find files and calendar events exposed by Context Agent" }],
+  },
+  {
+    id: "n8n",
+    name: "n8n",
+    description: "Workflows on your own n8n instance",
+    url: "https://n8n.io/",
+    browser: false,
+    setup: { urlPlaceholder: "https://automation.example.com/mcp-server/http", tokenLabel: "MCP access token" },
+    notice: {
+      text: "Enable instance-level MCP in n8n, then copy the server address and access token from its API key tab. Enable each workflow you want Karui to run.",
+      href: "https://docs.n8n.io/connect/connect-to-n8n-mcp-server#using-access-token",
+    },
+    category: "development",
+    abilities: [{ label: "Find available workflows" }, { label: "Run enabled workflows", changes: true }],
+  },
+  {
+    id: "vikunja",
+    name: "Vikunja",
+    description: "Tasks and projects on your own Vikunja instance",
+    url: "https://vikunja.io/",
+    browser: false,
+    setup: { urlPlaceholder: "https://tasks.example.com/api/v2/mcp", tokenLabel: "MCP token" },
+    notice: {
+      text: "Open Settings → MCP in Vikunja 2.7 or later to create a token and copy your server address. You can choose a read-only token.",
+      href: "https://vikunja.io/help/mcp/",
+    },
+    category: "everyday",
+    abilities: [{ label: "Find tasks and projects" }, { label: "Create and update tasks if your token allows it", changes: true }],
+  },
+  {
+    id: "outlook-mail",
+    name: "Outlook Mail",
+    description: "Email from your Microsoft account",
+    url: "https://graph.microsoft.com/v1.0/me/messages",
+    browser: true,
+    app: "microsoft",
+    api: "outlook-mail",
+    scopes: "Mail.Read",
+    category: "everyday",
+    abilities: [{ label: "Search and read messages" }],
+  },
+  {
+    id: "outlook-calendar",
+    name: "Outlook Calendar",
+    description: "Meetings and events from your Microsoft account",
+    url: "https://graph.microsoft.com/v1.0/me/calendarView",
+    browser: true,
+    app: "microsoft",
+    api: "outlook-calendar",
+    scopes: "Calendars.ReadBasic",
+    category: "everyday",
+    abilities: [{ label: "See upcoming meetings and calendar events" }],
+  },
+  {
+    id: "onedrive",
+    name: "OneDrive",
+    description: "Personal and work files in Microsoft OneDrive",
+    url: "https://graph.microsoft.com/v1.0/me/drive",
+    browser: true,
+    app: "microsoft",
+    api: "onedrive",
+    scopes: "Files.Read",
+    category: "everyday",
+    abilities: [{ label: "Search files and browse folders" }, { label: "Read small text files" }],
+  },
+  {
+    id: "sharepoint",
+    name: "SharePoint",
+    description: "Sites and document libraries from your organization",
+    url: "https://graph.microsoft.com/v1.0/sites",
+    browser: true,
+    app: "microsoft",
+    api: "sharepoint",
+    scopes: "Sites.Read.All",
+    notice: {
+      text: "Sign in with a work or school account. Your organization's Microsoft Entra policy may require admin approval.",
+      href: "https://learn.microsoft.com/en-us/entra/identity-platform/user-admin-consent-overview",
+    },
+    category: "business",
+    abilities: [{ label: "Find sites and browse document libraries" }, { label: "Read small text files" }],
+  },
+  {
+    id: "teams",
+    name: "Microsoft Teams",
+    description: "Teams, channels and channel messages",
+    url: "https://graph.microsoft.com/v1.0/me/joinedTeams",
+    browser: true,
+    app: "microsoft",
+    api: "teams",
+    scopes: "Team.ReadBasic.All Channel.ReadBasic.All ChannelMessage.Read.All",
+    notice: {
+      text: "Sign in with a work or school account. Your Microsoft Entra admin needs to approve access to channel messages.",
+      href: "https://learn.microsoft.com/en-us/graph/api/channel-list-messages?view=graph-rest-1.0",
+    },
+    category: "business",
+    abilities: [{ label: "List joined teams and their channels" }, { label: "Read channel posts and replies" }],
   },
 ];
 

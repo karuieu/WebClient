@@ -18,6 +18,8 @@
   --halloween: #c2410c;
   --danger: #d70015;
   --link: #1d4ed8;
+  --artifact-code: #176d89;
+  --artifact-slides: #9f4b16;
   --on-danger: #ffffff;
   --code-keyword: #ad3da4;
   --code-string: #b4471d;
@@ -47,6 +49,8 @@
   --halloween: #ff9a3c;
   --danger: #ff6961;
   --link: #8ab4f8;
+  --artifact-code: #77cbe5;
+  --artifact-slides: #ffad66;
   --on-danger: #000000;
   --code-keyword: #f18fb5;
   --code-string: #efa27d;
@@ -63,6 +67,8 @@
 @theme inline {
   --color-bg: var(--bg);
   --color-link: var(--link);
+  --color-artifact-code: var(--artifact-code);
+  --color-artifact-slides: var(--artifact-slides);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-elevated: var(--elevated);
@@ -111,9 +117,11 @@ body {
   color: var(--on-inverse);
 }
 
-.sidebar-scroll {
+.thin-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
+}
+.sidebar-scroll {
   scrollbar-gutter: stable;
   scroll-padding-block: 8px;
 }
@@ -136,21 +144,21 @@ body {
     padding-right: 52px;
   }
 }
-.sidebar-scroll::-webkit-scrollbar {
+.thin-scrollbar::-webkit-scrollbar {
   width: 4px;
   height: 0;
 }
-.sidebar-scroll::-webkit-scrollbar-track {
+.thin-scrollbar::-webkit-scrollbar-track {
   background: transparent;
 }
-.sidebar-scroll::-webkit-scrollbar-thumb {
+.thin-scrollbar::-webkit-scrollbar-thumb {
   background: var(--line-strong);
   border-radius: 999px;
 }
-.sidebar-scroll::-webkit-scrollbar-thumb:hover {
+.thin-scrollbar::-webkit-scrollbar-thumb:hover {
   background: var(--muted);
 }
-.sidebar-scroll::-webkit-scrollbar-corner {
+.thin-scrollbar::-webkit-scrollbar-corner {
   background: transparent;
 }
 
@@ -180,6 +188,15 @@ body {
   background: color-mix(in oklab, var(--fg) 16%, transparent);
   color: inherit;
 }
+
+::highlight(karui-composer-keyword) { color: color-mix(in oklab, var(--code-keyword) 96%, var(--fg)); }
+::highlight(karui-composer-string) { color: var(--code-string); }
+::highlight(karui-composer-number) { color: var(--code-number); }
+::highlight(karui-composer-function) { color: var(--code-function); }
+::highlight(karui-composer-type) { color: var(--code-type); }
+::highlight(karui-composer-comment) { color: color-mix(in oklab, var(--muted) 93%, var(--fg)); }
+::highlight(karui-composer-list-marker) { color: var(--muted); }
+::highlight(karui-composer-list-bullet) { color: transparent; }
 
 :is(input, textarea, button, [tabindex])[data-focus="within"]:focus-visible {
   outline-style: none !important;
