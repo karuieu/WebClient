@@ -24,7 +24,9 @@ import { insertSkillCommand, skillCommandName, type SkillReference } from "@/lib
 
 const MAIN = ["fast", "smart"] as const;
 const EXTRA: { id: string; name: string; description: string }[] = [
-  { id: "glm-flash", name: "GLM 5.3 Flash", description: "Fast reasoning model on NEAR AI" },
+  { id: "glm-flash", name: "GLM 5.3 Flash", description: "Fast reasoning model on Privatemode" },
+  { id: "glm-uncensored", name: "GLM 5.3 Uncensored", description: "Heavy's model with fewer refusals" },
+  { id: "deepseek-uncensored", name: "DeepSeek V4.1 Flash Uncensored", description: "Light's model with fewer refusals" },
 ];
 const ALL = [...MAIN, ...EXTRA.map((m) => m.id)];
 

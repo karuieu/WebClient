@@ -8,7 +8,7 @@ export type ReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh" | "ma
 // DeepSeek V4.1 Flash (Light) at Tinfoil accepts none/low/high/xhigh/max; unsupported values return 400.
 const DEEPSEEK: ReasoningEffort[] = ["none", "low", "high", "xhigh", "max"];
 
-// GLM 5.3 and GLM 5.3 Flash: the chat template reads "low" as about no thinking, "high" as a
+// GLM 5.3, GLM 5.3 Uncensored and GLM 5.3 Flash: the chat template reads "low" as about no thinking, "high" as a
 // short thought, and anything else as "max", full thinking like sending no level (measured 2026-10-09). So the
 // picker names them by effect: Off, Low, High. Real off (enable_thinking: false) makes GLM think inside the
 // answer instead, so Off sends "low".
@@ -21,12 +21,15 @@ export const REASONING_EFFORT_LEVELS: Record<
 > = {
   fast: { phala: DEEPSEEK },
   smart: { phala: GLM },
-  "glm-flash": { nearai: GLM },
+  "glm-flash": { phala: GLM },
+  "glm-uncensored": { phala: GLM },
+  "deepseek-uncensored": { phala: DEEPSEEK },
 };
 
 // What a model's template is sent for a picker level; a model without an entry gets the level itself.
 const TEMPLATE_EFFORT: Record<string, Partial<Record<ReasoningEffort, string>>> = {
   "glm-flash": GLM_TEMPLATE,
+  "glm-uncensored": GLM_TEMPLATE,
   smart: GLM_TEMPLATE,
 };
 
@@ -34,37 +37,8 @@ export function templateEffort(modelId: string, effort: ReasoningEffort): string
   return TEMPLATE_EFFORT[modelId]?.[effort] ?? effort;
 }
 
-// Dialect for thinking at a provider whose models read chat_template_kwargs instead of the top-level reasoning_effort. No entry means the top-level field.
-const NEAR_KWARGS = { thinkingKey: "enable_thinking", effortInKwargs: true };
-
-const REASONING_TEMPLATE_KWARGS: Record<
-  string,
-  Partial<Record<ProviderId, { thinkingKey: string; effortInKwargs: boolean }>>
-> = {
-  "glm-flash": { nearai: NEAR_KWARGS },
-};
-
-export function buildReasoningParams(
-  modelId: string,
-  provider: ProviderId,
-  effort: ReasoningEffort | null
-): { reasoning_effort?: string; chat_template_kwargs?: Record<string, unknown> } {
-  if (!effort) return {};
-  const sent = templateEffort(modelId, effort);
-
-  const dialect = REASONING_TEMPLATE_KWARGS[modelId]?.[provider];
-  if (!dialect) return { reasoning_effort: sent };
-
-  if (sent === "none") {
-    return { chat_template_kwargs: { [dialect.thinkingKey]: false } };
-  }
-
-  const kwargs: Record<string, unknown> = { [dialect.thinkingKey]: true };
-  if (dialect.effortInKwargs) {
-    kwargs.reasoning_effort = sent;
-    return { chat_template_kwargs: kwargs };
-  }
-  return { reasoning_effort: sent, chat_template_kwargs: kwargs };
+export function buildReasoningParams(modelId: string, effort: ReasoningEffort | null): { reasoning_effort?: string } {
+  return effort ? { reasoning_effort: templateEffort(modelId, effort) } : {};
 }
 
 export const REASONING_EFFORT_LABELS: Record<ReasoningEffort, string> = {
