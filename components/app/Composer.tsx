@@ -13,6 +13,7 @@ import { AttachmentViewer, FileTile, type ViewerAttachment } from "./chat/Attach
 import { ModelPicker } from "./ModelPicker";
 import { ARTIFACT_KINDS, artifactMentionKey, ComposerCommands, type ComposerArtifacts, type ComposerCommand, type ComposerSkill, type ComposerSkills } from "./ComposerCommands";
 import { skillCommandName } from "@/lib/messages/skillInvocation";
+import { composerCodeBlocks, composerHasText } from "@/lib/ui/composerCode";
 import { ComposerInput, type ComposerInputHandle, type ComposerToken, type TokenItem } from "./ComposerInput";
 import type { CopiedMention } from "@/components/app/mentionClipboard";
 
@@ -115,8 +116,7 @@ export function Composer({
   skills?: ComposerSkills;
   artifacts?: ComposerArtifacts;
 }): React.JSX.Element {
-  const textRef = React.useRef<HTMLTextAreaElement>(null);
-  const richTextRef = React.useRef<ComposerInputHandle>(null);
+  const inputRef = React.useRef<ComposerInputHandle>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
   const cameraRef = React.useRef<HTMLInputElement>(null);
   const photosRef = React.useRef<HTMLInputElement>(null);
@@ -129,20 +129,17 @@ export function Composer({
   const [commandDismissed, setCommandDismissed] = React.useState(false);
   const [fieldFocused, setFieldFocused] = React.useState(false);
   const [commandNav, setCommandNav] = React.useState({ key: "", index: 0 });
-  const pendingCaret = React.useRef<number | null>(null);
   const tokens: ComposerToken[] = [
     ...(skills?.selected ? [{ kind: "skill" as const, ...skills.selected }] : []),
     ...(artifacts?.selected.map((selected) => ({ kind: "artifact" as const, ...selected })) ?? []),
   ].sort((a, b) => a.at - b.at);
   const focusInput = React.useCallback((at?: number) => {
-    if (richTextRef.current) richTextRef.current.focus(at);
-    else {
-      textRef.current?.focus();
-      if (at !== undefined) textRef.current?.setSelectionRange(at, at);
-    }
+    inputRef.current?.focus(at);
   }, []);
+  const codeBlocks = composerCodeBlocks(value);
+  const caretInCode = codeBlocks.some(({ bodyStart, bodyEnd }) => caret >= bodyStart && caret <= bodyEnd);
   const beforeCaret = value.slice(0, caret);
-  const triggers = [...beforeCaret.matchAll(/(?:^|\s)([\/@])/g)];
+  const triggers = caretInCode ? [] : [...beforeCaret.matchAll(/(?:^|\s)([\/@])/g)];
   const trigger = triggers.findLast((match) => match[1] === "@" ? !!artifacts : !!(skills || onAttach));
   const start = trigger ? trigger.index + trigger[0].length - 1 : caret;
   const rawQuery = beforeCaret.slice(start + 1);
@@ -160,23 +157,17 @@ export function Composer({
   }, [commandOpen, isArtifact, onOpenArtifacts]);
   const moveCommand = (index: number) => setCommandNav({ key: commandKey, index });
   const openSkills = () => {
-    richTextRef.current?.replaceText(value.length, value.length, value || skills?.selected ? "\n/skill " : "/skill ");
+    inputRef.current?.replaceText(value.length, value.length, value || skills?.selected ? "\n/skill " : "/skill ");
     setCommandDismissed(false);
     setAddOpen(false);
   };
   const consumeCommand = () => {
     if (!command) return;
-    if (richTextRef.current) {
-      richTextRef.current.replaceText(start, caret, "");
-      return;
-    }
-    pendingCaret.current = start;
-    setCaret(start);
-    onChange(value.slice(0, start) + value.slice(caret));
+    inputRef.current?.replaceText(start, caret, "");
   };
   const selectSkill = (skill: ComposerSkill) => {
     if (!command) return;
-    richTextRef.current?.insertToken({ kind: "skill", skill }, start, caret);
+    inputRef.current?.insertToken({ kind: "skill", skill }, start, caret);
   };
   const resolveMention = (mention: CopiedMention): TokenItem | null => {
     if (mention.kind === "artifact") {
@@ -205,7 +196,7 @@ export function Composer({
         selected: selected.has(id),
         onSelect: () => {
           if (selected.has(id)) consumeCommand();
-          else if (command) richTextRef.current?.insertToken({ kind: "artifact", artifact }, start, caret);
+          else if (command) inputRef.current?.insertToken({ kind: "artifact", artifact }, start, caret);
         },
       });
     }
@@ -253,20 +244,7 @@ export function Composer({
     e.target.value = "";
     setAddOpen(false);
   };
-  const canSend = !sending && !pendingCommand && !skills?.error && (value.trim().length > 0 || !!skills?.selected || attachments.length > 0 || !!artifacts?.selected.length);
-
-  React.useLayoutEffect(() => {
-    const el = textRef.current;
-    if (el) {
-      if (document.activeElement === el) setFieldFocused(true);
-      el.style.height = "auto";
-      el.style.height = `${Math.min(el.scrollHeight, window.innerHeight * 0.4)}px`;
-    }
-    if (pendingCaret.current !== null) {
-      focusInput(pendingCaret.current);
-      pendingCaret.current = null;
-    }
-  }, [value, focusInput]);
+  const canSend = !sending && !pendingCommand && !skills?.error && (composerHasText(value, codeBlocks) || !!skills?.selected || attachments.length > 0 || !!artifacts?.selected.length);
 
   const submit = () => {
     if (canSend) onSubmit();
@@ -290,7 +268,7 @@ export function Composer({
         return;
       }
     }
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter" && !event.shiftKey && !caretInCode) {
       event.preventDefault();
       submit();
     }
@@ -419,58 +397,31 @@ export function Composer({
         <label htmlFor="composer-input" className="sr-only">
           Message
         </label>
-        {skills || artifacts ? (
-          <ComposerInput
-            ref={richTextRef}
-            value={value}
-            tokens={tokens}
-            onChange={(text, next) => {
-              setCommandDismissed(false);
-              onChange(text);
-              const skill = next.find((token) => token.kind === "skill");
-              skills?.onSelect(skill ? { skill: skill.skill, at: skill.at } : null);
-              artifacts?.onChange(next.flatMap((token) => (token.kind === "artifact" ? [{ artifact: token.artifact, at: token.at }] : [])));
-            }}
-            onCaretChange={setCaret}
-            onFocus={() => setFieldFocused(true)}
-            onKeyDown={inputKeyDown}
-            onPaste={onPaste}
-            resolveMention={resolveMention}
-            autoFocus={autoFocus}
-            placeholder={placeholder}
-            aria-label="Message"
-            aria-autocomplete="list"
-            aria-haspopup="listbox"
-            aria-controls={commandOpen ? commandListId : undefined}
-            aria-activedescendant={commandOpen && activeCommand >= 0 ? `${commandListId}-${activeCommand}` : undefined}
-            aria-describedby={skills?.error ? `${commandListId}-error` : undefined}
-          />
-        ) : (
-        <textarea
-          data-focus="within"
-          id="composer-input"
-          ref={textRef}
-          rows={1}
+        <ComposerInput
+          ref={inputRef}
           value={value}
+          tokens={tokens}
+          onChange={(text, next) => {
+            setCommandDismissed(false);
+            onChange(text);
+            const skill = next.find((token) => token.kind === "skill");
+            skills?.onSelect(skill ? { skill: skill.skill, at: skill.at } : null);
+            artifacts?.onChange(next.flatMap((token) => (token.kind === "artifact" ? [{ artifact: token.artifact, at: token.at }] : [])));
+          }}
+          onCaretChange={setCaret}
+          onFocus={() => setFieldFocused(true)}
+          onKeyDown={inputKeyDown}
+          onPaste={onPaste}
+          resolveMention={resolveMention}
           autoFocus={autoFocus}
           placeholder={placeholder}
-          aria-autocomplete={onAttach || artifacts ? "list" : undefined}
-          aria-haspopup={onAttach || artifacts ? "listbox" : undefined}
+          aria-label="Message"
+          aria-autocomplete={onAttach || skills || artifacts ? "list" : undefined}
+          aria-haspopup={onAttach || skills || artifacts ? "listbox" : undefined}
           aria-controls={commandOpen ? commandListId : undefined}
           aria-activedescendant={commandOpen && activeCommand >= 0 ? `${commandListId}-${activeCommand}` : undefined}
-          onFocus={() => setFieldFocused(true)}
-          onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-          onKeyUp={(event) => setCaret(event.currentTarget.selectionStart)}
-          onChange={(event) => {
-            setCaret(event.target.selectionStart);
-            setCommandDismissed(false);
-            onChange(event.target.value);
-          }}
-          onPaste={onPaste}
-          onKeyDown={inputKeyDown}
-          className="block max-h-[40vh] min-h-[3.5rem] w-full resize-none bg-transparent px-5 pb-2 pt-4 text-[1.0625rem] leading-relaxed tracking-[-0.01em] text-fg outline-none placeholder:text-muted focus:placeholder:text-transparent focus-visible:outline-none"
+          aria-describedby={skills?.error ? `${commandListId}-error` : undefined}
         />
-        )}
       </div>
 
       <div className="flex items-center gap-1 px-2.5 pb-2.5">
