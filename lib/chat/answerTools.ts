@@ -7,6 +7,7 @@ import { getUser } from "@/lib/account/session";
 import { loadConnectors, serverFor, type UserConnector, type UserConnectorTool } from "@/lib/connectors/userConnectors";
 import { callTool, readResource, SignInRequired } from "@/lib/connectors/mcpClient";
 import { callGoogleTool } from "@/lib/connectors/googleWorkspace";
+import { isGoogleConnector } from "@/lib/connectors/connectors";
 import type { LibraryIndexEntry } from "@/lib/projects/projectFiles";
 import { getToolApprovalMode, requestToolApproval } from "@/lib/connectors/toolApproval";
 import { type MemoryFileForChat } from "./memory";
@@ -494,7 +495,9 @@ async function approveAndCall(entry: ConnectorTool, args: Record<string, unknown
     throwIfStopped(signal);
     if (!server) throw new SignInRequired();
     const result = connector.api
-      ? await callGoogleTool(server, connector.api, { name: tool.name, args })
+      ? isGoogleConnector(connector.api)
+        ? await callGoogleTool(server, connector.api, { name: tool.name, args })
+        : await (await import("@/lib/connectors/microsoftGraph")).callMicrosoftTool(server, connector.api, { name: tool.name, args })
       : entry.readsResource
       ? { text: await readResource(server, String(args.uri)), isError: false }
       : await callTool(server, tool.name, args);
