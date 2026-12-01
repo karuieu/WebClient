@@ -9,9 +9,8 @@ import { Rise } from "@/components/kit/Rise";
 
 // What the backend lets the issued token do; a change to its allowed routes or lifetime has to change this text.
 const PERMISSIONS = [
-  "See your account details, such as your name, email and plan",
-  "See the available models and your usage limits",
-  "Send messages to AI models, which count toward your limits",
+  "Send messages to AI models, which count toward your plan’s usage",
+  "See your plan, usage limits and available models",
 ];
 
 export function CliAuthorizeView({
@@ -53,8 +52,8 @@ export function CliAuthorizeView({
           ))}
         </ul>
         <p className="mt-3 text-sm leading-relaxed text-muted">
-          It can’t open your saved chats or change your account. Access ends after 24 hours, or sooner if you change your
-          password.
+          This access can’t see your name or email, open your saved chats or change your account. It ends after 24 hours,
+          or sooner if you change or reset your password.
         </p>
       </Rise>
       <Rise delay={0.12}>
