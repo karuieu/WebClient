@@ -50,7 +50,7 @@ import { ChatView, type HeaderProject } from "@/components/app/chat/ChatView";
 import { DropOverlay } from "@/components/app/DropOverlay";
 import { useComposer } from "./useComposer";
 import { LibraryContext } from "./useLibrary";
-import { artifactPanelOf, enclaveFor, errorText, pendingQuestions, resetTime, toViewData, useFollowNewVersions, type CardImages, type ShownArtifact, type Streaming } from "./messageView";
+import { artifactPanelOf, errorText, pendingQuestions, resetTime, toViewData, useEnclave, useFollowNewVersions, type CardImages, type ShownArtifact, type Streaming } from "./messageView";
 import { useCardImageLoader } from "./useCardImages";
 import type { ProjectLibrary } from "./ProjectScreen";
 import { useGoogleDocsExport } from "./useGoogleDocsExport";
@@ -65,7 +65,7 @@ export type ChatInProject = {
   routeProjectId: string;
   header: HeaderProject;
   library: ProjectLibrary;
-  onDocumentOpen: (open: boolean) => void;
+  onSidePanelOpen: (open: boolean) => void;
 };
 
 export function ChatScreen({ chatId, project }: { chatId: string; project?: ChatInProject }) {
@@ -340,6 +340,12 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
   const current = openArtifact ? (mentioned?.id === openArtifact ? mentioned.artifact : artifacts.get(openArtifact)) : undefined;
   const googleDocsExport = useGoogleDocsExport(openArtifact, current);
   useFollowNewVersions(current, setOpenArtifact);
+  const enclave = useEnclave(model, streaming, { open: !!current, close: () => setOpenArtifact(null) });
+  const sidePanelOpen = !!current || !!enclave?.panel.open;
+  const closeSidePanel = () => {
+    setOpenArtifact(null);
+    enclave?.panel.onOpenChange(false);
+  };
 
   // An artifact of this chat opens at its latest card, with its versions; one from elsewhere opens as read now.
   const openMention = async ({ chatId: source, path, label, type }: ArtifactMention) => {
@@ -359,7 +365,7 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
   // An artifact in the Library opens there, at its latest version; one that isn't opens from the message.
   const openArtifactData = (a: ArtifactData) => {
     if (!a.library?.saved) return setOpenArtifact(a.id);
-    setOpenArtifact(null);
+    closeSidePanel();
     project?.library.open(a.library.path);
   };
 
@@ -379,8 +385,6 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
     }
   };
 
-  const enclave = enclaveFor(model, streaming);
-
   const self = library.chats.find((c) => c.id === chatId) ?? { id: chatId, title: title || "New chat", starred: false };
   const libraryEntry = library.raw.chats.find((c) => c.id === chatId);
   const projectId = libraryEntry ? libraryEntry.project_id : loadedProjectId;
@@ -394,12 +398,11 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
     if (actual !== routeProjectId) router.replace(actual ? `/projects/${actual}/${chatId}` : `/chat/${chatId}`);
   }, [loading, missing, streaming, projectId, routeProjectId, chatId, router]);
 
-  const onDocumentOpen = project?.onDocumentOpen;
-  const documentOpen = !!current;
+  const onSidePanelOpen = project?.onSidePanelOpen;
   React.useEffect(() => {
-    onDocumentOpen?.(documentOpen);
-  }, [onDocumentOpen, documentOpen]);
-  React.useEffect(() => () => onDocumentOpen?.(false), [onDocumentOpen]);
+    onSidePanelOpen?.(sidePanelOpen);
+  }, [onSidePanelOpen, sidePanelOpen]);
+  React.useEffect(() => () => onSidePanelOpen?.(false), [onSidePanelOpen]);
 
   const toggleMemory = () => {
     const next = !memoryOn;
@@ -454,8 +457,8 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
                   try {
                     const outcome = await compressChatNow(chatId, model, visibleMessages(messagesRef.current, selectionRef.current));
                     if (outcome !== "done") showError(COMPRESSION_FAILED[outcome]);
-                  } catch {
-                    showError("Couldn't condense this conversation. Please try again in a moment.");
+                  } catch (error) {
+                    if (!(error instanceof StoppedError)) showError("Couldn't condense this conversation. Please try again in a moment.");
                   } finally {
                     await refreshGate();
                     setCompressing(false);
@@ -486,7 +489,7 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
             .catch(() => {})
             .then(refreshGate);
         }}
-        project={project && { ...project.header, onTogglePanel: current ? () => setOpenArtifact(null) : project.header.onTogglePanel }}
+        project={project && { ...project.header, onTogglePanel: sidePanelOpen ? closeSidePanel : project.header.onTogglePanel }}
         focusMessageId={focus?.messageId}
         onFocusShown={onFocusShown}
         onOpenArtifact={openArtifactData}

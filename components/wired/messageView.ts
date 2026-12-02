@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ComponentProps } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { type Message } from "@/lib/chat/chat";
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/core/api";
 import { limitOf, statusOf } from "@/lib/core/errors";
-import { isPhalaVerified } from "@/lib/enclave/phalaClient";
+import { verifyEnclaves } from "@/lib/chat/inference";
+import { isPhalaVerified, onPhalaVerified } from "@/lib/enclave/phalaClient";
 import { getModelProvider, PROVIDERS } from "@/lib/models/providers";
 import type { EnclaveState } from "@/components/app/chat/ChatView";
 import { parseMessageContent, type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
@@ -370,11 +371,23 @@ export function pendingQuestions(data: MessageData[], skipped: string | null): {
   return { id: last.id, questions: last.questions };
 }
 
-export function enclaveFor(model: string, streaming: boolean): EnclaveState | undefined {
+/** An open artifact takes the enclave panel's place; opening the panel closes the artifact. */
+export function useEnclave(model: string, streaming: boolean, artifact?: { open: boolean; close: () => void }): EnclaveState | undefined {
+  const verified = useSyncExternalStore(onPhalaVerified, isPhalaVerified, () => false);
+  const [open, setOpen] = useState(false);
   const provider = getModelProvider(model);
   if (!provider) return undefined;
   return {
     provider: PROVIDERS[provider].name,
-    state: isPhalaVerified() ? "verified" : streaming ? "verifying" : "unverified",
+    state: verified ? "verified" : streaming ? "verifying" : "unverified",
+    panel: {
+      model,
+      verify: () => verifyEnclaves(model, provider),
+      open: open && !artifact?.open,
+      onOpenChange: (next) => {
+        if (next) artifact?.close();
+        setOpen(next);
+      },
+    },
   };
 }

@@ -7,9 +7,11 @@ import { RateLimitError, StoppedError, UnverifiedAnswerError } from "@/lib/core/
 import { STOPPED_NOTICE } from "@/lib/messages/messageBlocks";
 import { toHex } from "./hex";
 import { parseToolResponse, withToolInstructions, type JsonTool, type ToolResponse } from "./jsonTools";
-import { assertReviewedGateway } from "./phalaGateway";
-import { isPhalaGateway } from "./phalaIdentity";
+import { confirmUnreviewedGateway } from "./gatewayConsent";
+import { gatewayRelease, type GatewayRelease } from "./phalaGateway";
+import { enclaveMeasurement, isPhalaGateway } from "./phalaIdentity";
 import { forgetTinfoilSessions, tinfoilSessionIds } from "./phalaSessions";
+import { verifiedTinfoilRouter, type TinfoilRouter } from "./tinfoilVerifier";
 
 export const PHALA_E2EE_ALGO = "x25519-aes-256-gcm-hkdf-sha256";
 const HKDF_INFO = "aci.e2ee.v2.x25519";
@@ -87,6 +89,9 @@ interface GatewayKey {
   // What the gateway's receipts must be signed under.
   keyset: WorkloadKeyset;
   keysetDigest: string;
+  measurement: string;
+  release: GatewayRelease;
+  checkedAt: Date;
 }
 
 // Responses are encrypted to this key. Per session, so the next account on the
@@ -105,6 +110,13 @@ export function isPhalaVerified(): boolean {
   return gatewayKey !== null && gatewayKey.staleAfter > Math.floor(Date.now() / 1000);
 }
 
+const verifiedListeners = new Set<() => void>();
+
+export function onPhalaVerified(listener: () => void): () => void {
+  verifiedListeners.add(listener);
+  return () => verifiedListeners.delete(listener);
+}
+
 function getClientKeys(): nacl.BoxKeyPair {
   clientKeys ??= nacl.box.keyPair();
   return clientKeys;
@@ -121,8 +133,7 @@ const UNVERIFIED = "Phala's attestation didn't verify in your browser, so nothin
 const REQUIRED_CHECKS = ["id-1", "id-2", "id-3", "id-4"];
 
 // Intel's quote collateral comes through /api/pccs, the only host the CSP allows. Intel signs it, so the relay cannot forge it.
-async function verifiedGatewayKeyset(report: AttestationReport & ReportExtras, nonce: string): Promise<{ keyset: WorkloadKeyset; digest: string }> {
-
+async function verifyGateway(report: AttestationReport & ReportExtras, nonce: string): Promise<Omit<GatewayKey, "hex" | "bytes">> {
   const { reportTranscript } = await import("@phala/aci-verifier");
   const transcript = await reportTranscript(report, nonce, {
     pccsUrl: `${API_URL}/api/pccs`,
@@ -142,8 +153,13 @@ async function verifiedGatewayKeyset(report: AttestationReport & ReportExtras, n
     console.warn("[karui] Phala attestation: not Phala's gateway on a reviewed system");
     throw new Error(UNVERIFIED);
   }
-  await assertReviewedGateway(evidence.app_compose);
-  return { keyset, digest: workloadKeysetDigest };
+  return {
+    keyset,
+    keysetDigest: workloadKeysetDigest,
+    measurement: enclaveMeasurement(String(evidence.quote)),
+    release: await gatewayRelease(evidence.app_compose),
+    checkedAt: new Date(),
+  };
 }
 
 // The prewarm and a send that starts before it finishes share one attestation.
@@ -176,16 +192,38 @@ async function fetchGatewayKey(): Promise<GatewayKey> {
   if (!report.service_capabilities?.supported_e2ee_versions?.includes("2")) {
     throw new Error("Phala no longer offers the encryption Karui uses");
   }
-  const { keyset, digest } = await verifiedGatewayKeyset(report, nonce);
-  const entry = keyset.e2ee_public_keys.find((k) => k.algo === PHALA_E2EE_ALGO);
+  const verified = await verifyGateway(report, nonce);
+  const entry = verified.keyset.e2ee_public_keys.find((k) => k.algo === PHALA_E2EE_ALGO);
   if (!entry?.public_key) throw new Error("Phala's attestation has no browser encryption key");
   const bytes = fromHex(entry.public_key);
   if (bytes.length !== KEY_BYTES) throw new Error("Phala's encryption key has the wrong length");
 
   // Re-fetched once the report says it's stale, at the latest after an hour.
   const staleAfter = Math.min(report.attestation?.freshness?.stale_after ?? now + 3600, now + 3600);
-  gatewayKey = { hex: toHex(bytes), bytes, keyset, keysetDigest: digest, staleAfter };
+  gatewayKey = { ...verified, hex: toHex(bytes), bytes, staleAfter };
+  verifiedListeners.forEach((listener) => listener());
   return gatewayKey;
+}
+
+export interface PhalaVerification {
+  checkedAt: Date;
+  measurement: string;
+  encryptionKey: string;
+  release: GatewayRelease;
+  // Null when the gateway alone checks the model's host.
+  router: TinfoilRouter | null;
+}
+
+/** What this browser checked before sending to the model, checking it now if it hasn't yet. */
+export async function phalaVerification(model: string): Promise<PhalaVerification> {
+  const [gateway, sessionIds] = await Promise.all([getGatewayKey(), tinfoilSessionIds(model)]);
+  return {
+    checkedAt: gateway.checkedAt,
+    measurement: gateway.measurement,
+    encryptionKey: gateway.hex,
+    release: gateway.release,
+    router: sessionIds.length > 0 ? verifiedTinfoilRouter() : null,
+  };
 }
 
 function concatBytes(parts: Uint8Array[]): Uint8Array {
@@ -263,6 +301,7 @@ async function sealRequest(
 ): Promise<SealedRequest> {
   const keys = getClientKeys();
   const [gateway, sessionIds] = await Promise.all([getGatewayKey(), tinfoilSessionIds(model)]);
+  if (!gateway.release.reviewed) await confirmUnreviewedGateway(gateway.release.composeHash);
   const nonce = toHex(crypto.getRandomValues(new Uint8Array(32)));
   const ts = Math.floor(Date.now() / 1000);
 
