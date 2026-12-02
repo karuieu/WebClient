@@ -8,7 +8,7 @@ import { STOPPED_NOTICE } from "@/lib/messages/messageBlocks";
 import { toHex } from "./hex";
 import { parseToolResponse, withToolInstructions, type JsonTool, type ToolResponse } from "./jsonTools";
 import { assertReviewedGateway } from "./phalaGateway";
-import { isReviewedGatewayOs } from "./phalaOs";
+import { isPhalaGateway } from "./phalaIdentity";
 import { forgetTinfoilSessions, tinfoilSessionIds } from "./phalaSessions";
 
 export const PHALA_E2EE_ALGO = "x25519-aes-256-gcm-hkdf-sha256";
@@ -111,12 +111,14 @@ function getClientKeys(): nacl.BoxKeyPair {
 }
 
 interface ReportExtras {
-  attestation?: { freshness?: { stale_after?: number }; evidence?: { app_compose?: string; event_log?: unknown } };
+  attestation?: { freshness?: { stale_after?: number }; evidence?: { quote?: unknown; app_compose?: string; event_log?: unknown } };
   service_capabilities?: { supported_e2ee_versions?: string[] };
 }
 
-// Checks the verifier cannot skip. Key custody (id-5) is not implemented by the library, and the TLS pin (id-6) is out of a browser's reach; encrypting to the verified key stands in for it.
-const REQUIRED_CHECKS = ["id-1", "id-2", "id-3", "id-4", "policy-os"];
+const UNVERIFIED = "Phala's attestation didn't verify in your browser, so nothing was sent.";
+
+// Checks the verifier cannot skip. The library doesn't check who runs the gateway, so isPhalaGateway does. The TLS pin (id-6) is out of a browser's reach; encrypting to the verified key stands in for it.
+const REQUIRED_CHECKS = ["id-1", "id-2", "id-3", "id-4"];
 
 // Intel's quote collateral comes through /api/pccs, the only host the CSP allows. Intel signs it, so the relay cannot forge it.
 async function verifiedGatewayKeyset(report: AttestationReport & ReportExtras, nonce: string): Promise<{ keyset: WorkloadKeyset; digest: string }> {
@@ -124,24 +126,23 @@ async function verifiedGatewayKeyset(report: AttestationReport & ReportExtras, n
   const { reportTranscript } = await import("@phala/aci-verifier");
   const transcript = await reportTranscript(report, nonce, {
     pccsUrl: `${API_URL}/api/pccs`,
-    requireProductionOs: true,
     online: true,
   });
   for (const id of REQUIRED_CHECKS) {
     const line = transcript.lines.find((l) => l.id === id);
-    const reviewedOs = id === "policy-os" && line?.status === "fail"
-      && isReviewedGatewayOs(report.attestation?.evidence?.event_log);
-    if (line?.status !== "pass" && !reviewedOs) {
+    if (line?.status !== "pass") {
       console.warn("[karui] Phala attestation:", line ?? id);
-      throw new Error("Phala's attestation didn't verify in your browser, so nothing was sent.");
+      throw new Error(UNVERIFIED);
     }
   }
   const { ok, keyset, workloadKeysetDigest } = transcript.verification;
-  if (!ok || !keyset || !workloadKeysetDigest) {
-    throw new Error("Phala's attestation didn't verify in your browser, so nothing was sent.");
+  if (!ok || !keyset || !workloadKeysetDigest) throw new Error(UNVERIFIED);
+  const evidence = report.attestation?.evidence;
+  if (!evidence || !(await isPhalaGateway(evidence))) {
+    console.warn("[karui] Phala attestation: not Phala's gateway on a reviewed system");
+    throw new Error(UNVERIFIED);
   }
-  // id-4 passed, so this is the compose measured into the quote.
-  await assertReviewedGateway(report.attestation?.evidence?.app_compose);
+  await assertReviewedGateway(evidence.app_compose);
   return { keyset, digest: workloadKeysetDigest };
 }
 

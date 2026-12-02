@@ -1,12 +1,19 @@
 import { API_URL, apiFetch } from "@/lib/core/api";
 import { toHex } from "./hex";
 
-// sha256 of the current reviewed app_compose of Phala's gateway, with the gateway commit replaced by {commit}. The commit
-// changes with every release and is checked against the public repo's main instead; any other change (an image, the
-// launch script, routing config) gives a new hash, and Phala stays off until that compose is reviewed and listed.
-const REVIEWED_GATEWAY_COMPOSE = "f84f337a18250e80b53d1d1c39f2c33792eceaba0dd113c7cf809d82cd34bbc2";
+// sha256 of the reviewed app_composes of Phala's gateway, with the gateway commit replaced by {commit} and the hash of
+// its source by {source}. Both change with every release: the commit is checked against the public repo's main instead,
+// and the gateway's launcher refuses a source that doesn't match its hash. Any other change (an image, the launch
+// script, routing config) gives a new hash, and Phala stays off until that compose is reviewed and listed.
+// Phala announces a release before it rolls out, so the list holds the running compose and the announced one:
+// https://github.com/Dstack-TEE/private-ai-gateway/releases
+const REVIEWED_GATEWAY_COMPOSES = [
+  "f84f337a18250e80b53d1d1c39f2c33792eceaba0dd113c7cf809d82cd34bbc2", // gateway-stable-2026-12-01
+  "8bc633a44cd80237954a006bf15e40c0807ac4a0b2a6f21010d4e2c051b1b3df", // gateway-stable-2026-12-02-2
+];
 
 const COMMIT_VALUE = /PRIVATE_AI_GATEWAY_REPO_COMMIT=([0-9a-f]{40})/g;
+const SOURCE_VALUE = /PRIVATE_AI_GATEWAY_SOURCE_SHA256=[0-9a-f]{64}/g;
 
 const UNREVIEWED = "Phala's gateway is running a release Karui hasn't reviewed yet, so nothing was sent.";
 
@@ -32,7 +39,9 @@ async function isOnMain(commit: string): Promise<boolean> {
 export async function assertReviewedGateway(appCompose: string | undefined): Promise<void> {
   const commits = [...(appCompose ?? "").matchAll(COMMIT_VALUE)];
   if (!appCompose || commits.length !== 1) throw new Error(UNREVIEWED);
-  const template = appCompose.replace(COMMIT_VALUE, "PRIVATE_AI_GATEWAY_REPO_COMMIT={commit}");
-  if (await sha256Hex(template) !== REVIEWED_GATEWAY_COMPOSE) throw new Error(UNREVIEWED);
+  const template = appCompose
+    .replace(COMMIT_VALUE, "PRIVATE_AI_GATEWAY_REPO_COMMIT={commit}")
+    .replace(SOURCE_VALUE, "PRIVATE_AI_GATEWAY_SOURCE_SHA256={source}");
+  if (!REVIEWED_GATEWAY_COMPOSES.includes(await sha256Hex(template))) throw new Error(UNREVIEWED);
   if (!(await isOnMain(commits[0][1]))) throw new Error(UNREVIEWED);
 }
