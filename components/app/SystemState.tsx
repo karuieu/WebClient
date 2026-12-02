@@ -19,7 +19,7 @@ export function SystemState({
   text?: string;
   detail?: { caption: string; value: string } | null;
   actions?: React.ReactNode;
-}) {
+}): React.JSX.Element {
   return (
     <div className={centered ? "text-center" : undefined}>
       <Rise>

@@ -48,12 +48,12 @@ import { useTabTitle } from "@/lib/ui/tabTitle";
 import { useToast } from "@/components/Toast";
 import { ChatView, type HeaderProject } from "@/components/app/chat/ChatView";
 import { DropOverlay } from "@/components/app/DropOverlay";
-import { useComposer } from "./useComposer";
-import { LibraryContext } from "./useLibrary";
-import { artifactPanelOf, enclaveFor, errorText, pendingQuestions, resetTime, toViewData, useFollowNewVersions, type CardImages, type ShownArtifact, type Streaming } from "./messageView";
-import { useCardImageLoader } from "./useCardImages";
-import type { ProjectLibrary } from "./ProjectScreen";
-import { useGoogleDocsExport } from "./useGoogleDocsExport";
+import { useComposer } from "@/components/wired/useComposer";
+import { LibraryContext } from "@/components/wired/useLibrary";
+import { artifactPanelOf, enclaveFor, errorText, pendingQuestions, resetTime, toViewData, useFollowNewVersions, type CardImages, type ShownArtifact, type Streaming } from "@/components/wired/messageView";
+import { useCardImageLoader } from "@/components/wired/useCardImages";
+import type { ProjectLibrary } from "@/components/wired/ProjectScreen";
+import { useGoogleDocsExport } from "@/components/wired/useGoogleDocsExport";
 
 const COMPRESSION_FAILED: Record<Exclude<CompressionOutcome, "done">, string> = {
   nothing: "There's nothing left to condense in this conversation.",
@@ -68,7 +68,7 @@ export type ChatInProject = {
   onDocumentOpen: (open: boolean) => void;
 };
 
-export function ChatScreen({ chatId, project }: { chatId: string; project?: ChatInProject }) {
+export function ChatScreen({ chatId, project }: { chatId: string; project?: ChatInProject }): React.JSX.Element {
   const router = useRouter();
   const { showError, showSuccess } = useToast();
   const library = React.useContext(LibraryContext);

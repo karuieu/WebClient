@@ -9,7 +9,7 @@ export default async function LegacySettingsRedirect({
   params,
 }: {
   params: Promise<{ slug?: string[] }>;
-}) {
+}): Promise<void> {
   const { slug } = await params;
   const requested = slug?.[0];
   const moved = requested ? MOVED_TO_WORKSPACE[requested] : undefined;

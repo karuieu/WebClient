@@ -37,7 +37,7 @@ export function WelcomeDialog({
   onSavePhrase: () => void;
   onSkipPhrase: () => void;
   onFinish: () => void;
-}) {
+}): React.JSX.Element {
   const [saved, setSaved] = React.useState(false);
   const twoSteps = !!words;
   const counter = (n: number) =>

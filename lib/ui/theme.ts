@@ -1,9 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { THEME_STORAGE_KEY as STORAGE_KEY } from "./themeScript";
+import { THEME_STORAGE_KEY as STORAGE_KEY } from "@/lib/ui/themeScript";
 
-export { themeScript } from "./themeScript";
+export { themeScript } from "@/lib/ui/themeScript";
 
 export type Theme = "light" | "dark";
 export type ThemePreference = Theme | "system";
@@ -26,7 +26,12 @@ function systemTheme(): Theme {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-export function useTheme() {
+export function useTheme(): {
+  theme: Theme;
+  setTheme: (next: Theme) => void;
+  preference: ThemePreference;
+  setPreference: (next: ThemePreference) => void;
+} {
   const [theme, setThemeState] = React.useState<Theme>("light");
   const [preference, setPreferenceState] = React.useState<ThemePreference>("system");
 

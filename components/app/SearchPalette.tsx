@@ -8,7 +8,7 @@ import { Spinner } from "@/components/kit/Spinner";
 import { menuStyles } from "@/components/kit/menuStyles";
 import { useMounted, useNow } from "@/components/kit/useMounted";
 import { cx } from "@/lib/ui/cx";
-import { standaloneStamp } from "./ChatsView";
+import { standaloneStamp } from "@/components/app/ChatsView";
 
 export type SearchRange = readonly [number, number];
 export type SearchText = { text: string; ranges: SearchRange[] };
@@ -117,7 +117,7 @@ export function SearchPalette({
   messages,
   indexing,
   onSelect,
-}: SearchPaletteProps) {
+}: SearchPaletteProps): React.ReactPortal | null {
   const reduce = useReducedMotion();
   const mounted = useMounted();
   const now = useNow();

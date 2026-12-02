@@ -4,9 +4,9 @@
 // exchange codes where the secret is: in Karui's enclave (connectorRelay.ts).
 
 import { apiJSON } from "@/lib/core/api";
-import type { ConnectorApi, ConnectorApp, ConnectorInfo, ConnectorRoute } from "./connectors";
-import { appTokenFetch, connectorFetch } from "./connectorRelay";
-import type { RelayResponse } from "./mcpSandbox";
+import type { ConnectorApi, ConnectorApp, ConnectorInfo, ConnectorRoute } from "@/lib/connectors/connectors";
+import { appTokenFetch, connectorFetch } from "@/lib/connectors/connectorRelay";
+import type { RelayResponse } from "@/lib/connectors/mcpSandbox";
 
 export type OAuthGrant = {
   clientId: string;

@@ -24,7 +24,7 @@ function useSize(ref: React.RefObject<HTMLElement | null>): { width: number; hei
 }
 
 /** A one-slide document laid out at slide size and scaled to the box's width, so it wraps like the real slide. */
-export function SlideThumbnail({ document, onLoad }: { document: string; onLoad?: () => void }) {
+export function SlideThumbnail({ document, onLoad }: { document: string; onLoad?: () => void }): React.JSX.Element {
   const ref = React.useRef<HTMLDivElement>(null);
   const scale = useSize(ref).width / SLIDE_WIDTH;
   return (
@@ -130,7 +130,7 @@ export function SlideViewer({
   frameRef?: React.Ref<HTMLIFrameElement>;
   slide?: number;
   onSlide?: (slide: number) => void;
-}) {
+}): React.JSX.Element {
   const [own, setOwn] = React.useState(0);
   const count = slideCount(source);
   const last = Math.max(count - 1, 0);
@@ -275,7 +275,7 @@ export function SlidePresenter({
   slide: number;
   onSlide: (slide: number) => void;
   onClose: () => void;
-}) {
+}): React.ReactPortal {
   const rootRef = React.useRef<HTMLDivElement>(null);
   const count = slideCount(source);
   const last = Math.max(count - 1, 0);

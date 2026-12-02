@@ -3,7 +3,7 @@
 import * as React from "react";
 import { motion, type HTMLMotionProps } from "motion/react";
 
-import { SNAPPY, TAP } from "./config";
+import { SNAPPY, TAP } from "@/components/motion/config";
 
 /** Click and state-change effects adapted from Animate UI. */
 
@@ -25,7 +25,7 @@ function RippleButton({
   style,
   children,
   ...props
-}: RippleButtonProps) {
+}: RippleButtonProps): React.JSX.Element {
   const [ripples, setRipples] = React.useState<Ripple[]>([]);
   const buttonRef = React.useRef<HTMLButtonElement>(null);
   React.useImperativeHandle(ref, () => buttonRef.current as HTMLButtonElement);
@@ -100,7 +100,7 @@ function SlidingIndicator({
   className,
   style,
   ...props
-}: SlidingIndicatorProps) {
+}: SlidingIndicatorProps): React.JSX.Element | null {
   if (!active) return null;
 
   return (
@@ -125,7 +125,7 @@ type AutoHeightProps = Omit<
   deps?: unknown;
 };
 
-function AutoHeight({ children, deps, style, ...props }: AutoHeightProps) {
+function AutoHeight({ children, deps, style, ...props }: AutoHeightProps): React.JSX.Element {
   const innerRef = React.useRef<HTMLDivElement>(null);
   const [height, setHeight] = React.useState<number | "auto">("auto");
 

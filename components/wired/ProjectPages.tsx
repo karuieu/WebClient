@@ -8,13 +8,13 @@ import { assignChatToProject } from "@/lib/projects/projects";
 import { useToast } from "@/components/Toast";
 import { DropOverlay } from "@/components/app/DropOverlay";
 import { ProjectHome } from "@/components/app/project/ProjectWorkspace";
-import { ChatScreen } from "./ChatScreen";
-import { enclaveFor } from "./messageView";
-import { ProjectFrameContext } from "./ProjectScreen";
-import { useComposer } from "./useComposer";
+import { ChatScreen } from "@/components/wired/ChatScreen";
+import { enclaveFor } from "@/components/wired/messageView";
+import { ProjectFrameContext } from "@/components/wired/ProjectScreen";
+import { useComposer } from "@/components/wired/useComposer";
 
 
-export function ProjectNewChat({ projectId }: { projectId: string }) {
+export function ProjectNewChat({ projectId }: { projectId: string }): React.JSX.Element | null {
   const router = useRouter();
   const { showError } = useToast();
   const frame = React.useContext(ProjectFrameContext);
@@ -69,7 +69,7 @@ export function ProjectNewChat({ projectId }: { projectId: string }) {
 }
 
 
-export function ProjectChat({ projectId, chatId }: { projectId: string; chatId: string }) {
+export function ProjectChat({ projectId, chatId }: { projectId: string; chatId: string }): React.JSX.Element {
   const frame = React.useContext(ProjectFrameContext);
   return (
     <ChatScreen

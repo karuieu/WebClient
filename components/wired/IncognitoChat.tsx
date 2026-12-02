@@ -12,9 +12,9 @@ import { useToast } from "@/components/Toast";
 import { ChatView } from "@/components/app/chat/ChatView";
 import { DropOverlay } from "@/components/app/DropOverlay";
 import type { Costume } from "@/components/kit/icons";
-import { useComposer } from "./useComposer";
-import { artifactPanelOf, enclaveFor, errorText, pendingQuestions, toViewData, useFollowNewVersions, type CardImages, type Streaming } from "./messageView";
-import { useCardImageLoader } from "./useCardImages";
+import { useComposer } from "@/components/wired/useComposer";
+import { artifactPanelOf, enclaveFor, errorText, pendingQuestions, toViewData, useFollowNewVersions, type CardImages, type Streaming } from "@/components/wired/messageView";
+import { useCardImageLoader } from "@/components/wired/useCardImages";
 
 // Every version lives only in this tab's memory, so the panel lists the latest one and three before it.
 const INCOGNITO_VERSIONS_BACK = 3;

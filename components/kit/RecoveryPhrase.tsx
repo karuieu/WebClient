@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { Button } from "./Button";
+import { Button } from "@/components/kit/Button";
 import { cx } from "@/lib/ui/cx";
-import { Check, Copy, Download, Eye, EyeOff } from "./icons";
+import { Check, Copy, Download, Eye, EyeOff } from "@/components/kit/icons";
 
-export function RecoveryPhrase({ words }: { words: string[] }) {
+export function RecoveryPhrase({ words }: { words: string[] }): React.JSX.Element {
   const [copied, setCopied] = React.useState(false);
   const [shown, setShown] = React.useState(false);
   const hideRef = React.useRef<HTMLButtonElement>(null);

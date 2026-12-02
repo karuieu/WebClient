@@ -22,7 +22,7 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
   size?: "sm" | "md";
   className?: string;
-}) {
+}): React.JSX.Element {
   const groupRef = React.useRef<HTMLDivElement>(null);
   const [pill, setPill] = React.useState<{ x: number; width: number } | null>(null);
 

@@ -131,7 +131,7 @@ function Upgrade() {
   );
 }
 
-export default function UpgradePage() {
+export default function UpgradePage(): React.JSX.Element {
   return (
     <Suspense fallback={null}>
       <Upgrade />

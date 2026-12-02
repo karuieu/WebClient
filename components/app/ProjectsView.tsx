@@ -8,7 +8,7 @@ import { Menu, type MenuItem } from "@/components/kit/Menu";
 import { cx } from "@/lib/ui/cx";
 import { useNow } from "@/components/kit/useMounted";
 import { Enter, cascade } from "@/components/kit/Enter";
-import { SearchField, standaloneStamp } from "./ChatsView";
+import { SearchField, standaloneStamp } from "@/components/app/ChatsView";
 
 export type ProjectCardData = { id: string; name: string; goal?: string; starred: boolean; updatedAt: string };
 
@@ -93,7 +93,7 @@ function Card({
   );
 }
 
-export function ProjectsView({ projects, loading, query, onQueryChange, onNew, actions }: ProjectsViewProps) {
+export function ProjectsView({ projects, loading, query, onQueryChange, onNew, actions }: ProjectsViewProps): React.JSX.Element {
   const now = useNow();
   const searchRef = React.useRef<HTMLInputElement>(null);
   React.useEffect(() => {

@@ -16,7 +16,7 @@ export function Group({
   footer?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
-}) {
+}): React.JSX.Element {
   return (
     <section className={cx("mt-9 first:mt-0", className)}>
       {title && <h3 className="text-label mb-3 px-1 text-fg/80">{title}</h3>}
@@ -40,7 +40,7 @@ export function Row({
   control?: React.ReactNode;
   children?: React.ReactNode;
   className?: string;
-}) {
+}): React.JSX.Element {
   const descId = React.useId();
   return (
     <div className={cx("px-4 py-3.5", className)}>
@@ -66,6 +66,6 @@ export function Row({
   );
 }
 
-export function SectionIntro({ children }: { children: React.ReactNode }) {
+export function SectionIntro({ children }: { children: React.ReactNode }): React.JSX.Element {
   return <p className="mt-8 max-w-[34rem] text-pretty text-[14px] leading-relaxed text-muted">{children}</p>;
 }

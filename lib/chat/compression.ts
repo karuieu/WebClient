@@ -2,9 +2,9 @@
 
 import { encryptField, fieldAad } from "@/lib/account/crypto";
 import { estimateTokens } from "@/lib/messages/context";
-import { compressHistoryE2E, type CompressionTurn } from "./helperPhases";
+import { compressHistoryE2E, type CompressionTurn } from "@/lib/chat/helperPhases";
 import { getModelProvider, HELPER_PROVIDER } from "@/lib/models/providers";
-import { chatModelAsHelper } from "./inference";
+import { chatModelAsHelper } from "@/lib/chat/inference";
 import { API_URL, apiFetch } from "@/lib/core/api";
 
 // PRO threshold: a fraction of the context budget, kept below it so the summary can finish before the trimmer drops messages.

@@ -12,7 +12,7 @@ import {
   type ReasoningEffort,
 } from "@/lib/models/reasoning";
 import { getMemorySettings } from "@/lib/chat/memory";
-import { IMAGES_UNSUPPORTED_NOTE, MAX_IMAGES_PER_MESSAGE, MAX_TEXT_FILES_PER_MESSAGE, modelSupportsImages } from "@/lib/messages/vision";
+import { IMAGES_UNSUPPORTED_NOTE, MAX_IMAGES_PER_MESSAGE, MAX_TEXT_FILES_PER_MESSAGE, modelSupportsImages, type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
 import { pastedTextFile, TEXT_FILE_ACCEPT, useFileDrop, useImageAttachments, useTextFileAttachments } from "@/lib/ui/attachments";
 import { useToast } from "@/components/Toast";
 import type { Composer, ComposerAttachment } from "@/components/app/Composer";
@@ -24,7 +24,7 @@ import { skillCommandName, type SkillReference } from "@/lib/messages/skillInvoc
 import { readMentions, writeMentions } from "@/lib/messages/mentions";
 import { splitQuote } from "@/lib/messages/messageBlocks";
 import type { ArtifactReference } from "@/lib/messages/artifactReference";
-import { useArtifactMentions } from "./useArtifactMentions";
+import { useArtifactMentions } from "@/components/wired/useArtifactMentions";
 
 const MAIN = ["fast", "smart"] as const;
 const EXTRA: { id: string; name: string; description: string }[] = [
@@ -56,7 +56,39 @@ export function buildModelOptions(): ModelOption[] {
   ];
 }
 
-export function useComposer({ onSubmit, fixedModel, skillsEnabled = false, artifactsEnabled = skillsEnabled, projectId }: { onSubmit: () => void; fixedModel?: boolean; skillsEnabled?: boolean; artifactsEnabled?: boolean; projectId?: string | null }) {
+export function useComposer({
+  onSubmit,
+  fixedModel,
+  skillsEnabled = false,
+  artifactsEnabled = skillsEnabled,
+  projectId,
+}: {
+  onSubmit: () => void;
+  fixedModel?: boolean;
+  skillsEnabled?: boolean;
+  artifactsEnabled?: boolean;
+  projectId?: string | null;
+}): {
+  props: React.ComponentProps<typeof Composer>;
+  text: string;
+  message: string;
+  skill: Required<SkillReference> | undefined;
+  artifacts: Required<ArtifactReference>[] | undefined;
+  setText: (value: string) => void;
+  restore: (content: string, reference?: SkillReference, artifacts?: ArtifactReference[]) => void;
+  model: string;
+  setModel: (id: string) => void;
+  webSearch: boolean;
+  setWebSearch: React.Dispatch<React.SetStateAction<boolean>>;
+  memoryAvailable: boolean;
+  syncMemoryAvailable: () => void;
+  images: ChatImage[];
+  files: ChatTextFile[];
+  busy: boolean;
+  isEmpty: boolean;
+  reset: () => void;
+  drop: ReturnType<typeof useFileDrop>;
+} {
   const { showError } = useToast();
   const artifactMentions = useArtifactMentions(artifactsEnabled);
   const setArtifacts = artifactMentions.setSelected;

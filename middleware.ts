@@ -95,7 +95,7 @@ function loginPathFor(request: NextRequest): string {
   return asksForMax(request.nextUrl.searchParams) ? LOGIN_FOR_MAX_PATH : LOGIN_FOR_UPGRADE_PATH;
 }
 
-export function middleware(request: NextRequest) {
+export function middleware(request: NextRequest): NextResponse<unknown> {
   const { pathname } = request.nextUrl;
 
   // The connector relay has a relaxed connect-src (next.config.ts), so it must

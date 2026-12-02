@@ -1,6 +1,6 @@
 // Keep levels aligned with the backend's offerings, keyed by model and provider. Hide thinking controls when support is unconfirmed.
 
-import { getModelProvider, type ProviderId } from "./providers";
+import { getModelProvider, type ProviderId } from "@/lib/models/providers";
 import { accountSettingKey } from "@/lib/account/session";
 
 export type ReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh" | "max";

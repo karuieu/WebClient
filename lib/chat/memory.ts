@@ -8,7 +8,7 @@ import {
   organizeMemoryE2E,
   organizeProjectMemoryE2E,
   type MemoryOperation,
-} from "./helperPhases";
+} from "@/lib/chat/helperPhases";
 import { annotateMemoryWrites } from "@/lib/messages/memoryWrite";
 import { isUnverifiedAnswer } from "@/lib/messages/messageBlocks";
 import { apiJSON } from "@/lib/core/api";

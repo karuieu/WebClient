@@ -22,7 +22,7 @@ function lineCount(content: string): string {
   return n === 1 ? "1 line" : `${n} lines`;
 }
 
-export function FileTile({ name, content, meta, small }: { name: string; content: string; meta?: string; small?: boolean }) {
+export function FileTile({ name, content, meta, small }: { name: string; content: string; meta?: string; small?: boolean }): React.JSX.Element {
   const dot = name.lastIndexOf(".");
   const type = dot > 0 ? name.slice(dot + 1) : null;
   const base = type ? name.slice(0, dot) : name;
@@ -62,7 +62,7 @@ export function AttachmentViewer({
   index: number | null;
   onIndexChange: (index: number) => void;
   onClose: () => void;
-}) {
+}): React.ReactPortal | null {
   const mounted = useMounted();
   const reduce = useReducedMotion();
   const panelRef = React.useRef<HTMLDivElement>(null);

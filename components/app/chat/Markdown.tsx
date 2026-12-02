@@ -6,7 +6,7 @@ import remarkGfm from "remark-gfm";
 import { cx } from "@/lib/ui/cx";
 import { remarkRunOnList } from "@/lib/ui/remarkRunOnList";
 import { remarkSubSup } from "@/lib/ui/remarkSubSup";
-import { CodeBlock } from "./CodeBlock";
+import { CodeBlock } from "@/components/app/chat/CodeBlock";
 
 /** Scrolls sideways when wider than the answer and fades the right edge while more is hidden there. */
 function ScrollableTable({ children }: { children: React.ReactNode }) {

@@ -5,7 +5,7 @@ import { Button } from "@/components/kit/Button";
 import { Checkbox, Field } from "@/components/kit/Field";
 import { Label } from "@/components/kit/Frame";
 import { Rise } from "@/components/kit/Rise";
-import { FormAlert, PendingStatus } from "./FormAlert";
+import { FormAlert, PendingStatus } from "@/components/auth/FormAlert";
 
 export type LoginValues = { email: string; password: string; remember: boolean };
 export type LoginErrors = Partial<Record<keyof LoginValues | "form", string | null>>;
@@ -33,7 +33,7 @@ export function LoginView({
   captcha?: React.ReactNode;
   onChange: <K extends keyof LoginValues>(field: K, value: LoginValues[K]) => void;
   onSubmit: () => void;
-}) {
+}): React.JSX.Element {
   return (
     <div>
       <Rise>

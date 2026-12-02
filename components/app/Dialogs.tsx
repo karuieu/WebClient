@@ -25,7 +25,7 @@ export function ConfirmDeleteDialog({
   name: string;
   count?: number;
   preview?: string | null;
-}) {
+}): React.JSX.Element {
   const many = kind === "chat" && count > 1;
   const title = many
     ? `Delete ${count} chats?`
@@ -105,7 +105,7 @@ export function ProjectPickerDialog({
   chatTitle?: string;
   projects: PickerProject[];
   currentProjectId?: string | null;
-}) {
+}): React.JSX.Element {
   const [selected, setSelected] = React.useState<string | null>(currentProjectId ?? null);
 
   React.useEffect(() => {

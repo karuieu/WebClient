@@ -11,7 +11,7 @@ export type InstructionsSettingsProps = {
   onSave: (text: string) => void;
 };
 
-export function InstructionsSettings({ instructions, max, saving, onSave }: InstructionsSettingsProps) {
+export function InstructionsSettings({ instructions, max, saving, onSave }: InstructionsSettingsProps): React.JSX.Element {
   const [text, setText] = React.useState(instructions);
   React.useEffect(() => setText(instructions), [instructions]);
   const over = text.length > max;

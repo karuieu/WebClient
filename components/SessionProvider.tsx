@@ -53,7 +53,7 @@ export function useRedirectIfLoggedIn(): boolean {
   return !isInitialized || !sessionVerified || isLoggedIn;
 }
 
-export function SessionProvider({ children }: { children: ReactNode }) {
+export function SessionProvider({ children }: { children: ReactNode }): React.JSX.Element {
   const [isInitialized, setIsInitialized] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [user, setUser] = useState<User | null>(null);

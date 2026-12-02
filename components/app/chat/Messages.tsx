@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import Image from "next/image";
 import {
   AlertCircle,
   ArrowUpRight,
@@ -21,13 +22,13 @@ import { cx } from "@/lib/ui/cx";
 import { composerCodeBlocks } from "@/lib/ui/composerCode";
 import { composerListItems } from "@/lib/ui/composerLists";
 import { webLinks } from "@/lib/ui/webLinks";
-import { AttachmentViewer, FileTile, type ViewerAttachment } from "./AttachmentViewer";
-import { Markdown, MessageLink } from "./Markdown";
+import { AttachmentViewer, FileTile, type ViewerAttachment } from "@/components/app/chat/AttachmentViewer";
+import { Markdown, MessageLink } from "@/components/app/chat/Markdown";
 import { writeMentionClipboard, type CopiedPart } from "@/components/app/mentionClipboard";
-import { PageCard, type PageCardData } from "./PageCard";
-import { Processing, type ProcessingStep } from "./Processing";
-import { Preparation, type PreparationSegment } from "./Preparation";
-import type { QuestionData } from "./Questions";
+import { PageCard, type PageCardData } from "@/components/app/chat/PageCard";
+import { Processing, type ProcessingStep } from "@/components/app/chat/Processing";
+import { Preparation, type PreparationSegment } from "@/components/app/chat/Preparation";
+import type { QuestionData } from "@/components/app/chat/Questions";
 
 export type UserMessageData = {
   id: string;
@@ -209,7 +210,7 @@ function userMessageText(text: string, mentionAts: number[], renderInline: (from
   return parts;
 }
 
-export function UserMessage({ message, enter = true, onOpenArtifact }: { message: UserMessageData; enter?: boolean; onOpenArtifact?: (mention: ArtifactMention) => void }) {
+export function UserMessage({ message, enter = true, onOpenArtifact }: { message: UserMessageData; enter?: boolean; onOpenArtifact?: (mention: ArtifactMention) => void }): React.JSX.Element {
   const reduce = useReducedMotion();
   const [previewed, setPreviewed] = React.useState<number | null>(null);
   const parts = splitMentions(message.text, message.mentions);
@@ -274,8 +275,7 @@ export function UserMessage({ message, enter = true, onOpenArtifact }: { message
               className="block cursor-pointer rounded-2xl transition-[filter] duration-150 hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
             >
               {a.kind === "image" ? (
-                // eslint-disable-next-line @next/next/no-img-element -- a blob or data URL of the user's own file, which next/image cannot optimize
-                <img src={a.src} alt="" className="size-28 rounded-2xl border border-line object-cover" />
+                <Image unoptimized loading="eager" src={a.src} alt="" width={112} height={112} className="size-28 rounded-2xl border border-line object-cover" />
               ) : (
                 <FileTile name={a.name} content={a.content} meta={a.meta} />
               )}
@@ -533,7 +533,7 @@ export function AssistantMessage({
   onSaveArtifact?: (a: ArtifactData) => void;
   /** Absent in incognito, where nothing is saved to the account. */
   onSaveSkill?: (s: SkillDraftData) => void;
-}) {
+}): React.JSX.Element {
   const reduce = useReducedMotion();
   const busy = message.streaming;
   const v = message.variant;

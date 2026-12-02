@@ -7,7 +7,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { PanelLeft, Plus } from "@/components/kit/icons";
 import { LogoMark } from "@/components/kit/Logo";
 import { Tooltip } from "@/components/kit/Tooltip";
-import { Sidebar, type SidebarProps } from "./Sidebar";
+import { Sidebar, type SidebarProps } from "@/components/app/Sidebar";
 
 const HIDDEN_KEY = "karui-sidebar-hidden";
 
@@ -82,7 +82,7 @@ function usePeek() {
   };
 }
 
-export function AppShell({ sidebar, banner, children }: { sidebar: SidebarProps; banner?: React.ReactNode; children: React.ReactNode }) {
+export function AppShell({ sidebar, banner, children }: { sidebar: SidebarProps; banner?: React.ReactNode; children: React.ReactNode }): React.JSX.Element {
   const reduce = useReducedMotion();
   const router = useRouter();
   const [hidden, setHidden] = React.useState(false);

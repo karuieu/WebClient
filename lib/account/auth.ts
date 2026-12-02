@@ -12,8 +12,8 @@ import {
   importAESKey,
   unwrapRawAESKey,
   wrapRawAESKey,
-} from "./crypto";
-import { createRecoveryKit, openWithPhrase, type RecoveryKit } from "./recovery";
+} from "@/lib/account/crypto";
+import { createRecoveryKit, openWithPhrase, type RecoveryKit } from "@/lib/account/recovery";
 import {
   setSession,
   getUser,
@@ -25,9 +25,9 @@ import {
   isSignedIn,
   putPendingRecovery,
   type User,
-} from "./session";
+} from "@/lib/account/session";
 import { API_URL, apiFetch } from "@/lib/core/api";
-import { takeCaptchaToken } from "./captcha";
+import { takeCaptchaToken } from "@/lib/account/captcha";
 
 /** Match backend MaxNameChars so saved names stay within the API's rune limit. */
 export const NAME_MAX_CHARS = 32;

@@ -64,7 +64,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-export default function AppLayout({ children }: { children: React.ReactNode }) {
+export default function AppLayout({ children }: { children: React.ReactNode }): React.JSX.Element | null {
   const { isInitialized, isLoggedIn, sessionExpired, appPaused } = useSession();
   const router = useRouter();
   const { showError } = useToast();

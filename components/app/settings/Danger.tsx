@@ -27,7 +27,7 @@ function Card({ title, children, className }: { title: string; children: React.R
   );
 }
 
-export function DangerSettings(p: DangerSettingsProps) {
+export function DangerSettings(p: DangerSettingsProps): React.JSX.Element {
   const [password, setPassword] = React.useState("");
   const [word, setWord] = React.useState("");
   const [accountPassword, setAccountPassword] = React.useState("");

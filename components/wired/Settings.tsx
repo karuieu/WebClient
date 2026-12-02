@@ -609,7 +609,7 @@ function DangerSection() {
   );
 }
 
-export function SettingsOverlay() {
+export function SettingsOverlay(): React.JSX.Element {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();

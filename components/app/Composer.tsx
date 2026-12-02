@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { AnimatePresence, motion } from "motion/react";
+import Image from "next/image";
 import { Switch } from "@/components/kit/Controls";
 import { ArrowUp, BookOpen, Camera, ChevronRight, FileText, Folder, FolderInput, Globe, ImageIcon, Layers, Paperclip, Plus, X } from "@/components/kit/icons";
 import { Menu, type MenuItem } from "@/components/kit/Menu";
@@ -9,12 +10,12 @@ import { Sheet } from "@/components/kit/Sheet";
 import { Spinner } from "@/components/kit/Spinner";
 import { useMediaQuery } from "@/components/kit/useMounted";
 import { cx } from "@/lib/ui/cx";
-import { AttachmentViewer, FileTile, type ViewerAttachment } from "./chat/AttachmentViewer";
-import { ModelPicker } from "./ModelPicker";
-import { ARTIFACT_KINDS, artifactMentionKey, ComposerCommands, type ComposerArtifacts, type ComposerCommand, type ComposerSkill, type ComposerSkills } from "./ComposerCommands";
+import { AttachmentViewer, FileTile, type ViewerAttachment } from "@/components/app/chat/AttachmentViewer";
+import { ModelPicker } from "@/components/app/ModelPicker";
+import { ARTIFACT_KINDS, artifactMentionKey, ComposerCommands, type ComposerArtifacts, type ComposerCommand, type ComposerSkill, type ComposerSkills } from "@/components/app/ComposerCommands";
 import { skillCommandName } from "@/lib/messages/skillInvocation";
 import { composerCodeBlocks, composerHasText } from "@/lib/ui/composerCode";
-import { ComposerInput, type ComposerInputHandle, type ComposerToken, type TokenItem } from "./ComposerInput";
+import { ComposerInput, type ComposerInputHandle, type ComposerToken, type TokenItem } from "@/components/app/ComposerInput";
 import type { CopiedMention } from "@/components/app/mentionClipboard";
 
 export type ComposerAttachment = { id: string } & ViewerAttachment;
@@ -343,8 +344,7 @@ export function Composer({
                       className="block cursor-pointer rounded-xl transition-[filter] duration-150 hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
                     >
                       {a.kind === "image" ? (
-                        // eslint-disable-next-line @next/next/no-img-element -- a blob or data URL of the user's own file, which next/image cannot optimize
-                        <img src={a.src} alt="" className="size-16 rounded-xl border border-line object-cover" />
+                        <Image unoptimized loading="eager" src={a.src} alt="" width={64} height={64} className="size-16 rounded-xl border border-line object-cover" />
                       ) : (
                         <FileTile name={a.name} content={a.content} small />
                       )}

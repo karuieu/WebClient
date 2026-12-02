@@ -5,10 +5,10 @@
 
 import { onSessionCleared } from "@/lib/account/session";
 import { API_URL, IS_PRODUCTION_BUILD, JSON_HEADERS, apiFetch, apiJSON } from "@/lib/core/api";
-import { fromHex, toHex } from "./hex";
-import { verifyEvidence, type Evidence } from "./karuiAttestation";
-import { openReply, seal, type SealedReply } from "./karuiChannel";
-import { ACCEPTED_MEASUREMENTS, AMD_ROOTS } from "./karuiEnclaveTrust";
+import { fromHex, toHex } from "@/lib/enclave/hex";
+import { verifyEvidence, type Evidence } from "@/lib/enclave/karuiAttestation";
+import { openReply, seal, type SealedReply } from "@/lib/enclave/karuiChannel";
+import { ACCEPTED_MEASUREMENTS, AMD_ROOTS } from "@/lib/enclave/karuiEnclaveTrust";
 
 const NONCE_SIZE = 32;
 const VERIFIED_FOR_MS = 60 * 60 * 1000;

@@ -1,6 +1,6 @@
 import { cx } from "@/lib/ui/cx";
 
-export function Cross({ className }: { className?: string }) {
+export function Cross({ className }: { className?: string }): React.JSX.Element {
   return (
     <svg
       viewBox="0 0 11 11"
@@ -12,7 +12,7 @@ export function Cross({ className }: { className?: string }) {
   );
 }
 
-export function Label({ index, children, className }: { index?: string; children: React.ReactNode; className?: string }) {
+export function Label({ index, children, className }: { index?: string; children: React.ReactNode; className?: string }): React.JSX.Element {
   return (
     <p className={cx("text-label flex items-center gap-2 text-muted", className)}>
       {index && <span className="text-fg">{index}</span>}
@@ -21,7 +21,7 @@ export function Label({ index, children, className }: { index?: string; children
   );
 }
 
-export function Divider({ children, className }: { children?: React.ReactNode; className?: string }) {
+export function Divider({ children, className }: { children?: React.ReactNode; className?: string }): React.JSX.Element {
   if (!children) return <hr className={cx("border-line", className)} />;
   return (
     <div className={cx("flex items-center gap-3", className)} role="separator">

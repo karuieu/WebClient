@@ -27,7 +27,7 @@ export function ConfirmIdentityDialog({
   loading?: boolean;
   onConfirm: (secret: string, source: CodeSource) => void;
   onClose: () => void;
-}) {
+}): React.JSX.Element {
   const formId = React.useId();
   const [source, setSource] = React.useState<CodeSource>("app");
   const [secret, setSecret] = React.useState("");

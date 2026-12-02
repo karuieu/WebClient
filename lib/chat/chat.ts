@@ -17,15 +17,15 @@ import {
   getYouFilesForProject,
   type LiveMemoryEdit,
   type MemoryFileForChat,
-} from "./memory";
+} from "@/lib/chat/memory";
 import { stripMemoryWriteBlocks } from "@/lib/messages/memoryWrite";
 import { isUnverifiedAnswer, lastToolCallFailure, parseMessageBlocks, STOPPED_NOTICE, unverifiedAnswerContext } from "@/lib/messages/messageBlocks";
-import { getCustomInstructionsContext } from "./customInstructions";
-import { getSkillsForChat } from "./skills";
+import { getCustomInstructionsContext } from "@/lib/chat/customInstructions";
+import { getSkillsForChat } from "@/lib/chat/skills";
 import { BRIEF_CLOSE, BRIEF_OPEN, TITLE_CLOSE, TITLE_OPEN, createTagFilter, stripTitleBlock, stripToolCalls } from "@/lib/messages/streamTags";
 import { resolveReasoningEffort } from "@/lib/models/reasoning";
-import { streamE2EChat, contextBudgetFor, ensureModelAvailable, type E2EStreamOptions } from "./inference";
-import { type AnswerActivity } from "./answerTools";
+import { streamE2EChat, contextBudgetFor, ensureModelAvailable, type E2EStreamOptions } from "@/lib/chat/inference";
+import { type AnswerActivity } from "@/lib/chat/answerTools";
 import { HELPER_PROVIDER, getModelProvider, type ProviderId } from "@/lib/models/providers";
 import {
   maybeCompressChat,
@@ -34,7 +34,7 @@ import {
   getCompressionQuota,
   type CompressionOutcome,
   type CompressionQuota,
-} from "./compression";
+} from "@/lib/chat/compression";
 import { afterSummary, type ChatTurn, type HistoryMessage } from "@/lib/messages/conversation";
 import { HttpError, RateLimitError } from "@/lib/core/errors";
 import {

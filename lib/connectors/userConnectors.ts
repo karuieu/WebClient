@@ -2,10 +2,10 @@
 
 import { encryptMessage, decryptMessage } from "@/lib/account/crypto";
 import { ensureAesKey, getUser, onSessionCleared } from "@/lib/account/session";
-import { listTools, forgetServer, type McpServer, type McpTool } from "./mcpClient";
-import { isExpiring, refreshGrant, signIn, type OAuthGrant } from "./mcpOAuth";
-import { CONNECTOR_CATALOG, isGoogleConnector, type ConnectorApi, type ConnectorInfo, type ConnectorRoute, type ConnectorSetup } from "./connectors";
-import { googleRequest, googleTools } from "./googleWorkspace";
+import { listTools, forgetServer, type McpServer, type McpTool } from "@/lib/connectors/mcpClient";
+import { isExpiring, refreshGrant, signIn, type OAuthGrant } from "@/lib/connectors/mcpOAuth";
+import { CONNECTOR_CATALOG, isGoogleConnector, type ConnectorApi, type ConnectorInfo, type ConnectorRoute, type ConnectorSetup } from "@/lib/connectors/connectors";
+import { googleRequest, googleTools } from "@/lib/connectors/googleWorkspace";
 
 const STORAGE_PREFIX = "karui-connectors:";
 export const CONNECTORS_UPDATED_EVENT = "karui-connectors-updated";

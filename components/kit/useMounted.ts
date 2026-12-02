@@ -4,7 +4,7 @@ import * as React from "react";
 
 const noop = () => () => {};
 
-export function useMounted() {
+export function useMounted(): boolean {
   return React.useSyncExternalStore(
     noop,
     () => true,
@@ -12,13 +12,13 @@ export function useMounted() {
   );
 }
 
-export function useNow() {
+export function useNow(): Date | null {
   const mounted = useMounted();
   const [now] = React.useState(() => new Date());
   return mounted ? now : null;
 }
 
-export function useMediaQuery(query: string) {
+export function useMediaQuery(query: string): boolean {
   return React.useSyncExternalStore(
     (notify) => {
       const mq = window.matchMedia(query);
@@ -31,7 +31,7 @@ export function useMediaQuery(query: string) {
 }
 
 // Measured before paint, so a narrow layout doesn't flash the wide one first.
-export function useNarrow(ref: React.RefObject<HTMLElement | null>, below: number) {
+export function useNarrow(ref: React.RefObject<HTMLElement | null>, below: number): boolean {
   const [narrow, setNarrow] = React.useState(false);
   React.useLayoutEffect(() => {
     const el = ref.current;

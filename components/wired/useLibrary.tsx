@@ -18,13 +18,27 @@ import { useToast } from "@/components/Toast";
 import { ConfirmDeleteDialog, ProjectPickerDialog } from "@/components/app/Dialogs";
 import type { ProjectSettingsTab } from "@/components/app/project/ProjectSettings";
 import type { SidebarChat, SidebarProject } from "@/components/app/Sidebar";
-import { ProjectSettingsHost } from "./ProjectSettingsHost";
+import { ProjectSettingsHost } from "@/components/wired/ProjectSettingsHost";
+
+type LibraryActions = {
+  onStarChat: (chat: SidebarChat) => Promise<void>;
+  onRenameChat: (chat: SidebarChat, title: string) => Promise<void>;
+  onMoveChat: (chat: SidebarChat) => Promise<void>;
+  onDeleteChat: (chat: SidebarChat) => Promise<void>;
+  onMoveChats: (ids: string[]) => Promise<void>;
+  onDeleteChats: (ids: string[]) => Promise<void>;
+  onUnstarProject: (project: SidebarProject) => Promise<void>;
+  onToggleStarProject: (id: string) => Promise<void>;
+  onEditProject: (project: SidebarProject) => void;
+  onOpenProjectSettings: (id: string, tab?: ProjectSettingsTab) => void;
+  onDeleteProject: (project: SidebarProject) => void;
+};
 
 type LibraryValue = {
   chats: SidebarChat[];
   raw: { chats: Chat[]; projects: Project[] };
   loading: boolean;
-  actions: ReturnType<typeof useLibrary>["actions"] | null;
+  actions: LibraryActions | null;
 };
 
 export const LibraryContext = React.createContext<LibraryValue>({
@@ -52,7 +66,18 @@ async function firstUserMessage(chatId: string): Promise<string> {
   }
 }
 
-export function useLibrary() {
+export function useLibrary(): Omit<LibraryValue, "actions"> & {
+  starredProjects: SidebarProject[];
+  error: string | undefined;
+  retry: () => Promise<void>;
+  active: {
+    section: "new" | "chats" | "projects" | "artifacts" | "workspace" | null;
+    chatId: string | null;
+    projectId: string | null;
+  };
+  actions: LibraryActions;
+  dialogs: React.JSX.Element;
+} {
   const router = useRouter();
   const pathname = usePathname();
   const { showSuccess, showError } = useToast();

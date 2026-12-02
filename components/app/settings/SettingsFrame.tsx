@@ -32,7 +32,7 @@ export function SettingsFrame<T extends string>({
   onClose: () => void;
   sections: Record<T, React.ReactNode>;
   badges?: Partial<Record<T, string>>;
-}) {
+}): React.ReactPortal | null {
   const reduce = useReducedMotion();
   const mounted = useMounted();
   const pillId = React.useId();

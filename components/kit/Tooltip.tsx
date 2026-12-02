@@ -1,5 +1,5 @@
 import { cx } from "@/lib/ui/cx";
-import { Kbd, type Keys } from "./Shortcut";
+import { Kbd, type Keys } from "@/components/kit/Shortcut";
 
 // Pure CSS: hover variants only fire on devices that hover, so touch screens never see it.
 export function Tooltip({
@@ -14,7 +14,7 @@ export function Tooltip({
   align?: "start" | "center" | "end";
   className?: string;
   children: React.ReactNode;
-}) {
+}): React.JSX.Element {
   return (
     <span className={cx("group/tip relative inline-flex", className)}>
       {children}

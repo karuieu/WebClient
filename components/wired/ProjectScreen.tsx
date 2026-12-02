@@ -40,7 +40,7 @@ import type { FileVersionItem, FileVersionsProps } from "@/components/app/projec
 import { artifactTypeOf } from "@/lib/artifacts/artifacts";
 import type { OpenLibraryItem, PanelChat, PanelView, ProjectPanelProps } from "@/components/app/project/ProjectPanel";
 import { ProjectWorkspace, useProjectPanel } from "@/components/app/project/ProjectWorkspace";
-import { LibraryContext } from "./useLibrary";
+import { LibraryContext } from "@/components/wired/useLibrary";
 
 export type ProjectLibrary = {
   /** null while the Library loads, so chat cards don't flash "not in the Library". */
@@ -60,7 +60,7 @@ export type ProjectFrame = {
 export const ProjectFrameContext = React.createContext<ProjectFrame | null>(null);
 
 const nextView = new Map<string, PanelView>();
-export function openProjectOn(projectId: string, view: PanelView) {
+export function openProjectOn(projectId: string, view: PanelView): void {
   nextView.set(projectId, view);
 }
 
@@ -74,7 +74,7 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-export function ProjectScreen({ projectId, children }: { projectId: string; children: React.ReactNode }) {
+export function ProjectScreen({ projectId, children }: { projectId: string; children: React.ReactNode }): React.JSX.Element {
   const router = useRouter();
   const pathname = usePathname();
   const { user } = useSession();

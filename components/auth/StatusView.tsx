@@ -18,7 +18,7 @@ export function StatusView({
   title: string;
   text?: string | null;
   action?: { href: string; label: string };
-}) {
+}): React.JSX.Element {
   return (
     <div aria-live="polite">
       <Rise>

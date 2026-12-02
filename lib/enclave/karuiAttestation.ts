@@ -6,7 +6,7 @@
 // held to the same vectors (internal/attest/testdata/vectors.json), so the two cannot come to disagree.
 
 import { base64ToUint8Array } from "@/lib/account/crypto";
-import { TAG, bitString, children, context, expectTag, oid, parseDer, smallInteger, text, time, unsignedInteger, type DerNode } from "./der";
+import { TAG, bitString, children, context, expectTag, oid, parseDer, smallInteger, text, time, unsignedInteger, type DerNode } from "@/lib/enclave/der";
 
 export type Evidence = { platform: string; document: string };
 

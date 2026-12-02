@@ -1,7 +1,7 @@
-import { parseMemoryWriteBlock } from "./memoryWrite";
-import { parsePageCard, type PageCard } from "./pageCard";
+import { parseMemoryWriteBlock } from "@/lib/messages/memoryWrite";
+import { parsePageCard, type PageCard } from "@/lib/messages/pageCard";
 import { PROVIDERS, type ProviderId } from "@/lib/models/providers";
-import { REPETITION_NOTICE_KIND } from "./repetition";
+import { REPETITION_NOTICE_KIND } from "@/lib/messages/repetition";
 
 // Escapes '<' inside block JSON, so a title or tool name containing '</search>' cannot close the block early.
 export function blockJSON(value: unknown): string {

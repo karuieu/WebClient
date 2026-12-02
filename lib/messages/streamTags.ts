@@ -32,7 +32,7 @@ export function createTagFilter(
   emit: (token: string) => void,
   onValue: (value: string) => void,
   maxChars = TITLE_BLOCK_MAX_CHARS
-) {
+): { push: (token: string) => void; flush: () => void; } {
   let pending = "";
   let done = false;
   let inReasoning = false;
@@ -249,7 +249,7 @@ function wrapperHeldFrom(text: string): number {
 
 // Takes the first call out of the stream. The rest of that chunk is dropped, as the client cuts its text there;
 // what the client sends after the cut (a closing </reasoning>) passes through.
-export function createCallFilter(tags: CallTag[], emit: (token: string) => void, onCall: (call: AnswerCall) => void) {
+export function createCallFilter(tags: CallTag[], emit: (token: string) => void, onCall: (call: AnswerCall) => void): { push: (token: string) => void; flush: (stopped?: boolean) => void; } {
   let pending = "";
   let called = false;
   let inReasoning = false;

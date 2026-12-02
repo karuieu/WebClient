@@ -1,8 +1,8 @@
 "use client";
 
 import type * as React from "react";
-import { Markdown } from "./Markdown";
-import { Processing, type ProcessingStep } from "./Processing";
+import { Markdown } from "@/components/app/chat/Markdown";
+import { Processing, type ProcessingStep } from "@/components/app/chat/Processing";
 
 export type PreparationSegment =
   | { kind: "message"; text: string }

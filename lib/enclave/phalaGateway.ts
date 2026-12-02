@@ -1,5 +1,5 @@
 import { API_URL, apiFetch } from "@/lib/core/api";
-import { toHex } from "./hex";
+import { toHex } from "@/lib/enclave/hex";
 
 // sha256 of the current reviewed app_compose of Phala's gateway, with the gateway commit replaced by {commit}. The commit
 // changes with every release and is checked against the public repo's main instead; any other change (an image, the

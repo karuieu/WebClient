@@ -5,7 +5,7 @@ import { Button, ButtonLink } from "@/components/kit/Button";
 import { Field } from "@/components/kit/Field";
 import { Label } from "@/components/kit/Frame";
 import { Rise } from "@/components/kit/Rise";
-import { FormAlert } from "./FormAlert";
+import { FormAlert } from "@/components/auth/FormAlert";
 
 
 export function ForgotPasswordView({
@@ -33,7 +33,7 @@ export function ForgotPasswordView({
   onChange: (email: string) => void;
   onSubmit: () => void;
   onResend: () => void;
-}) {
+}): React.JSX.Element {
   if (sent) {
     return (
       <div>

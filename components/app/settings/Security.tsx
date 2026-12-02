@@ -8,7 +8,7 @@ import { AlertCircle, Check, Copy, Download } from "@/components/kit/icons";
 import { QrCode } from "@/components/kit/QrCode";
 import { RecoveryPhrase } from "@/components/kit/RecoveryPhrase";
 import { Segmented } from "@/components/kit/Segmented";
-import { Group, Row, SectionIntro } from "./Layout";
+import { Group, Row, SectionIntro } from "@/components/app/settings/Layout";
 
 export type TwoFactorStatus = { enabled: boolean; enabledAt?: string | null; backupCodesLeft?: number };
 export type RecoveryStatus = { enabled: boolean; createdAt?: string | null };
@@ -131,7 +131,7 @@ export function SecuritySettings({
   /** null while loading. */
   deleteChecks: DeleteChecks | null;
   onDeleteChecks: (checks: DeleteChecks) => void;
-}) {
+}): React.JSX.Element {
   const on = !!twoFactor?.enabled;
   const phrase = !!recovery?.enabled;
 
@@ -247,7 +247,7 @@ export function RecoveryPhraseDialog({
   loading?: boolean;
   onPassword: (password: string) => void;
   onClose: () => void;
-}) {
+}): React.JSX.Element {
   const formId = React.useId();
   const [password, setPassword] = React.useState("");
   const [saved, setSaved] = React.useState(false);
@@ -338,7 +338,7 @@ export function ChangePasswordDialog({
   loading?: boolean;
   onSubmit: (values: ChangePasswordValues) => void;
   onClose: () => void;
-}) {
+}): React.JSX.Element {
   const formId = React.useId();
   const [v, setV] = React.useState(EMPTY_PASSWORD_CHANGE);
   const set = (patch: Partial<ChangePasswordValues>) => setV((x) => ({ ...x, ...patch }));
@@ -440,7 +440,7 @@ export function ChangePasswordDialog({
 }
 
 /** Backup codes with copy and download. Shown once, right after they're made. */
-export function BackupCodes({ codes }: { codes: string[] }) {
+export function BackupCodes({ codes }: { codes: string[] }): React.JSX.Element {
   const [copied, setCopied] = React.useState(false);
   const text = codes.join("\n");
 
@@ -507,7 +507,7 @@ export function TwoFactorSetupDialog({
   onPassword: (password: string) => void;
   onVerify: (code: string) => void;
   onClose: () => void;
-}) {
+}): React.JSX.Element {
   const formId = React.useId();
   const [password, setPassword] = React.useState("");
   const [code, setCode] = React.useState("");
@@ -640,7 +640,7 @@ export function TwoFactorConfirmDialog({
   onSendEmailCode?: () => void;
   onConfirm: (code: string, source: TwoFactorCodeSource) => void;
   onClose: () => void;
-}) {
+}): React.JSX.Element {
   const formId = React.useId();
   const [source, setSource] = React.useState<TwoFactorCodeSource>("app");
   const [code, setCode] = React.useState("");
@@ -756,7 +756,7 @@ export function TwoFactorConfirmDialog({
 }
 
 
-export function BackupCodesDialog({ open, codes, onClose }: { open: boolean; codes: string[]; onClose: () => void }) {
+export function BackupCodesDialog({ open, codes, onClose }: { open: boolean; codes: string[]; onClose: () => void }): React.JSX.Element {
   return (
     <Dialog
       open={open}

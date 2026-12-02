@@ -7,9 +7,9 @@ import { FileBraces, FileText, Folder, Globe, Presentation } from "@/components/
 import { useNow } from "@/components/kit/useMounted";
 import { codeLanguageOf, slidesDocument, toDocument, type ArtifactType } from "@/lib/artifacts/artifacts";
 import { cx } from "@/lib/ui/cx";
-import { codeTheme } from "../chat/CodeBlock";
-import { SlideThumbnail } from "../chat/Slides";
-import { stamp } from "../ChatsView";
+import { codeTheme } from "@/components/app/chat/CodeBlock";
+import { SlideThumbnail } from "@/components/app/chat/Slides";
+import { stamp } from "@/components/app/ChatsView";
 
 export const ARTIFACT_TYPES: readonly { id: ArtifactType; label: string }[] = [
   { id: "markdown", label: "Docs" },
@@ -196,7 +196,7 @@ function Tile({ artifact, onOpen, now, enterDelay }: { artifact: ArtifactItem; o
 }
 
 /** `cascadeFrom` staggers the tiles in from that position; leave it out once the page has shown. */
-export function ArtifactGallery({ artifacts, onOpen, cascadeFrom }: { artifacts: ArtifactItem[]; onOpen: OpenArtifact; cascadeFrom?: number }) {
+export function ArtifactGallery({ artifacts, onOpen, cascadeFrom }: { artifacts: ArtifactItem[]; onOpen: OpenArtifact; cascadeFrom?: number }): React.JSX.Element {
   const now = useNow();
   return (
     <div className="@container">

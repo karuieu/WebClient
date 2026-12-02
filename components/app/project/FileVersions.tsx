@@ -7,9 +7,9 @@ import { Spinner } from "@/components/kit/Spinner";
 import { useNow } from "@/components/kit/useMounted";
 import { codeLanguageOf, toDocument, type ArtifactType } from "@/lib/artifacts/artifacts";
 import { cx } from "@/lib/ui/cx";
-import { exactStamp } from "../ChatsView";
-import { DocumentPaper, SlideDeck } from "../chat/ArtifactPanel";
-import { NumberedTextArea } from "../NumberedTextArea";
+import { exactStamp } from "@/components/app/ChatsView";
+import { DocumentPaper, SlideDeck } from "@/components/app/chat/ArtifactPanel";
+import { NumberedTextArea } from "@/components/app/NumberedTextArea";
 
 export type FileVersionItem = {
   id: string;
@@ -70,7 +70,7 @@ export function versionMenuItems(current: CurrentVersion, canKeep: boolean, p: F
   return items;
 }
 
-export function VersionPicker({ current, canKeep, p }: { current: CurrentVersion; canKeep: boolean; p: FileVersionsProps }) {
+export function VersionPicker({ current, canKeep, p }: { current: CurrentVersion; canKeep: boolean; p: FileVersionsProps }): React.JSX.Element {
   const now = useNow();
   const shown = p.viewing?.version.number ?? current.number;
   return (
@@ -109,7 +109,7 @@ export function VersionPaper({
   viewing: NonNullable<FileVersionsProps["viewing"]>;
   onRetry: () => void;
   frameRef?: React.Ref<HTMLIFrameElement>;
-}) {
+}): React.JSX.Element {
   const { version, content } = viewing;
   const document = React.useMemo(() => (content === null || type === "code" || type === "slides" ? "" : toDocument({ title: name, type, content })), [content, name, type]);
 

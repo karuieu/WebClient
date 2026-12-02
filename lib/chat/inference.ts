@@ -5,7 +5,7 @@ import { getUser, onSessionCleared } from "@/lib/account/session";
 import { getArtifactsEnabled } from "@/lib/artifacts/artifacts";
 import { referencedArtifactContext, type ReferencedArtifact } from "@/lib/artifacts/referencedArtifacts";
 import { getModelProvider, HELPER_PROVIDER, PROVIDERS, type ProviderId } from "@/lib/models/providers";
-import { type LiveMemoryEdit, type MemoryFileForChat } from "./memory";
+import { type LiveMemoryEdit, type MemoryFileForChat } from "@/lib/chat/memory";
 import { encodeMemoryWriteBlock } from "@/lib/messages/memoryWrite";
 import { blockJSON, parseMessageBlocks, STOPPED_NOTICE, toolCallFailedNotice, UNVERIFIED_ANSWER_CONTEXT, UNVERIFIED_NOTICE } from "@/lib/messages/messageBlocks";
 import {
@@ -17,7 +17,7 @@ import {
   type HelperTurn,
   type MemoryWriteRequest,
   type ModelMessage,
-} from "./helperPhases";
+} from "@/lib/chat/helperPhases";
 import {
   answerStatusBlock,
   answerToolsBlock,
@@ -33,14 +33,14 @@ import {
   type AnswerRound,
   type ConnectorTool,
   type ContextIndex,
-} from "./answerTools";
+} from "@/lib/chat/answerTools";
 import { buildReasoningParams, type ReasoningEffort } from "@/lib/models/reasoning";
 import { HttpError, StoppedError, throwIfStopped } from "@/lib/core/errors";
 import { REPETITION_NOTICE } from "@/lib/messages/repetition";
 import { contextBudget, estimateTokens, estimateTurnTokens, trimTurns, type TrimmableTurn } from "@/lib/messages/context";
 import type { SkillReference } from "@/lib/messages/skillInvocation";
 import { libraryBlock, type LibraryIndexEntry } from "@/lib/projects/projectFiles";
-import { skillsPromptBlock, type SkillForChat } from "./skills";
+import { skillsPromptBlock, type SkillForChat } from "@/lib/chat/skills";
 import { prewarmPhala, streamPhalaChat } from "@/lib/enclave/phalaClient";
 import { API_URL, SESSION_EXPIRED_MESSAGE, apiFetch } from "@/lib/core/api";
 import { fetchSystemPrompt } from "@/lib/enclave/systemPrompt";

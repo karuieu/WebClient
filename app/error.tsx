@@ -6,7 +6,7 @@ import { AuthShell } from "@/components/auth/AuthShell";
 import { SystemState } from "@/components/app/SystemState";
 import { Button, ButtonLink } from "@/components/kit/Button";
 
-export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }): React.JSX.Element {
   useEffect(() => {
     console.error("[karui] route error:", error);
   }, [error]);
