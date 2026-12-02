@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { cx } from "@/lib/ui/cx";
-import { codeTheme } from "./chat/CodeBlock";
+import { codeTheme } from "@/components/app/chat/CodeBlock";
 
 /**
  * Mirror soft-wrapped lines behind the textarea in the same grid cell so line numbers and scrolling stay aligned.
@@ -26,7 +26,7 @@ export function NumberedTextArea({
   readOnly?: boolean;
   /** A Prism language: the text is coloured like a code block. */
   language?: string;
-}) {
+}): React.JSX.Element {
   const lines = value.split("\n");
   const gutter = `calc(${String(lines.length).length}ch + 1.75rem)`;
   const text = "whitespace-pre-wrap break-words py-3 pr-4 font-mono text-[12.5px] leading-relaxed [tab-size:4]";

@@ -15,7 +15,13 @@ import {
 export const TEXT_FILE_ACCEPT =
   "text/*,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.go,.rs,.java,.c,.h,.cpp,.hpp,.cs,.rb,.php,.sh,.sql,.ini,.toml,.env,.log";
 
-export function useImageAttachments(onError: (message: string) => void, allowed: boolean) {
+export function useImageAttachments(onError: (message: string) => void, allowed: boolean): {
+  images: ChatImage[];
+  isProcessing: boolean;
+  addFiles: (files: FileList | File[]) => Promise<void>;
+  removeImage: (index: number) => void;
+  clearImages: () => void;
+} {
   const [images, setImages] = useState<ChatImage[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const countRef = useRef(0);
@@ -65,7 +71,13 @@ export function pastedTextFile(text: string): File | undefined {
   return new File([text], "Pasted.txt", { type: "text/plain" });
 }
 
-export function useTextFileAttachments(onError: (message: string) => void) {
+export function useTextFileAttachments(onError: (message: string) => void): {
+  files: ChatTextFile[];
+  isProcessing: boolean;
+  addFiles: (input: FileList | File[]) => Promise<void>;
+  removeFile: (index: number) => void;
+  clearFiles: () => void;
+} {
   const [files, setFiles] = useState<ChatTextFile[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const countRef = useRef(0);
@@ -101,7 +113,15 @@ export function useTextFileAttachments(onError: (message: string) => void) {
   return { files, isProcessing, addFiles, removeFile, clearFiles };
 }
 
-export function useFileDrop(onFiles: (files: FileList | File[]) => void) {
+export function useFileDrop(onFiles: (files: FileList | File[]) => void): {
+  isDragging: boolean;
+  dropHandlers: {
+    onDragEnter: React.DragEventHandler;
+    onDragOver: React.DragEventHandler;
+    onDragLeave: React.DragEventHandler;
+    onDrop: React.DragEventHandler;
+  };
+} {
   const [isDragging, setIsDragging] = useState(false);
   const dragDepth = useRef(0);
   const isFileDrag = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes("Files");

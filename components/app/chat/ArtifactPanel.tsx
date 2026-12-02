@@ -8,11 +8,11 @@ import { Segmented } from "@/components/kit/Segmented";
 import { useNarrow, useNow } from "@/components/kit/useMounted";
 import { codeLanguageOf, composeSite, pageNonce, siteFiles, slideCount, toDocument, withSiteFile, type ArtifactType, type SiteFile } from "@/lib/artifacts/artifacts";
 import { cx } from "@/lib/ui/cx";
-import { ShellContext } from "../AppShell";
-import { exactStamp } from "../ChatsView";
-import { NumberedTextArea } from "../NumberedTextArea";
-import { VersionPicker, versionMenuItems, type FileVersionItem, type FileVersionsProps } from "../project/FileVersions";
-import { printSlides, SlidePresenter, SlideViewer } from "./Slides";
+import { ShellContext } from "@/components/app/AppShell";
+import { exactStamp } from "@/components/app/ChatsView";
+import { NumberedTextArea } from "@/components/app/NumberedTextArea";
+import { VersionPicker, versionMenuItems, type FileVersionItem, type FileVersionsProps } from "@/components/app/project/FileVersions";
+import { printSlides, SlidePresenter, SlideViewer } from "@/components/app/chat/Slides";
 
 const WIDTH_KEY = "karui-artifact-width";
 const MIN = 380;
@@ -94,7 +94,7 @@ function IconButton({
 }
 
 /** Fills the panel to its edges. A site keeps a white canvas under its own colours; a doc (`note`) takes the app's theme. */
-export function DocumentPaper({ title, document, frameRef, note }: { title: string; document: string; frameRef?: React.Ref<HTMLIFrameElement>; note?: boolean }) {
+export function DocumentPaper({ title, document, frameRef, note }: { title: string; document: string; frameRef?: React.Ref<HTMLIFrameElement>; note?: boolean }): React.JSX.Element {
   return <iframe ref={frameRef} title={title} srcDoc={document} sandbox={SANDBOX} className={cx("size-full border-0", !note && "bg-white")} />;
 }
 
@@ -111,11 +111,11 @@ export function SlideDeck({
   frameRef?: React.Ref<HTMLIFrameElement>;
   slide?: number;
   onSlide?: (slide: number) => void;
-}) {
+}): React.JSX.Element {
   return <SlideViewer title={title} source={source} sandbox={SANDBOX} frameRef={frameRef} slide={slide} onSlide={onSlide} />;
 }
 
-export function RunningSite({ title, document }: { title: string; document: string }) {
+export function RunningSite({ title, document }: { title: string; document: string }): React.JSX.Element {
   return <iframe title={title} srcDoc={document} sandbox={RUN_SANDBOX} referrerPolicy="no-referrer" className="size-full border-0 bg-white" />;
 }
 
@@ -505,7 +505,7 @@ export function ArtifactPanel({
 }: Downloads & {
   artifact: ArtifactPanelData | null;
   onClose: () => void;
-}) {
+}): React.JSX.Element {
   const reduce = useReducedMotion();
   const [width, setWidth] = React.useState(DEFAULT);
   const [dragging, setDragging] = React.useState(false);

@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import type { Chat } from "@/lib/chat/chat";
 import type { Project } from "@/lib/projects/projects";
-import { getSearchIndexState, searchMessages, subscribeSearchIndex, syncSearchIndex } from "@/lib/search/searchIndex";
+import { getSearchIndexState, subscribeSearchIndex, syncSearchIndex } from "@/lib/search/searchIndex";
 import { setPendingFocus } from "@/lib/search/searchFocus";
 import { fold, marked, matchesAll, searchTerms, snippet, type MarkedText } from "@/lib/search/searchText";
 import {
@@ -20,7 +20,7 @@ const MAX_TITLE_HITS = 20;
 
 const chatHref = (c: Chat): string => (c.project_id ? `/projects/${c.project_id}/${c.id}` : `/chat/${c.id}`);
 
-export function SearchHost({ open, onClose, chats, projects }: { open: boolean; onClose: () => void; chats: Chat[]; projects: Project[] }) {
+export function SearchHost({ open, onClose, chats, projects }: { open: boolean; onClose: () => void; chats: Chat[]; projects: Project[] }): React.JSX.Element {
   const router = useRouter();
   const [query, setQuery] = React.useState("");
   const terms = searchTerms(React.useDeferredValue(query));
@@ -63,7 +63,7 @@ export function SearchHost({ open, onClose, chats, projects }: { open: boolean; 
       .map((c) => hitOf(c, marked(title(c), words)));
 
     const byId = new Map(chats.map((c) => [c.id, c]));
-    const messageGroups: SearchMessageGroup[] = searchMessages(
+    const messageGroups: SearchMessageGroup[] = index.searchMessages(
       words,
       chats.map((c) => c.id),
     ).flatMap((g) => {
@@ -79,9 +79,7 @@ export function SearchHost({ open, onClose, chats, projects }: { open: boolean; 
     });
 
     return { recent, projects: projectHits, chats: titleHits, messages: messageGroups };
-    // searchMessages reads the module's index; index.version is how a change to it reaches this memo.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [termsKey, chats, projects, index.version]);
+  }, [termsKey, chats, projects, index]);
 
   const select = (target: SearchTarget) => {
     close();

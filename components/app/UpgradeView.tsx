@@ -53,7 +53,7 @@ export function UpgradeView({
   startNow,
   startNowError,
   onStartNow,
-}: UpgradeViewProps) {
+}: UpgradeViewProps): React.JSX.Element {
   const owned = current === plan;
   const upgrading = current === "pro" && plan === "max";
   const name = plan === "max" ? "Max" : "Pro";

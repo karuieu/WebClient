@@ -20,7 +20,7 @@ import { useComposer } from "@/components/wired/useComposer";
 import { LibraryContext } from "@/components/wired/useLibrary";
 import { WelcomeHost } from "@/components/wired/WelcomeHost";
 
-export default function NewChatPage() {
+export default function NewChatPage(): React.JSX.Element {
   return (
     <Suspense fallback={null}>
       <NewChat />

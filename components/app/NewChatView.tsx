@@ -5,9 +5,9 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Incognito, Lock, incognitoCostumes, type Costume } from "@/components/kit/icons";
 import { Tooltip } from "@/components/kit/Tooltip";
 import { cx } from "@/lib/ui/cx";
-import { Composer } from "./Composer";
-import { HalloweenBats } from "./HalloweenBats";
-import { pickGreeting, pickIncognitoGreeting, type Greeting, type IncognitoGreeting } from "./greeting";
+import { Composer } from "@/components/app/Composer";
+import { HalloweenBats } from "@/components/app/HalloweenBats";
+import { pickGreeting, pickIncognitoGreeting, type Greeting, type IncognitoGreeting } from "@/components/app/greeting";
 
 const spring = { type: "spring", bounce: 0, duration: 1 } as const;
 
@@ -28,7 +28,7 @@ export function NewChatView({
   /** The Halloween event and the costume incognito wears for it: a plain new chat only gets other greetings. */
   halloween?: Costume;
   composer: React.ComponentProps<typeof Composer>;
-}) {
+}): React.JSX.Element {
   const reduce = useReducedMotion();
   const [picked, setPicked] = React.useState<Greeting | null>(null);
   const [pickedIncognito, setPickedIncognito] = React.useState<IncognitoGreeting | null>(null);

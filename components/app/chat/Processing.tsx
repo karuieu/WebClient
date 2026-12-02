@@ -212,7 +212,7 @@ function Step({ step, live }: { step: ProcessingStep; live: boolean }) {
   }
 }
 
-export function Processing({ steps, status }: { steps: ProcessingStep[]; status?: string | null }) {
+export function Processing({ steps, status }: { steps: ProcessingStep[]; status?: string | null }): React.JSX.Element | null {
   const reduce = useReducedMotion();
   const [open, setOpen] = React.useState(false);
   const id = React.useId();

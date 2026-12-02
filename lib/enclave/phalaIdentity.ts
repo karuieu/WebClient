@@ -1,4 +1,4 @@
-import { fromHex, toHex } from "./hex";
+import { fromHex, toHex } from "@/lib/enclave/hex";
 
 // Genuine TDX hardware alone doesn't make a gateway Phala's: anyone can rent it. The boot measurements show the
 // guest runs an unmodified dstack, dstack records which app it started and which KMS gave it keys, and Phala's KMS

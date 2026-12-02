@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useInView, type UseInViewOptions } from "motion/react";
-import { IN_VIEW_MARGIN } from "./config";
+import { IN_VIEW_MARGIN } from "@/components/motion/config";
 
 interface UseIsInViewOptions {
   inView?: boolean;
@@ -13,7 +13,7 @@ interface UseIsInViewOptions {
 function useIsInView<T extends HTMLElement = HTMLElement>(
   ref: React.Ref<T> | undefined,
   options: UseIsInViewOptions = {}
-) {
+): { ref: React.RefObject<T | null>; isInView: boolean; } {
   const {
     inView,
     inViewOnce = true,

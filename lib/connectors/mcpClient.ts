@@ -1,7 +1,7 @@
 // Minimal MCP client (Streamable HTTP). Requests go through the connector's route (connectorRelay.ts). Only initialize, tools/list, tools/call and resources/read are implemented.
 
-import type { ConnectorRoute } from "./connectors";
-import { connectorFetch } from "./connectorRelay";
+import type { ConnectorRoute } from "@/lib/connectors/connectors";
+import { connectorFetch } from "@/lib/connectors/connectorRelay";
 
 const PROTOCOL_VERSION = "2025-06-18";
 

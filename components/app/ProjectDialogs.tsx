@@ -5,8 +5,8 @@ import { Button } from "@/components/kit/Button";
 import { Dialog } from "@/components/kit/Dialog";
 import { Field } from "@/components/kit/Field";
 import { cx } from "@/lib/ui/cx";
-import { SearchField, SelectDot } from "./ChatsView";
-import { ContextPicker, selectionSize } from "./project/Library";
+import { SearchField, SelectDot } from "@/components/app/ChatsView";
+import { ContextPicker, selectionSize } from "@/components/app/project/Library";
 
 export type ProjectDraft = { name: string; goal: string };
 
@@ -27,7 +27,7 @@ export function ProjectFormDialog({
   onClose: () => void;
   onSubmit: (draft: ProjectDraft) => void;
   context: Omit<React.ComponentProps<typeof ContextPicker>, "disabled">;
-}) {
+}): React.JSX.Element {
   const [draft, setDraft] = React.useState<ProjectDraft>({ name: "", goal: "" });
 
   React.useEffect(() => {
@@ -122,7 +122,7 @@ export function AddChatsDialog({
   adding?: boolean;
   projectName: string;
   chats: AssignableChat[];
-}) {
+}): React.JSX.Element {
   const [query, setQuery] = React.useState("");
   const [picked, setPicked] = React.useState<Set<string>>(new Set());
 
@@ -195,7 +195,7 @@ export function AddChatsDialog({
   );
 }
 
-export function ProjectLimitDialog({ open, onClose, onUpgrade }: { open: boolean; onClose: () => void; onUpgrade: () => void }) {
+export function ProjectLimitDialog({ open, onClose, onUpgrade }: { open: boolean; onClose: () => void; onUpgrade: () => void }): React.JSX.Element {
   return (
     <Dialog
       open={open}

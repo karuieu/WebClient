@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { AlertCircle, CreditCard, Gauge, Layers, Lock, ShieldCheck, Sliders } from "@/components/kit/icons";
-import { SettingsFrame, type FrameTab } from "./SettingsFrame";
+import { SettingsFrame, type FrameTab } from "@/components/app/settings/SettingsFrame";
 
 export type SettingsTab = "general" | "usage" | "memory" | "providers" | "billing" | "security" | "danger";
 
@@ -23,6 +23,6 @@ export function SettingsDialog(props: {
   onClose: () => void;
   sections: Record<SettingsTab, React.ReactNode>;
   badges?: Partial<Record<SettingsTab, string>>;
-}) {
+}): React.JSX.Element {
   return <SettingsFrame title="Settings" tabs={TABS} {...props} />;
 }

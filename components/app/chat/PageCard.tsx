@@ -12,9 +12,9 @@ import {
   Moon,
   Sun,
 } from "@/components/kit/icons";
-import { AttachmentViewer, type ViewerAttachment } from "./AttachmentViewer";
+import { AttachmentViewer, type ViewerAttachment } from "@/components/app/chat/AttachmentViewer";
 import { cx } from "@/lib/ui/cx";
-import { domainOf } from "./Processing";
+import { domainOf } from "@/components/app/chat/Processing";
 
 const ICONS = {
   clear: Sun,
@@ -191,7 +191,7 @@ function Photos({ photos }: { photos: CardPhoto[] }) {
   );
 }
 
-export function PageCard({ url, card }: { url: string; card: PageCardData }) {
+export function PageCard({ url, card }: { url: string; card: PageCardData }): React.JSX.Element {
   const { weather, exchange, image, photos } = card;
   if (photos?.length) {
     return (

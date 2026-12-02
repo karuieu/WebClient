@@ -19,6 +19,13 @@ const ZERO_DELAY_MESSAGE =
   "A zero-delay timer hides an ordering fault: the reader of some state runs before its writer. " +
   "Fix the order, or let the reader subscribe to the change instead of waiting a tick.";
 
+const ALIAS_MESSAGE = "Use the @/ alias for project imports.";
+const ALIAS_PATTERN = { regex: "^\\.{1,2}(/|$)", message: ALIAS_MESSAGE };
+const RELATIVE_DYNAMIC_IMPORT = {
+  selector: "ImportExpression[source.value=/^[.][.]?(\\u002f|$)/]",
+  message: ALIAS_MESSAGE,
+};
+
 // The files that may use localStorage or sessionStorage, and what each one keeps.
 const browserStorageFiles = [
   // Per-account settings: mode switches and choices, no content.
@@ -52,6 +59,7 @@ const LAYER_MESSAGE =
   "into lib/); components/kit/ may import only kit files, components/motion, lib/ui/cx, lib/ui/theme and app/siteUrl.";
 
 const config = [
+  { linterOptions: { noInlineConfig: true } },
   {
     ignores: [
       "node_modules/**",
@@ -94,13 +102,28 @@ const config = [
     },
   },
   {
+    files: ["**/*.{ts,tsx,mts,cts}"],
+    rules: {
+      "@typescript-eslint/explicit-module-boundary-types": "error",
+      "no-restricted-imports": ["error", { patterns: [ALIAS_PATTERN] }],
+      "no-restricted-syntax": [
+        "error",
+        { selector: ZERO_DELAY_TIMER, message: ZERO_DELAY_MESSAGE },
+        RELATIVE_DYNAMIC_IMPORT,
+      ],
+    },
+  },
+  {
     files: browserStorageFiles,
     rules: { "no-restricted-globals": "off", "no-restricted-properties": "off" },
   },
   {
     files: ["lib/**"],
     rules: {
-      "no-restricted-imports": ["error", { patterns: [{ group: ["@/components/**", "@/app/**"], message: LAYER_MESSAGE }] }],
+      "no-restricted-imports": [
+        "error",
+        { patterns: [ALIAS_PATTERN, { group: ["@/components/**", "@/app/**"], message: LAYER_MESSAGE }] },
+      ],
     },
   },
   {
@@ -110,11 +133,11 @@ const config = [
         "error",
         {
           patterns: [
+            ALIAS_PATTERN,
             // Regexes, because a gitignore pattern cannot re-include a file under an excluded folder.
             { regex: "^@/lib/(?!ui/(cx|theme)$)", message: LAYER_MESSAGE },
             { regex: "^@/app/(?!siteUrl$)", message: LAYER_MESSAGE },
             { regex: "^@/components/(?!kit/|motion(/|$))", message: LAYER_MESSAGE },
-            { regex: "^\\.\\./", message: LAYER_MESSAGE },
           ],
         },
       ],

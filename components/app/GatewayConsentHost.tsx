@@ -9,7 +9,7 @@ import { releaseNotesUrl } from "@/lib/enclave/phalaGateway";
 
 type Pending = { composeHash: string; resolve: (send: boolean) => void };
 
-export function GatewayConsentHost() {
+export function GatewayConsentHost(): React.JSX.Element {
   const [queue, setQueue] = React.useState<Pending[]>([]);
   const current = queue[0];
   // Leaving the app with the dialog open must still answer, or the send would wait forever.

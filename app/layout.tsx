@@ -7,9 +7,9 @@ import { SessionProvider } from "@/components/SessionProvider";
 import { ToastProvider } from "@/components/Toast";
 import { MotionProvider } from "@/components/motion";
 import { themeScript } from "@/lib/ui/themeScript";
-import { SITE_URL } from "./siteUrl";
-import "./globals.css";
-import "./kit.css";
+import { SITE_URL } from "@/app/siteUrl";
+import "@/app/globals.css";
+import "@/app/kit.css";
 
 // Bundle the font for offline, reproducible builds without Google requests; retain its OFL license file.
 const sans = localFont({
@@ -45,7 +45,7 @@ export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
-}>) {
+}>): Promise<React.JSX.Element> {
   // The per-request nonce from middleware.ts; the CSP blocks inline scripts without it. Reading headers also makes
   // every page render per request, which the nonce needs.
   const nonce = (await headers()).get("x-nonce") ?? undefined;

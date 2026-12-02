@@ -367,7 +367,7 @@ function MemorySection({ onTalkWithKarui }: { onTalkWithKarui: () => void }) {
   );
 }
 
-export function WorkspacePage() {
+export function WorkspacePage(): React.JSX.Element {
   const router = useRouter();
   const params = useSearchParams();
   const requested = params.get("tab");

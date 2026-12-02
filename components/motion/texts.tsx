@@ -10,7 +10,7 @@ import {
   type Transition,
 } from "motion/react";
 
-import { useIsInView, type UseIsInViewOptions } from "./useIsInView";
+import { useIsInView, type UseIsInViewOptions } from "@/components/motion/useIsInView";
 
 type CountingNumberProps = Omit<React.ComponentProps<"span">, "children"> & {
   number: number;
@@ -35,7 +35,7 @@ function CountingNumber({
   transition = { stiffness: 90, damping: 50 },
   delay = 0,
   ...props
-}: CountingNumberProps) {
+}: CountingNumberProps): React.JSX.Element {
   const { ref: localRef, isInView } = useIsInView(ref as React.Ref<HTMLElement>, {
     inView,
     inViewOnce,
@@ -99,7 +99,7 @@ function TypingText({
   inViewOnce = true,
   inViewMargin,
   ...props
-}: TypingTextProps) {
+}: TypingTextProps): React.JSX.Element {
   const { ref: localRef, isInView } = useIsInView(ref as React.Ref<HTMLElement>, {
     inView,
     inViewOnce,
@@ -162,7 +162,7 @@ function GradientText({
   gradient = "linear-gradient(90deg, #7c3aed 0%, #a78bfa 25%, #60a5fa 50%, #a78bfa 75%, #7c3aed 100%)",
   transition = { duration: 8, repeat: Infinity, ease: "linear" },
   ...props
-}: GradientTextProps) {
+}: GradientTextProps): React.JSX.Element {
   return (
     <span
       data-slot="gradient-text"
@@ -204,7 +204,7 @@ function HighlightText({
   transition = { duration: 0.9, ease: [0.22, 1, 0.36, 1] },
   delay = 0,
   ...props
-}: HighlightTextProps) {
+}: HighlightTextProps): React.JSX.Element {
   const { ref: localRef, isInView } = useIsInView(ref as React.Ref<HTMLElement>, {
     inView,
     inViewOnce,

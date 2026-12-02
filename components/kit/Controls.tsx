@@ -3,7 +3,7 @@
 import * as React from "react";
 import { motion } from "motion/react";
 import { cx } from "@/lib/ui/cx";
-import { Plus } from "./icons";
+import { Plus } from "@/components/kit/icons";
 
 export function Switch({
   checked,
@@ -17,7 +17,7 @@ export function Switch({
   label: string;
   disabled?: boolean;
   describedBy?: string;
-}) {
+}): React.JSX.Element {
   return (
     <button
       type="button"
@@ -55,7 +55,7 @@ export function Stepper({
   max: number;
   step?: number;
   label: string;
-}) {
+}): React.JSX.Element {
   const clamp = (v: number) => Math.min(max, Math.max(min, v));
   return (
     <div role="group" aria-label={label} className="inline-flex h-9 items-center rounded-full ring-1 ring-inset ring-line-strong">

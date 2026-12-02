@@ -2,8 +2,8 @@
 // enclave for MCP servers that don't accept browser calls. Both answer in the same shape.
 
 import { enclaveCall } from "@/lib/enclave/karuiEnclave";
-import type { ConnectorRoute } from "./connectors";
-import { relayFetch, type RelayRequest, type RelayResponse } from "./mcpSandbox";
+import type { ConnectorRoute } from "@/lib/connectors/connectors";
+import { relayFetch, type RelayRequest, type RelayResponse } from "@/lib/connectors/mcpSandbox";
 
 type EnclaveReply = { status: number; content_type: string; session_id?: string; www_authenticate?: string; body: string };
 

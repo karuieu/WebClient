@@ -6,11 +6,11 @@ import { ArtifactsView, type ArtifactFilter } from "@/components/app/ArtifactsVi
 import type { ArtifactItem } from "@/components/app/artifacts/ArtifactGallery";
 import { LibraryContext } from "@/components/wired/useLibrary";
 import { setPendingFocus } from "@/lib/search/searchFocus";
-import { getSearchIndexState, indexedArtifacts, subscribeSearchIndex, syncSearchIndex, type IndexedArtifact } from "@/lib/search/searchIndex";
+import { getSearchIndexState, subscribeSearchIndex, syncSearchIndex, type IndexedArtifact } from "@/lib/search/searchIndex";
 
 const keyOf = (a: IndexedArtifact): string => `${a.chatId}:${a.path}`;
 
-export default function ArtifactsPage() {
+export default function ArtifactsPage(): React.JSX.Element {
   const router = useRouter();
   const { raw, loading } = useContext(LibraryContext);
   const index = useSyncExternalStore(subscribeSearchIndex, getSearchIndexState, getSearchIndexState);
@@ -25,8 +25,7 @@ export default function ArtifactsPage() {
   const chats = useMemo(() => new Map(raw.chats.map((c) => [c.id, c])), [raw.chats]);
   const projectNames = useMemo(() => new Map(raw.projects.map((p) => [p.id, p.name])), [raw.projects]);
 
-  // `index` changes whenever the module store does, so the list is read again then.
-  const indexed = useMemo(() => (index && indexedArtifacts()?.filter((a) => chats.has(a.chatId))) ?? null, [index, chats]);
+  const indexed = useMemo(() => index.indexedArtifacts()?.filter((a) => chats.has(a.chatId)) ?? null, [index, chats]);
   const syncing = index.progress !== null && !index.progress.paused;
   // A first sync shows nothing yet, so it reads as loading rather than as an empty page.
   const artifacts = indexed === null || (indexed.length === 0 && syncing) ? null : indexed;

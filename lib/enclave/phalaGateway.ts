@@ -1,5 +1,5 @@
 import { API_URL, apiFetch } from "@/lib/core/api";
-import { toHex } from "./hex";
+import { toHex } from "@/lib/enclave/hex";
 
 // sha256 of the app_composes of the Phala gateway releases whose code and setup we reviewed. A compose names the commit
 // the gateway is built from, so every release has its own hash, and until a release is listed the app asks before

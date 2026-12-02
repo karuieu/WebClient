@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { cx } from "@/lib/ui/cx";
-import { ArrowRight } from "./icons";
-import { Spinner } from "./Spinner";
+import { ArrowRight } from "@/components/kit/icons";
+import { Spinner } from "@/components/kit/Spinner";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "onInverse";
 type Size = "md" | "lg";
@@ -38,7 +38,7 @@ export function Button({
   disabled,
   type = "button",
   ...props
-}: React.ComponentProps<"button"> & Common & { loading?: boolean }) {
+}: React.ComponentProps<"button"> & Common & { loading?: boolean }): React.JSX.Element {
   return (
     <button
       type={type}
@@ -68,7 +68,7 @@ export function ButtonLink({
   children,
   href,
   ...props
-}: Omit<React.ComponentProps<"a">, "href"> & Common & { href: string }) {
+}: Omit<React.ComponentProps<"a">, "href"> & Common & { href: string }): React.JSX.Element {
   return (
     <Link href={href} className={cx(base, variants[variant], sizes[size], className)} {...props}>
       {children}

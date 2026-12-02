@@ -31,6 +31,6 @@ function transform(node: Nodes): void {
  * Raw HTML stays escaped in answers; only matched <sub>/<sup> pairs become real tags, so a model
  * writing N<sub>A</sub> renders a subscript without opening the renderer to arbitrary HTML.
  */
-export function remarkSubSup() {
+export function remarkSubSup(): (node: Nodes) => void {
   return transform;
 }

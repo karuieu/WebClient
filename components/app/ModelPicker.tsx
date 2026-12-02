@@ -57,7 +57,7 @@ export function ModelPicker({
   moreLocked?: boolean;
   onUpgrade?: () => void;
   fixed?: boolean;
-}) {
+}): React.JSX.Element {
   const [open, setOpen] = React.useState(false);
   const [hover, setHover] = React.useState<string | null>(null);
   const [page, setPage] = React.useState<Page>("main");

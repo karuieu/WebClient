@@ -1,6 +1,6 @@
 import type { AttestationBundle, AttestationDocument } from "@tinfoilsh/verifier";
 import { API_URL, apiFetch } from "@/lib/core/api";
-import { toHex } from "./hex";
+import { toHex } from "@/lib/enclave/hex";
 
 // Phala's gateway forwards Light, Heavy and the Gemma helper to Tinfoil's router. The browser checks that router
 // itself: AMD's report, measured against a Sigstore-signed release of this repo. The pieces come through /api/tinfoil

@@ -1,7 +1,7 @@
 import { estimateTokens } from "@/lib/messages/context";
 import { artifactPath, libraryPath, parseArtifacts, planWrites, setArtifactAttrs, tagAttr, type Artifact, type BlockWrite } from "@/lib/artifacts/artifacts";
 import { blockJSON } from "@/lib/messages/messageBlocks";
-import { extractPdfText } from "./pdfText";
+import { extractPdfText } from "@/lib/projects/pdfText";
 import {
   keepFileVersion,
   listProjectFiles,
@@ -10,7 +10,7 @@ import {
   updateProjectFile,
   uploadProjectFiles,
   type LibraryFileMeta,
-} from "./projects";
+} from "@/lib/projects/projects";
 
 export interface LibraryIndexEntry {
   id: string;

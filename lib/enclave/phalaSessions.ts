@@ -1,5 +1,5 @@
 import { API_URL, apiFetch } from "@/lib/core/api";
-import { tinfoilFingerprint } from "./tinfoilVerifier";
+import { tinfoilFingerprint } from "@/lib/enclave/tinfoilVerifier";
 
 const TINFOIL_VERIFIER = "private-ai-verifier/tinfoil/v1";
 const TINFOIL_ORIGIN = "https://inference.tinfoil.sh";

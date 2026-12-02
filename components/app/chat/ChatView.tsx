@@ -8,12 +8,12 @@ import { Menu, type MenuItem } from "@/components/kit/Menu";
 import { Spinner } from "@/components/kit/Spinner";
 import { Enter, cascade } from "@/components/kit/Enter";
 import { cx } from "@/lib/ui/cx";
-import { Composer } from "../Composer";
-import { ShellContext } from "../AppShell";
-import { ArtifactPanel } from "./ArtifactPanel";
-import { EnclavePanel, type EnclavePanelProps } from "./EnclavePanel";
-import { AssistantMessage, UserMessage, type ArtifactData, type ArtifactMention, type MessageData, type SkillDraftData } from "./Messages";
-import { QuestionCard, type QuestionsData } from "./Questions";
+import { Composer } from "@/components/app/Composer";
+import { ShellContext } from "@/components/app/AppShell";
+import { ArtifactPanel } from "@/components/app/chat/ArtifactPanel";
+import { EnclavePanel, type EnclavePanelProps } from "@/components/app/chat/EnclavePanel";
+import { AssistantMessage, UserMessage, type ArtifactData, type ArtifactMention, type MessageData, type SkillDraftData } from "@/components/app/chat/Messages";
+import { QuestionCard, type QuestionsData } from "@/components/app/chat/Questions";
 
 export type EnclaveState = {
   provider: string;
@@ -98,7 +98,7 @@ export function ChatHeader({
   project?: HeaderProject;
   /** The Halloween event's costume, shown only in an incognito chat. */
   halloween?: Costume;
-}) {
+}): React.JSX.Element {
   const { sidebarHidden } = React.useContext(ShellContext);
   const CostumeIcon = halloween && incognitoCostumes[halloween];
   const [editing, setEditing] = React.useState(false);
@@ -362,7 +362,7 @@ export function ChatView({
   project?: HeaderProject;
   focusMessageId?: string | null;
   onFocusShown?: (row: HTMLElement | null) => void;
-}) {
+}): React.JSX.Element {
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const contentRef = React.useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = React.useState<{ history: Set<string>; reveal: Map<string, number> } | null>(null);

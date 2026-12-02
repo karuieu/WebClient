@@ -1,7 +1,7 @@
 "use client";
 
 import { cx } from "@/lib/ui/cx";
-import { useMounted } from "./useMounted";
+import { useMounted } from "@/components/kit/useMounted";
 
 export type Keys = readonly string[];
 
@@ -16,7 +16,7 @@ export function useShortcut(keys: Keys): string | null {
     : keys.map((k) => (k === "Mod" ? "Ctrl" : k)).join(" ");
 }
 
-export function Kbd({ keys, className }: { keys: Keys; className?: string }) {
+export function Kbd({ keys, className }: { keys: Keys; className?: string }): React.JSX.Element | null {
   const label = useShortcut(keys);
   return label ? <kbd className={cx("font-mono text-[11px] tracking-normal", className)}>{label}</kbd> : null;
 }

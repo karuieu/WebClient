@@ -47,7 +47,7 @@ export const codeTheme: Record<string, React.CSSProperties> = {
   table: { display: "inline" },
 };
 
-export function CodeBlock({ language, code }: { language?: string; code: string }) {
+export function CodeBlock({ language, code }: { language?: string; code: string }): React.JSX.Element {
   const [copied, setCopied] = React.useState(false);
   const label = language ? (knownCodeLanguage(language) ?? language) : "Code";
 

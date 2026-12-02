@@ -7,14 +7,14 @@ import {
   setChatBrief,
   type Message,
   type ModelType,
-} from "./chat";
+} from "@/lib/chat/chat";
 import { type HistoryMessage } from "@/lib/messages/conversation";
-import { maybeAutoMemory } from "./memory";
+import { maybeAutoMemory } from "@/lib/chat/memory";
 import { type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
-import { applyChatTitle, fallbackTitleChat, getChatTitleMode } from "./chatTitle";
+import { applyChatTitle, fallbackTitleChat, getChatTitleMode } from "@/lib/chat/chatTitle";
 import { throwIfStopped } from "@/lib/core/errors";
 import { thinkingSince } from "@/lib/messages/streamTags";
-import { type AnswerActivity } from "./answerTools";
+import { type AnswerActivity } from "@/lib/chat/answerTools";
 import type { SkillReference } from "@/lib/messages/skillInvocation";
 import type { ArtifactReference } from "@/lib/messages/artifactReference";
 

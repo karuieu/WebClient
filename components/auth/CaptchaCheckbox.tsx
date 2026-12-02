@@ -23,7 +23,7 @@ const capTheme = {
 } as React.CSSProperties;
 
 /** Create the checkbox after its custom element is registered so captcha code reads an upgraded widget. */
-export function CaptchaCheckbox() {
+export function CaptchaCheckbox(): React.JSX.Element | null {
   const hostRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

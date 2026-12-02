@@ -8,7 +8,7 @@ import { Dialog } from "@/components/kit/Dialog";
 import { Checkbox, Field } from "@/components/kit/Field";
 import { Segmented } from "@/components/kit/Segmented";
 import { ArrowUpRight } from "@/components/kit/icons";
-import { Group, Row } from "./Layout";
+import { Group, Row } from "@/components/app/settings/Layout";
 
 export type UsageWindow = {
   label: string;
@@ -293,7 +293,7 @@ function RatesTable({ rates }: { rates: RatesState }) {
   );
 }
 
-export function UsageSettings(p: UsageSettingsProps) {
+export function UsageSettings(p: UsageSettingsProps): React.JSX.Element {
   const [buying, setBuying] = React.useState(false);
 
   return (

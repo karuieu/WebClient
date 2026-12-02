@@ -9,7 +9,7 @@ import {
   type HTMLMotionProps,
 } from "motion/react";
 
-import { Slot, type WithAsChild } from "./slot";
+import { Slot, type WithAsChild } from "@/components/motion/slot";
 
 /** Pointer effects adapted from Animate UI. Each effect disables itself for coarse pointers. */
 
@@ -33,7 +33,7 @@ function Magnetic({
   onMouseLeave,
   asChild = false,
   ...props
-}: MagneticProps) {
+}: MagneticProps): React.JSX.Element {
   const localRef = React.useRef<HTMLDivElement>(null);
   React.useImperativeHandle(ref, () => localRef.current as HTMLDivElement);
 
@@ -102,7 +102,7 @@ function Tilt({
   onMouseMove,
   onMouseLeave,
   ...props
-}: TiltProps) {
+}: TiltProps): React.JSX.Element {
   const rX = useMotionValue(0);
   const rY = useMotionValue(0);
   const sRX = useSpring(rX, transition);
@@ -159,7 +159,7 @@ type ShineProps = React.ComponentProps<"span"> & {
 };
 
 /** CSS-based shine avoids a continuously running JavaScript animation; the overlay cannot intercept clicks. */
-function Shine({ duration = 2.4, color, style, ...props }: ShineProps) {
+function Shine({ duration = 2.4, color, style, ...props }: ShineProps): React.JSX.Element {
   return (
     <span
       aria-hidden="true"

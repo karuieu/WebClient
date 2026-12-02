@@ -11,8 +11,8 @@ import { ChevronDown, Ellipsis, Folder, Lock, MessageSquare, Pencil, Plus, Trash
 import { Menu, type MenuItem } from "@/components/kit/Menu";
 import { Spinner } from "@/components/kit/Spinner";
 import { cx } from "@/lib/ui/cx";
-import { PAGE_ACTION, PageActions } from "../PageActions";
-import { Group, LIST_FRAME, Row, SectionIntro } from "./Layout";
+import { PAGE_ACTION, PageActions } from "@/components/app/PageActions";
+import { Group, LIST_FRAME, Row, SectionIntro } from "@/components/app/settings/Layout";
 
 export type MemoryPrefs = { enabled: boolean; interval: number; auto: boolean; liveWrites: boolean };
 /** `undecryptable`: saved in a form this device can't open (usually an older format); the text fields are empty. */
@@ -287,7 +287,7 @@ function RowMenu({ label, items }: { label: string; items: MenuItem[] }) {
   );
 }
 
-export function MemorySettings({ prefs, onPrefs, pending, refreshing, onRefresh, onOpenFiles }: MemorySettingsProps) {
+export function MemorySettings({ prefs, onPrefs, pending, refreshing, onRefresh, onOpenFiles }: MemorySettingsProps): React.JSX.Element {
   const off = !prefs.enabled;
   return (
     <>
@@ -519,7 +519,7 @@ function Category({ category, actions, isTaken }: { category: MemoryCategoryItem
 }
 
 /** Workspace → Memory: the categories and files ordinary chats read from. */
-export function MemoryFiles({ categories, actions, off, onTurnOn, onTalkWithKarui }: MemoryFilesProps) {
+export function MemoryFiles({ categories, actions, off, onTurnOn, onTalkWithKarui }: MemoryFilesProps): React.JSX.Element {
   const [adding, setAdding] = React.useState(false);
   const isTaken = (name: string) => !!categories?.some((c) => c.name.trim().toLowerCase() === name.toLowerCase());
 

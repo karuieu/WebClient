@@ -5,7 +5,7 @@ import { Field, TextAreaField } from "@/components/kit/Field";
 import { Label } from "@/components/kit/Frame";
 import { Rise } from "@/components/kit/Rise";
 import { Segmented } from "@/components/kit/Segmented";
-import { FormAlert } from "./FormAlert";
+import { FormAlert } from "@/components/auth/FormAlert";
 
 export type ResetMode = "phrase" | "support";
 export type ResetValues = { phrase: string; password: string; confirm: string };
@@ -31,7 +31,7 @@ export function ResetPasswordView({
   onModeChange: (mode: ResetMode) => void;
   onChange: <K extends keyof ResetValues>(field: K, value: ResetValues[K]) => void;
   onSubmit: () => void;
-}) {
+}): React.JSX.Element {
   const support = mode === "support";
   const canSubmit = !!values.password && !!values.confirm && !!values.phrase.trim();
 

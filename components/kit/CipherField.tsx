@@ -18,7 +18,7 @@ const pick = () => GLYPHS[(Math.random() * GLYPHS.length) | 0];
  * because a few thousand glyphs would be as many DOM nodes. Pauses off-screen
  * and draws one still frame under reduced motion.
  */
-export function CipherField({ className }: { className?: string }) {
+export function CipherField({ className }: { className?: string }): React.JSX.Element {
   const wrapRef = React.useRef<HTMLDivElement>(null);
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
 

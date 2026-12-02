@@ -3,7 +3,7 @@
 import * as React from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { cx } from "@/lib/ui/cx";
-import { AlertCircle, Eye, EyeOff } from "./icons";
+import { AlertCircle, Eye, EyeOff } from "@/components/kit/icons";
 
 type FieldProps = Omit<React.ComponentProps<"input">, "id"> & {
   id: string;
@@ -13,7 +13,7 @@ type FieldProps = Omit<React.ComponentProps<"input">, "id"> & {
   labelAside?: React.ReactNode;
 };
 
-export function Field({ id, label, hint, error, labelAside, type = "text", className, ...props }: FieldProps) {
+export function Field({ id, label, hint, error, labelAside, type = "text", className, ...props }: FieldProps): React.JSX.Element {
   const [reveal, setReveal] = React.useState(false);
   const isPassword = type === "password";
   const hintId = hint && !error ? `${id}-hint` : undefined;
@@ -97,7 +97,7 @@ export function Checkbox({
   children,
   className,
   ...props
-}: Omit<React.ComponentProps<"input">, "type" | "id"> & { id: string }) {
+}: Omit<React.ComponentProps<"input">, "type" | "id"> & { id: string }): React.JSX.Element {
   return (
     <label htmlFor={id} className={cx("flex cursor-pointer items-start gap-3 text-sm leading-relaxed text-muted", className)}>
       <span className="relative mt-[3px] grid size-[18px] shrink-0 place-items-center">
@@ -127,7 +127,7 @@ export function TextAreaField({
   className,
   rows = 4,
   ...props
-}: Omit<React.ComponentProps<"textarea">, "id"> & { id: string; label: string; hint?: React.ReactNode }) {
+}: Omit<React.ComponentProps<"textarea">, "id"> & { id: string; label: string; hint?: React.ReactNode }): React.JSX.Element {
   const hintId = hint ? `${id}-hint` : undefined;
   return (
     <div className={cx("flex flex-col gap-2", className)}>

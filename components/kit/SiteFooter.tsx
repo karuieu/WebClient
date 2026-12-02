@@ -1,7 +1,7 @@
 import { LANDING_URL } from "@/app/siteUrl";
-import { Logo } from "./Logo";
-import { SocialLinks } from "./SocialIcons";
-import { ThemeToggle } from "./ThemeToggle";
+import { Logo } from "@/components/kit/Logo";
+import { SocialLinks } from "@/components/kit/SocialIcons";
+import { ThemeToggle } from "@/components/kit/ThemeToggle";
 
 const columns = [
   {
@@ -30,7 +30,7 @@ const columns = [
   },
 ];
 
-export function SiteFooter() {
+export function SiteFooter(): React.JSX.Element {
   return (
     <footer className="mx-4 max-w-[1240px] border-x border-t border-line sm:mx-6 xl:mx-auto">
       <div className="grid gap-12 px-5 py-16 md:grid-cols-12 md:px-10">

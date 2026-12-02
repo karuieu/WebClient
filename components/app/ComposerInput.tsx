@@ -9,7 +9,7 @@ import { composerListBreak, composerListItems, composerListJoin, composerListUnm
 import type { WebLink } from "@/lib/ui/webLinks";
 import { skillCommandName } from "@/lib/messages/skillInvocation";
 import { mentionText, readMentionClipboard, writeMentionClipboard, type CopiedMention, type CopiedPart } from "@/components/app/mentionClipboard";
-import { ARTIFACT_KINDS, artifactMentionKey, type ComposerArtifact, type ComposerSkill } from "./ComposerCommands";
+import { ARTIFACT_KINDS, artifactMentionKey, type ComposerArtifact, type ComposerSkill } from "@/components/app/ComposerCommands";
 
 export type TokenItem = { kind: "skill"; skill: ComposerSkill } | { kind: "artifact"; artifact: ComposerArtifact };
 export type ComposerToken = TokenItem & { at: number };

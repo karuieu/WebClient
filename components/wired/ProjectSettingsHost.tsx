@@ -28,7 +28,7 @@ export function ProjectSettingsHost({
   onTab: (t: ProjectSettingsTab) => void;
   onClose: () => void;
   onDelete: (project: Project) => void;
-}) {
+}): React.JSX.Element {
   const router = useRouter();
   const { user } = useSession();
   const { showError, showSuccess } = useToast();

@@ -233,7 +233,7 @@ export type EnclavePanelProps = {
   onOpenChange: (open: boolean) => void;
 };
 
-export function EnclavePanel({ model, verify, open, onOpenChange }: EnclavePanelProps) {
+export function EnclavePanel({ model, verify, open, onOpenChange }: EnclavePanelProps): React.JSX.Element {
   const reduce = useReducedMotion();
   const docked = useMediaQuery(DOCKED);
   const close = React.useCallback(() => onOpenChange(false), [onOpenChange]);

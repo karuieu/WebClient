@@ -61,7 +61,7 @@ function Slot<T extends HTMLElement = HTMLElement>({
   children,
   ref,
   ...props
-}: SlotProps<T>) {
+}: SlotProps<T>): React.JSX.Element | null {
   const childType = React.isValidElement(children)
     ? (children.type as React.ElementType)
     : null;

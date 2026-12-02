@@ -4,9 +4,9 @@ import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Lock } from "@/components/kit/icons";
 import { cx } from "@/lib/ui/cx";
-import { ChatHeader, type EnclaveState, type HeaderProject } from "../chat/ChatView";
-import { Composer } from "../Composer";
-import { ProjectPanel, type ProjectPanelProps } from "./ProjectPanel";
+import { ChatHeader, type EnclaveState, type HeaderProject } from "@/components/app/chat/ChatView";
+import { Composer } from "@/components/app/Composer";
+import { ProjectPanel, type ProjectPanelProps } from "@/components/app/project/ProjectPanel";
 
 const HIDDEN_KEY = "karui-project-panel-hidden";
 const WIDTH_KEY = "karui-project-panel-width";
@@ -65,7 +65,7 @@ export function ProjectWorkspace({
   panel: ProjectPanelProps;
   suspended?: boolean;
   children: React.ReactNode;
-}) {
+}): React.JSX.Element {
   const reduce = useReducedMotion();
   const { drawer, closeDrawer } = state;
   const rootRef = React.useRef<HTMLDivElement>(null);
@@ -257,7 +257,7 @@ export function ProjectHome({
 
   libraryNote?: string;
   onAddGoal: () => void;
-}) {
+}): React.JSX.Element {
   const reduce = useReducedMotion();
   return (
     <div data-own-scroll className="relative flex min-w-0 flex-1 flex-col overflow-y-auto">

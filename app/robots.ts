@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-import { SITE_URL } from "./siteUrl";
+import { SITE_URL } from "@/app/siteUrl";
 
 export default function robots(): MetadataRoute.Robots {
   return {

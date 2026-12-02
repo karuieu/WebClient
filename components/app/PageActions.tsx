@@ -12,7 +12,7 @@ export const PageActionsSlot = Slot.Provider;
 export const PAGE_ACTION = "min-w-32";
 
 /** Renders into the toolbar of the surrounding page; renders nothing outside one. */
-export function PageActions({ children }: { children: React.ReactNode }) {
+export function PageActions({ children }: { children: React.ReactNode }): React.ReactPortal | null {
   const slot = React.useContext(Slot);
   return slot ? createPortal(children, slot) : null;
 }

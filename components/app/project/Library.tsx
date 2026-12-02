@@ -8,7 +8,7 @@ import { ChevronDown, FilePlus, FileText, Folder, FolderPlus, X } from "@/compon
 import { Spinner } from "@/components/kit/Spinner";
 import type { PickedItem, SkippedItem, SkipReason } from "@/lib/projects/projectFiles";
 import { cx } from "@/lib/ui/cx";
-import type { MemoryFileItem } from "../settings/Memory";
+import type { MemoryFileItem } from "@/components/app/settings/Memory";
 
 /** `version` counts saves (v1, v2, …); `kept` keeps the current one in the history once it's replaced. */
 export type LibraryFile = { id: string; path: string; size: number; version?: number; kept?: boolean };
@@ -58,7 +58,7 @@ export function UsageMeter({
   usage: LibraryUsage;
   adding?: { bytes: number; files: number };
   className?: string;
-}) {
+}): React.JSX.Element {
   const used = usage.used + adding.bytes;
   const files = usage.files + adding.files;
   const over = used > usage.limit || files > usage.maxFiles;
@@ -121,7 +121,7 @@ export function AddButtons({
   onAddFolder: (f: File[]) => void;
   disabled?: boolean;
   size?: "sm" | "md";
-}) {
+}): React.JSX.Element {
   const { inputs, pickFiles, pickFolder } = useHiddenInputs(onAddFiles, onAddFolder);
   const cls = cx(
     "flex cursor-pointer items-center gap-2 rounded-full text-fg ring-1 ring-inset ring-line-strong transition-[background-color,transform] duration-150 hover:bg-surface active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45",
@@ -261,7 +261,7 @@ export function ContextPicker({
   onRemove: (id: string) => void;
   onUpgrade?: () => void;
   disabled?: boolean;
-}) {
+}): React.JSX.Element {
   const [over, setOver] = React.useState(false);
   const adding = selectionSize(selection.items);
   const tooMuch = usage.used + adding.bytes > usage.limit || usage.files + adding.files > usage.maxFiles;
@@ -357,7 +357,7 @@ export function AddToLibraryDialog({
   onClose: () => void;
   onAdd: () => void;
   progress?: { done: number; total: number } | null;
-}) {
+}): React.JSX.Element {
   const adding = selectionSize(picker.selection.items);
   const tooMuch = picker.usage.used + adding.bytes > picker.usage.limit || picker.usage.files + adding.files > picker.usage.maxFiles;
   return (

@@ -47,7 +47,7 @@ export function isBrandLogoId(id: string): id is BrandLogoId {
   return Object.hasOwn(PATHS, id);
 }
 
-export function BrandLogo({ id, className }: { id: BrandLogoId; className?: string }) {
+export function BrandLogo({ id, className }: { id: BrandLogoId; className?: string }): React.JSX.Element {
   const icon = PATHS[id];
   const mark: { path: string; transform?: string; detail?: string } = typeof icon === "string" ? { path: icon } : icon;
   return (

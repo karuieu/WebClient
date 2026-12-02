@@ -10,8 +10,8 @@ import { Segmented } from "@/components/kit/Segmented";
 import { cx } from "@/lib/ui/cx";
 import { CONNECTOR_CATEGORIES, categoryLabel, defaultRoute, type ConnectorCategory, type ConnectorRoute, type ConnectorSetup } from "@/lib/connectors/connectors";
 import { redirectUri } from "@/lib/connectors/mcpOAuth";
-import { Group, Row } from "./Layout";
-import { ConnectError, ConnectionControls, ConnectorRow, host, routeLabel, routeNote, routeOptions, Tile, type ConnectorItem } from "./ConnectorParts";
+import { Group, Row } from "@/components/app/settings/Layout";
+import { ConnectError, ConnectionControls, ConnectorRow, host, routeLabel, routeNote, routeOptions, Tile, type ConnectorItem } from "@/components/app/settings/ConnectorParts";
 
 type CategoryFilter = "all" | ConnectorCategory;
 
@@ -70,7 +70,7 @@ export function ConnectorsDiscover({
   connectors: ConnectorItem[];
   onOpen: (id: string) => void;
   onAddOwn?: () => void;
-}) {
+}): React.JSX.Element {
   const [query, setQuery] = React.useState("");
   const [category, setCategory] = React.useState<CategoryFilter>("all");
   const [flat, setFlat] = React.useState(false);
@@ -362,7 +362,7 @@ export function ConnectorDetail({
   onConnect?: ConnectHandler;
   onRoute: (id: string, route: ConnectorRoute) => void;
   onDisconnect: (id: string) => void;
-}) {
+}): React.JSX.Element {
   const [choosing, setChoosing] = React.useState(false);
   const linked = c.status !== "available";
   return (

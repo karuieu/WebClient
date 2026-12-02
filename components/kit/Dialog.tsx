@@ -4,7 +4,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { cx } from "@/lib/ui/cx";
-import { useMounted } from "./useMounted";
+import { useMounted } from "@/components/kit/useMounted";
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), textarea, select, [tabindex]:not([tabindex="-1"])';
 
@@ -59,7 +59,7 @@ export function Dialog({
   children?: React.ReactNode;
   footer?: React.ReactNode;
   className?: string;
-}) {
+}): React.ReactPortal | null {
   const reduce = useReducedMotion();
   const mounted = useMounted();
   const panelRef = React.useRef<HTMLDivElement>(null);

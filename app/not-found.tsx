@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { SystemState } from "@/components/app/SystemState";
 
-export default function NotFound() {
+export default function NotFound(): React.JSX.Element {
   const pathname = usePathname();
 
   return (

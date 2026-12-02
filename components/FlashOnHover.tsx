@@ -10,7 +10,7 @@ export function FlashOnHover({
   restColor: string;
   className?: string;
   children: ReactNode;
-}) {
+}): React.JSX.Element {
   const [lit, setLit] = useState(false);
 
   return (

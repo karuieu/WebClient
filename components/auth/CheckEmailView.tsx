@@ -4,7 +4,7 @@ import { Button } from "@/components/kit/Button";
 import { Label } from "@/components/kit/Frame";
 import { Rise } from "@/components/kit/Rise";
 import { cx } from "@/lib/ui/cx";
-import { FormAlert } from "./FormAlert";
+import { FormAlert } from "@/components/auth/FormAlert";
 
 export function CheckEmailView({
   email,
@@ -20,7 +20,7 @@ export function CheckEmailView({
   error?: string | null;
   onResend?: () => void;
   onBack?: () => void;
-}) {
+}): React.JSX.Element {
   return (
     <div>
       <Rise>

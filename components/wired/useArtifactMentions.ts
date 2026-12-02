@@ -2,11 +2,10 @@
 
 import * as React from "react";
 import type { ComposerArtifact, ComposerArtifacts, SelectedArtifact } from "@/components/app/ComposerCommands";
-import { getSearchIndexState, indexedArtifacts, subscribeSearchIndex, syncSearchIndex } from "@/lib/search/searchIndex";
-import { LibraryContext } from "./useLibrary";
+import { getSearchIndexState, subscribeSearchIndex, syncSearchIndex } from "@/lib/search/searchIndex";
+import { LibraryContext } from "@/components/wired/useLibrary";
 
-const idleIndex = { version: 0, progress: null };
-const getIdleIndex = () => idleIndex;
+const getIdleIndex = () => null;
 const subscribeIdle = () => () => {};
 
 export function useArtifactMentions(enabled: boolean): {
@@ -27,20 +26,20 @@ export function useArtifactMentions(enabled: boolean): {
   }, [active, loading, raw.chats, attempt]);
 
   const items = React.useMemo((): ComposerArtifact[] | null => {
-    if (!active || loading || index.version === 0) return null;
+    if (loading || !index) return null;
     const chats = new Map(raw.chats.map((chat) => [chat.id, chat]));
     const projects = new Map(raw.projects.map((project) => [project.id, project.name]));
-    return indexedArtifacts()?.flatMap(({ chatId, path, title, type }) => {
+    return index.indexedArtifacts()?.flatMap(({ chatId, path, title, type }) => {
       const chat = chats.get(chatId);
       if (!chat) return [];
       const detail = (chat.project_id && projects.get(chat.project_id)) || chat.title;
       return [{ chatId, path, title, type, detail }];
     }) ?? null;
-  }, [active, index.version, loading, raw.chats, raw.projects]);
+  }, [index, loading, raw.chats, raw.projects]);
 
-  const catalog: ComposerArtifacts["catalog"] = !items?.length && index.progress?.paused
+  const catalog: ComposerArtifacts["catalog"] = !items?.length && index?.progress?.paused
     ? { status: "error", onRetry: () => setAttempt((n) => n + 1) }
-    : !items || (!items.length && index.progress)
+    : !items || (!items.length && index?.progress)
       ? { status: "loading" }
       : { status: "ready", items };
 

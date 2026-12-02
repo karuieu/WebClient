@@ -4,7 +4,7 @@ import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Enter } from "@/components/kit/Enter";
 import { Segmented } from "@/components/kit/Segmented";
-import { PageActionsSlot } from "./PageActions";
+import { PageActionsSlot } from "@/components/app/PageActions";
 
 export type WorkspaceTab = "skills" | "connectors" | "memory" | "instructions";
 
@@ -25,7 +25,7 @@ export function WorkspaceView({
   tab: WorkspaceTab;
   onTab: (t: WorkspaceTab) => void;
   sections: Record<WorkspaceTab, React.ReactNode>;
-}) {
+}): React.JSX.Element {
   const reduce = useReducedMotion();
   const [slot, setSlot] = React.useState<HTMLDivElement | null>(null);
   const options = WORKSPACE_TABS.map((t) => ({ value: t.id, label: t.label }));

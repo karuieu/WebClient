@@ -12,7 +12,7 @@ export function Enter({
   delay?: number;
   offset?: number;
   blur?: boolean;
-}) {
+}): React.JSX.Element {
   return (
     <Effect asChild fade slide={{ offset }} blur={blur ? { initialBlur: 4 } : false} delay={delay} transition={RISE}>
       {children}
@@ -20,6 +20,6 @@ export function Enter({
   );
 }
 
-export function cascade(index: number, base = 120, step = 32, cap = 12) {
+export function cascade(index: number, base = 120, step = 32, cap = 12): number {
   return base + Math.min(index, cap) * step;
 }

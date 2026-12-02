@@ -5,7 +5,7 @@ import { PRICING_URL } from "@/app/siteUrl";
 import { Button, ButtonLink } from "@/components/kit/Button";
 import { Dialog } from "@/components/kit/Dialog";
 import { ArrowUpRight } from "@/components/kit/icons";
-import { Group, Row } from "./Layout";
+import { Group, Row } from "@/components/app/settings/Layout";
 
 export type BillingSettingsProps = {
   plan: "free" | "pro" | "max";
@@ -26,7 +26,7 @@ export type BillingSettingsProps = {
 const date = (iso?: string | null) =>
   iso ? new Date(iso).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" }) : "—";
 
-export function BillingSettings(p: BillingSettingsProps) {
+export function BillingSettings(p: BillingSettingsProps): React.JSX.Element {
   const [confirm, setConfirm] = React.useState<"cancel" | "reactivate" | null>(null);
   const paid = p.plan !== "free";
   const name = p.plan === "max" ? "Max" : "Pro";
