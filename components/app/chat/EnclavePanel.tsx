@@ -57,7 +57,7 @@ function sectionsOf({ phala, karui }: EnclaveVerification): Section[] {
       result: release.reviewed ? "Reviewed by Karui" : "Not reviewed by Karui yet",
       checked: release.reviewed,
       text: release.reviewed
-        ? "The gateway is built from Phala's public repository, and we reviewed how this release is set up."
+        ? "The gateway is built from Phala's public repository, and we reviewed this release."
         : "This release points to Phala's public repository. We haven't reviewed it yet, so we can't confirm that's the code it runs.",
       facts: [
         { label: "Commit", value: release.commit, href: commitUrl(release.commit) },

@@ -1,20 +1,16 @@
 import { API_URL, apiFetch } from "@/lib/core/api";
 import { toHex } from "./hex";
 
-// sha256 of the reviewed app_composes of Phala's gateway, with the gateway commit replaced by {commit} and the hash of
-// its source by {source}. Both change with every release: the commit is checked against the public repo's main instead,
-// and the gateway's launcher refuses a source that doesn't match its hash. Any other change (an image, the launch
-// script, routing config) gives a new hash, and until that compose is reviewed and listed the app asks before sending.
-// Phala announces a release before it rolls out, so the list holds the running compose and the announced one:
+// sha256 of the app_composes of the Phala gateway releases whose code and setup we reviewed. A compose names the commit
+// the gateway is built from, so every release has its own hash, and until a release is listed the app asks before
+// sending. Phala announces a release before it rolls out, so the next one can be listed beside the running one:
 // https://github.com/Dstack-TEE/private-ai-gateway/releases
-const REVIEWED_GATEWAY_COMPOSES = [
-  "f84f337a18250e80b53d1d1c39f2c33792eceaba0dd113c7cf809d82cd34bbc2", // gateway-stable-2026-12-01
-  "8bc633a44cd80237954a006bf15e40c0807ac4a0b2a6f21010d4e2c051b1b3df", // gateway-stable-2026-12-02-2
+const REVIEWED_GATEWAY_RELEASES = [
+  "e9d893dc8e30a91fab7bda1563419301fe625b85309f34c1ee4363c100c99ace", // gateway-stable-2026-12-02-2
 ];
 
 const GATEWAY_REPO = "https://github.com/Dstack-TEE/private-ai-gateway";
-const COMMIT_VALUE =/PRIVATE_AI_GATEWAY_REPO_COMMIT=([0-9a-f]{40})/g;
-const SOURCE_VALUE = /PRIVATE_AI_GATEWAY_SOURCE_SHA256=[0-9a-f]{64}/g;
+const COMMIT_VALUE = /PRIVATE_AI_GATEWAY_REPO_COMMIT=([0-9a-f]{40})/g;
 
 const NOT_PUBLIC = "Phala's gateway is running code that isn't in its public repository, so nothing was sent.";
 
@@ -47,15 +43,12 @@ export interface GatewayRelease {
 // user to decide about; one that doesn't name a commit on the public repo's main is refused outright.
 export async function gatewayRelease(appCompose: string | undefined): Promise<GatewayRelease> {
   const commits = [...(appCompose ?? "").matchAll(COMMIT_VALUE)];
-  if (!appCompose || commits.length !== 1 || !(await isOnMain(commits[0][1]))) throw new Error(NOT_PUBLIC);
-  const template = appCompose
-    .replace(COMMIT_VALUE, "PRIVATE_AI_GATEWAY_REPO_COMMIT={commit}")
-    .replace(SOURCE_VALUE, "PRIVATE_AI_GATEWAY_SOURCE_SHA256={source}");
-  return {
-    commit: commits[0][1],
-    composeHash: await sha256Hex(appCompose),
-    reviewed: REVIEWED_GATEWAY_COMPOSES.includes(await sha256Hex(template)),
-  };
+  if (!appCompose || commits.length !== 1) throw new Error(NOT_PUBLIC);
+  const commit = commits[0][1];
+  const composeHash = await sha256Hex(appCompose);
+  const reviewed = REVIEWED_GATEWAY_RELEASES.includes(composeHash);
+  if (!reviewed && !(await isOnMain(commit))) throw new Error(NOT_PUBLIC);
+  return { commit, composeHash, reviewed };
 }
 
 // Phala's notes for each release list its compose hash, so searching for the hash finds the right one.

@@ -44,7 +44,7 @@ export function GatewayConsentHost() {
       open={Boolean(current)}
       onClose={() => answer(false)}
       title="Phala updated its gateway"
-      description="We haven't reviewed the new version yet. Your browser confirmed that it's Phala's and runs on genuine secure hardware, but we can't vouch for how it handles your messages."
+      description="We haven't reviewed the new version yet. Your browser confirmed that it's Phala's and runs on genuine secure hardware, but we can't vouch for how it handles your messages. You can check it yourself or wait for our review."
       footer={
         <>
           <Button variant="secondary" onClick={() => answer(true)}>
