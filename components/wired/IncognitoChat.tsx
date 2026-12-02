@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { INCOGNITO_CHAT_ID, sendIncognitoMessage, type Message, type ModelType } from "@/lib/chat/chat";
+import { StoppedError } from "@/lib/core/errors";
 import type { FirstMessage } from "@/lib/ui/handoff";
 import { clearQuoted, markQuoted } from "@/lib/messages/quotedHighlight";
 import { packMessageContent, type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
@@ -13,7 +14,7 @@ import { ChatView } from "@/components/app/chat/ChatView";
 import { DropOverlay } from "@/components/app/DropOverlay";
 import type { Costume } from "@/components/kit/icons";
 import { useComposer } from "@/components/wired/useComposer";
-import { artifactPanelOf, enclaveFor, errorText, pendingQuestions, toViewData, useFollowNewVersions, type CardImages, type Streaming } from "@/components/wired/messageView";
+import { artifactPanelOf, errorText, pendingQuestions, toViewData, useEnclave, useFollowNewVersions, type CardImages, type Streaming } from "@/components/wired/messageView";
 import { useCardImageLoader } from "@/components/wired/useCardImages";
 
 // Every version lives only in this tab's memory, so the panel lists the latest one and three before it.
@@ -71,7 +72,7 @@ export function IncognitoChat({ first, halloween }: { first: FirstMessage; hallo
       .catch((error: unknown) => {
         setMessages((prev) => prev.filter((m) => m.id !== pending.id));
         setComposerText(content);
-        showError(errorText(error, "Failed to send message"));
+        if (!(error instanceof StoppedError)) showError(errorText(error, "Failed to send message"));
       })
       .finally(() => setStream(null));
   }, [setComposerText, showError]);
@@ -101,6 +102,7 @@ export function IncognitoChat({ first, halloween }: { first: FirstMessage; hallo
   useCardImageLoader(imageAddresses, setCardImages);
   const current = openArtifact ? artifacts.get(openArtifact) : undefined;
   useFollowNewVersions(current, setOpenArtifact);
+  const enclave = useEnclave(model, streaming, { open: !!current, close: () => setOpenArtifact(null) });
   const [dismissedQuestions, setDismissedQuestions] = React.useState<string | null>(null);
   const asking = pendingQuestions(data, dismissedQuestions);
 
@@ -110,7 +112,7 @@ export function IncognitoChat({ first, halloween }: { first: FirstMessage; hallo
       <ChatView
         title="Incognito chat"
         halloween={halloween}
-        enclave={enclaveFor(model, streaming)}
+        enclave={enclave}
         messages={data}
         composer={{
           ...composer.props,

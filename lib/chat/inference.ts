@@ -41,7 +41,8 @@ import { contextBudget, estimateTokens, estimateTurnTokens, trimTurns, type Trim
 import type { SkillReference } from "@/lib/messages/skillInvocation";
 import { libraryBlock, type LibraryIndexEntry } from "@/lib/projects/projectFiles";
 import { skillsPromptBlock, type SkillForChat } from "@/lib/chat/skills";
-import { prewarmPhala, streamPhalaChat } from "@/lib/enclave/phalaClient";
+import { karuiEnclaveVerification, type KaruiEnclaveVerification } from "@/lib/enclave/karuiEnclave";
+import { phalaVerification, prewarmPhala, streamPhalaChat, type PhalaVerification } from "@/lib/enclave/phalaClient";
 import { API_URL, SESSION_EXPIRED_MESSAGE, apiFetch } from "@/lib/core/api";
 import { fetchSystemPrompt } from "@/lib/enclave/systemPrompt";
 import { readTheme, type Theme } from "@/lib/ui/theme";
@@ -129,6 +130,20 @@ export function prewarmProvider(modelId: string): void {
   const provider = getModelProvider(modelId);
   if (!provider) return;
   fetchModelInfo(modelId, provider).then(({ providerModelID }) => prewarmPhala(providerModelID), () => {});
+}
+
+export interface EnclaveVerification {
+  phala: PhalaVerification;
+  // Null when Karui's own enclave didn't verify. Only web search and connectors need it; messages go without it.
+  karui: KaruiEnclaveVerification | null;
+}
+
+export async function verifyEnclaves(modelId: string, provider: ProviderId): Promise<EnclaveVerification> {
+  const [phala, karui] = await Promise.all([
+    fetchModelInfo(modelId, provider).then(({ providerModelID }) => phalaVerification(providerModelID)),
+    karuiEnclaveVerification().catch(() => null),
+  ]);
+  return { phala, karui };
 }
 
 export function chatModelAsHelper(modelId: string, provider: ProviderId): () => Promise<HelperModel> {

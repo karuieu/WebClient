@@ -11,10 +11,15 @@ import { cx } from "@/lib/ui/cx";
 import { Composer } from "@/components/app/Composer";
 import { ShellContext } from "@/components/app/AppShell";
 import { ArtifactPanel } from "@/components/app/chat/ArtifactPanel";
+import { EnclavePanel, type EnclavePanelProps } from "@/components/app/chat/EnclavePanel";
 import { AssistantMessage, UserMessage, type ArtifactData, type ArtifactMention, type MessageData, type SkillDraftData } from "@/components/app/chat/Messages";
 import { QuestionCard, type QuestionsData } from "@/components/app/chat/Questions";
 
-export type EnclaveState = { provider: string; state: "verifying" | "verified" | "unverified" };
+export type EnclaveState = {
+  provider: string;
+  state: "verifying" | "verified" | "unverified";
+  panel: EnclavePanelProps;
+};
 
 export type CompressionGateData = {
   blockedUntil?: string | null;
@@ -23,27 +28,44 @@ export type CompressionGateData = {
 };
 
 function EnclaveBadge({ enclave }: { enclave: EnclaveState }) {
+  const { open, onOpenChange } = enclave.panel;
   return (
-    <p className="flex h-8 items-center gap-2 rounded-full border border-line px-3 text-[12px] font-medium">
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={() => onOpenChange(!open)}
+      className={cx(
+        "flex h-8 cursor-pointer items-center gap-2 rounded-full border border-line px-3 text-[12px] font-medium transition-colors duration-150",
+        open ? "bg-surface" : "hover:bg-surface",
+      )}
+    >
       {enclave.state === "verifying" && (
         <>
           <Spinner className="size-3" />
-          <span className="text-muted">Verifying enclave…</span>
+          <span className="text-muted">
+            Verifying<span className="@max-[34rem]:sr-only"> enclave</span>…
+          </span>
         </>
       )}
       {enclave.state === "verified" && (
         <>
           <span className="size-1.5 rounded-full bg-ok [animation:pulse-dot_2s_ease-out_infinite]" aria-hidden="true" />
-          {enclave.provider} · attested
+          <span>
+            {enclave.provider}
+            <span className="@max-[34rem]:sr-only"> · attested</span>
+          </span>
         </>
       )}
       {enclave.state === "unverified" && (
         <>
           <ShieldCheck className="size-3.5 text-muted" />
-          <span className="text-muted">{enclave.provider} enclave</span>
+          <span className="text-muted">
+            {enclave.provider}
+            <span className="@max-[34rem]:sr-only"> enclave</span>
+          </span>
         </>
       )}
-    </p>
+    </button>
   );
 }
 
@@ -184,7 +206,7 @@ export function ChatHeader({
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {enclave && (
-          <div className="mr-1 @max-[34rem]:hidden">
+          <div className="mr-1">
             <EnclaveBadge enclave={enclave} />
           </div>
         )}
@@ -506,6 +528,7 @@ export function ChatView({
         {onQuote && <SelectionReply onReply={onQuote} />}
       </div>
       {artifactPanel && <ArtifactPanel {...artifactPanel} />}
+      {enclave && <EnclavePanel {...enclave.panel} />}
     </div>
   );
 }
