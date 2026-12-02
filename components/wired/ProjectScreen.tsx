@@ -53,7 +53,7 @@ export type ProjectFrame = {
   header: HeaderProject;
   libraryNote?: string;
   library: ProjectLibrary;
-  setDocumentOpen: (open: boolean) => void;
+  setSidePanelOpen: (open: boolean) => void;
   openSettings: () => void;
 };
 
@@ -89,7 +89,7 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
   const [loadFailed, setLoadFailed] = React.useState(false);
   const [open, setOpen] = React.useState<OpenLibraryItem | null>(null);
   const [saving, setSaving] = React.useState(false);
-  const [documentOpen, setDocumentOpen] = React.useState(false);
+  const [sidePanelOpen, setSidePanelOpen] = React.useState(false);
   const [selection, setSelection] = React.useState<ContextSelection | null>(null);
   const prepared = React.useRef(new Map<string, PreparedFile[]>());
   const [progress, setProgress] = React.useState<{ done: number; total: number } | null>(null);
@@ -369,7 +369,7 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
   const header: HeaderProject = {
     name: project?.name ?? "",
     href: `/projects/${projectId}`,
-    panelOpen: !panel.hidden && !documentOpen,
+    panelOpen: !panel.hidden && !sidePanelOpen,
     onTogglePanel: panel.toggle,
     onOpenSettings: () => library.actions?.onOpenProjectSettings(projectId, "general"),
   };
@@ -387,7 +387,7 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
         openFile(meta.id);
       },
     },
-    setDocumentOpen,
+    setSidePanelOpen,
     openSettings: () => library.actions?.onOpenProjectSettings(projectId, "general"),
   };
 
@@ -397,7 +397,7 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
 
   return (
     <ProjectFrameContext.Provider value={frame}>
-      <ProjectWorkspace state={panel} panel={panelProps} suspended={documentOpen}>
+      <ProjectWorkspace state={panel} panel={panelProps} suspended={sidePanelOpen}>
         {children}
       </ProjectWorkspace>
 

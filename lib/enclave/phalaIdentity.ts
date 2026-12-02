@@ -42,6 +42,10 @@ function bootMeasurements(quote: string): string | null {
   return TDX_V4_HEADER.test(hex) ? hex.slice(...MRTD) + hex.slice(...RTMR0_TO_2) : null;
 }
 
+export function enclaveMeasurement(quote: string): string {
+  return quote.toLowerCase().slice(...MRTD);
+}
+
 async function runtimeEventDigest(name: string, payload: Uint8Array): Promise<string> {
   const label = encoder.encode(`:${name}:`);
   const input = new Uint8Array([...RUNTIME_EVENT_PREFIX, ...label, ...payload]);
