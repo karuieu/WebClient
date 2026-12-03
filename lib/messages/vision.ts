@@ -1,5 +1,7 @@
 // Images and text attachments in chat. Images are encrypted with the message (a JSON envelope in encrypted_content); models that cannot read images are never sent them.
 
+import { base64ToUint8Array, bytesToBase64 } from "@/lib/account/crypto";
+import { withoutMetadata } from "@/lib/messages/imageMetadata";
 import { parseSkillReference, type SkillReference } from "@/lib/messages/skillInvocation";
 import { parseArtifactReferences, type ArtifactReference } from "@/lib/messages/artifactReference";
 
@@ -184,7 +186,10 @@ export async function fileToChatImage(file: File): Promise<ChatImage> {
     Math.max(img.width, img.height) <= MAX_IMAGE_DIMENSION &&
     original.length <= 1_500_000;
   if (smallEnough) {
-    return { name: file.name, mime: file.type, data: original };
+    const picture = withoutMetadata(base64ToUint8Array(original.slice(original.indexOf(",") + 1)));
+    if (picture) return { name: file.name, mime: file.type, data: `data:${file.type};base64,${bytesToBase64(picture)}` };
+    // A rare format: drawing it again is the only way left to lose the metadata.
+    return { name: file.name, mime: "image/jpeg", data: drawScaled(img, MAX_IMAGE_DIMENSION, 0.95) };
   }
 
   let data = drawScaled(img, MAX_IMAGE_DIMENSION, 0.85);
