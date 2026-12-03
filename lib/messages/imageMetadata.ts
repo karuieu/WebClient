@@ -180,29 +180,42 @@ function webpWithoutMetadata(file: Uint8Array): Uint8Array | null {
 const GIF_EXTENSIONS_KEPT = new Set(["NETSCAPE2.0", "ANIMEXTS1.0", "ICCRGBG1012"]);
 const colourTableSize = (flags: number): number => (flags & 0x80 ? 3 * 2 ** ((flags & 7) + 1) : 0);
 
-function gifWithoutMetadata(file: Uint8Array): Uint8Array | null {
+const GIF_EXTENSION = 0x21;
+const GIF_FRAME = 0x2c;
+const GIF_END = 0x3b;
+
+/** The header with its colours, then the extensions and frames, then the end; null when the file doesn't reach its end. */
+function gifBlocks(file: Uint8Array): Uint8Array[] | null {
   const afterSubBlocks = (from: number): number => {
     let at = from;
     while (file[at]) at += file[at] + 1;
     return at + 1;
   };
   let at = 13 + colourTableSize(file[10]);
-  const parts = [file.subarray(0, at)];
+  const blocks = [file.subarray(0, at)];
   while (at < file.length) {
     const start = at;
-    const isExtension = file[at] === 0x21;
-    if (file[at] === 0x3b) {
-      parts.push(file.subarray(at, at + 1));
-      return join(parts);
-    }
-    if (isExtension) at = afterSubBlocks(at + 2);
-    else if (file[at] === 0x2c) at = afterSubBlocks(at + 11 + colourTableSize(file[at + 9]));
+    if (file[at] === GIF_END) return [...blocks, file.subarray(at, at + 1)];
+    if (file[at] === GIF_EXTENSION) at = afterSubBlocks(at + 2);
+    else if (file[at] === GIF_FRAME) at = afterSubBlocks(at + 11 + colourTableSize(file[at + 9]));
     else return null;
-    const label = file[start + 1];
-    const isMetadata = isExtension && (label === 0xfe || (label === 0xff && !GIF_EXTENSIONS_KEPT.has(textAt(file, start + 3, 11))));
-    if (!isMetadata) parts.push(file.subarray(start, at));
+    blocks.push(file.subarray(start, at));
   }
   return null;
+}
+
+function isGifMetadata(block: Uint8Array): boolean {
+  if (block[0] !== GIF_EXTENSION) return false;
+  return block[1] === 0xfe || (block[1] === 0xff && !GIF_EXTENSIONS_KEPT.has(textAt(block, 3, 11)));
+}
+
+function gifWithoutMetadata(file: Uint8Array): Uint8Array | null {
+  const blocks = gifBlocks(file);
+  return blocks && join(blocks.filter((block) => !isGifMetadata(block)));
+}
+
+export function isAnimatedGif(file: Uint8Array): boolean {
+  return textAt(file, 0, 4) === "GIF8" && (gifBlocks(file) ?? []).filter((block) => block[0] === GIF_FRAME).length > 1;
 }
 
 /** The same picture without metadata, or null for a file this doesn't know how to read. */

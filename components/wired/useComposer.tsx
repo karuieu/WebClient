@@ -89,7 +89,7 @@ export function useComposer({
   reset: () => void;
   drop: ReturnType<typeof useFileDrop>;
 } {
-  const { showError } = useToast();
+  const { showError, showInfo } = useToast();
   const artifactMentions = useArtifactMentions(artifactsEnabled);
   const setArtifacts = artifactMentions.setSelected;
   const [text, setTextValue] = React.useState("");
@@ -158,7 +158,7 @@ export function useComposer({
   const [memoryAvailable, setMemoryAvailable] = React.useState(false);
   const [options, setOptions] = React.useState<ModelOption[]>([]);
 
-  const imgs = useImageAttachments(showError, true);
+  const imgs = useImageAttachments(showError, true, showInfo);
   const docs = useTextFileAttachments(showError);
   const addAny = React.useCallback(
     (list: FileList | File[]) => {

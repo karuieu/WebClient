@@ -11,11 +11,12 @@ import {
   MAX_IMAGES_PER_MESSAGE,
   MAX_TEXT_FILES_PER_MESSAGE,
 } from "@/lib/messages/vision";
+import { isAnimatedGif } from "@/lib/messages/imageMetadata";
 
 export const TEXT_FILE_ACCEPT =
   "text/*,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.go,.rs,.java,.c,.h,.cpp,.hpp,.cs,.rb,.php,.sh,.sql,.ini,.toml,.env,.log";
 
-export function useImageAttachments(onError: (message: string) => void, allowed: boolean): {
+export function useImageAttachments(onError: (message: string) => void, allowed: boolean, onNotice: (message: string) => void): {
   images: ChatImage[];
   isProcessing: boolean;
   addFiles: (files: FileList | File[]) => Promise<void>;
@@ -37,6 +38,7 @@ export function useImageAttachments(onError: (message: string) => void, allowed:
       }
       setIsProcessing(true);
       let count = countRef.current;
+      let animated = false;
       for (const file of list) {
         if (count >= MAX_IMAGES_PER_MESSAGE) {
           onError(`You can attach up to ${MAX_IMAGES_PER_MESSAGE} images per message.`);
@@ -46,13 +48,15 @@ export function useImageAttachments(onError: (message: string) => void, allowed:
           const image = await fileToChatImage(file);
           count += 1;
           setImages((prev) => (prev.length >= MAX_IMAGES_PER_MESSAGE ? prev : [...prev, image]));
+          animated ||= file.type === "image/gif" && isAnimatedGif(new Uint8Array(await file.arrayBuffer()));
         } catch (error) {
           onError(error instanceof Error ? error.message : "Failed to attach image");
         }
       }
+      if (animated) onNotice("The model sees only the first frame of a GIF.");
       setIsProcessing(false);
     },
-    [onError, allowed],
+    [onError, allowed, onNotice],
   );
 
   const removeImage = useCallback((index: number) => setImages((prev) => prev.filter((_, i) => i !== index)), []);
