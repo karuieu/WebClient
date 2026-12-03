@@ -1,51 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Copy } from "@/components/kit/icons";
+import { HighlightedCode } from "@/components/app/chat/HighlightedCode";
 import { knownCodeLanguage } from "@/lib/ui/codeLanguages";
-
-const quiet = { color: "var(--muted)" };
-const keyword = { color: "var(--code-keyword)", fontWeight: "var(--code-weight)" as React.CSSProperties["fontWeight"] };
-const string = { color: "var(--code-string)" };
-const number = { color: "var(--code-number)" };
-const fn = { color: "var(--code-function)" };
-const type = { color: "var(--code-type)" };
-const comment = { color: "var(--code-comment)", fontStyle: "italic" };
-
-export const codeTheme: Record<string, React.CSSProperties> = {
-  'code[class*="language-"]': { color: "var(--fg)", background: "none", fontFamily: "inherit" },
-  'pre[class*="language-"]': { color: "var(--fg)", background: "none", margin: 0, padding: 0, overflow: "auto" },
-  comment,
-  prolog: comment,
-  doctype: comment,
-  cdata: comment,
-  punctuation: quiet,
-  operator: quiet,
-  string,
-  char: string,
-  "attr-value": string,
-  regex: string,
-  "template-string": string,
-  url: string,
-  keyword,
-  important: keyword,
-  atrule: keyword,
-  tag: keyword,
-  builtin: type,
-  "class-name": type,
-  "attr-name": fn,
-  property: fn,
-  function: fn,
-  number,
-  boolean: number,
-  constant: number,
-  inserted: { color: "var(--ok)" },
-  deleted: { color: "var(--danger)" },
-  // As a theme key the class stays off the span, which would otherwise get Tailwind's `.table` (display: table).
-  table: { display: "inline" },
-};
 
 export function CodeBlock({ language, code }: { language?: string; code: string }): React.JSX.Element {
   const [copied, setCopied] = React.useState(false);
@@ -85,9 +44,7 @@ export function CodeBlock({ language, code }: { language?: string; code: string 
         </button>
       </div>
       <div className="px-4 py-3.5 font-mono text-[13px] leading-[1.7]">
-        <SyntaxHighlighter language={language} style={codeTheme} PreTag="div" wrapLongLines={false}>
-          {code}
-        </SyntaxHighlighter>
+        <HighlightedCode language={language}>{code}</HighlightedCode>
       </div>
     </div>
   );
