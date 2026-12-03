@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import localFont from "next/font/local";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import { SessionProvider } from "@/components/SessionProvider";
@@ -10,14 +9,6 @@ import { themeScript } from "@/lib/ui/themeScript";
 import { SITE_URL } from "@/app/siteUrl";
 import "@/app/globals.css";
 import "@/app/kit.css";
-
-// Bundle the font for offline, reproducible builds without Google requests; retain its OFL license file.
-const sans = localFont({
-  src: "./fonts/SchibstedGrotesk.woff2",
-  variable: "--font-sans",
-  weight: "400 900",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -61,9 +52,7 @@ export default async function RootLayout({
           }}
         />
       </head>
-      <body
-        className={`${sans.variable} antialiased`}
-      >
+      <body className="antialiased">
         <MotionProvider>
           <SessionProvider>
             <ToastProvider>
