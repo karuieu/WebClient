@@ -1,6 +1,6 @@
 "use client";
 
-import { planOf } from "@/lib/account/plan";
+import { PLAN_PRICES, planOf } from "@/lib/account/plan";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/components/SessionProvider";
@@ -9,8 +9,6 @@ import { LANDING_URL, PRICING_URL } from "@/app/siteUrl";
 import { API_URL, JSON_HEADERS, apiFetch } from "@/lib/core/api";
 import { LOGIN_FOR_MAX_PATH, LOGIN_FOR_UPGRADE_PATH, MAX_UPGRADE_PATH, asksForMax } from "@/lib/account/afterLogin";
 import { UpgradeView } from "@/components/app/UpgradeView";
-
-const PRICES = { pro: "$20", max: "$50" };
 
 function Upgrade() {
   const { isInitialized, isLoggedIn, user, refreshUser } = useSession();
@@ -111,7 +109,7 @@ function Upgrade() {
   return (
     <UpgradeView
       plan={plan}
-      price={PRICES[plan]}
+      price={PLAN_PRICES[plan]}
       period="per month + VAT"
       current={current}
       loading={loading}

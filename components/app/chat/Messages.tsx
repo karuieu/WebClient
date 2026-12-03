@@ -241,10 +241,10 @@ export function UserMessage({ message, enter = true, onOpenArtifact }: { message
   const renderInline = (from: number, to: number): React.ReactNode[] => {
     const nodes: React.ReactNode[] = [];
     for (let mention = mentions[nextMention]; mention && mention.at <= to; mention = mentions[++nextMention]) {
-      nodes.push(<React.Fragment key={`text-${from}`}>{linkMessageText(message.text.slice(from, mention.at))}</React.Fragment>, renderMention(mention, `mention-${nextMention}`));
+      nodes.push(<React.Fragment key={`text-${nextMention}`}>{linkMessageText(message.text.slice(from, mention.at))}</React.Fragment>, renderMention(mention, `mention-${nextMention}`));
       from = mention.at;
     }
-    nodes.push(<React.Fragment key={`text-${from}`}>{linkMessageText(message.text.slice(from, to))}</React.Fragment>);
+    nodes.push(<React.Fragment key={`text-${nextMention}`}>{linkMessageText(message.text.slice(from, to))}</React.Fragment>);
     return nodes;
   };
   const copied = writeMentionClipboard(parts.map((part): CopiedPart => {

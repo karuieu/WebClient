@@ -1,6 +1,6 @@
 "use client";
 
-import { planOf } from "@/lib/account/plan";
+import { PLAN_PRICES, planOf } from "@/lib/account/plan";
 import { MAX_UPGRADE_PATH } from "@/lib/account/afterLogin";
 import * as React from "react";
 import { PRICING_URL } from "@/app/siteUrl";
@@ -330,7 +330,7 @@ function BillingSection() {
   return (
     <BillingSettings
       plan={plan}
-      price={plan === "max" ? "$50 / month" : plan === "pro" ? "$20 / month" : "$0 / month"}
+      price={`${PLAN_PRICES[plan]} / month`}
       maxHref={MAX_UPGRADE_PATH}
       startedAt={paid ? subscription?.started_at : null}
       renewsAt={paid ? subscription?.expires_at : null}
