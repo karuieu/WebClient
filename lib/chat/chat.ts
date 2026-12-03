@@ -48,7 +48,7 @@ import {
 } from "@/lib/messages/vision";
 import type { SkillReference } from "@/lib/messages/skillInvocation";
 import type { ArtifactReference } from "@/lib/messages/artifactReference";
-import { API_URL, JSON_HEADERS, SESSION_EXPIRED_MESSAGE, apiFetch } from "@/lib/core/api";
+import { API_URL, SESSION_EXPIRED_MESSAGE, apiFetch, jsonHeaders } from "@/lib/core/api";
 
 function requireProvider(modelId: string): ProviderId {
   const provider = getModelProvider(modelId);
@@ -227,7 +227,7 @@ async function apiCall<T>(endpoint: string, options: RequestInit): Promise<T> {
   try {
     const response = await apiFetch(url, {
       ...options,
-      headers: { ...JSON_HEADERS, ...options.headers },
+      headers: jsonHeaders(options),
     });
 
     if (!response.ok) {

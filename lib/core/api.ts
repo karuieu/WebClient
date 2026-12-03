@@ -136,6 +136,11 @@ export function assertProxiedAPIURL(what: string): void {
 
 export const JSON_HEADERS: HeadersInit = { "Content-Type": "application/json" };
 
+/** A GET goes without Content-Type: the header makes the browser ask the API for permission first, one more round trip. */
+export function jsonHeaders({ method = "GET", headers }: RequestInit): HeadersInit {
+  return { ...(method === "GET" ? {} : JSON_HEADERS), ...headers };
+}
+
 // Bound stalled API reads at 30s; allow writes past the backend's 2-minute upload timeout so it enforces
 // the limit first.
 const READ_TIMEOUT_MS = 30_000;
@@ -170,7 +175,7 @@ export async function failureMessage(response: Response): Promise<string> {
 export async function apiJSON<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const response = await apiFetch(`${API_URL}${endpoint}`, {
     ...options,
-    headers: { ...JSON_HEADERS, ...options.headers },
+    headers: jsonHeaders(options),
   });
   if (!response.ok) throw new Error(await failureMessage(response));
   if (response.status === 204) return null as unknown as T;

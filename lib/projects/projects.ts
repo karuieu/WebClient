@@ -1,6 +1,6 @@
 import { ensureAesKey } from "@/lib/account/session";
 import { decryptField, encryptField, fieldAad } from "@/lib/account/crypto";
-import { API_URL, JSON_HEADERS, apiFetch, failureMessage } from "@/lib/core/api";
+import { API_URL, apiFetch, failureMessage, jsonHeaders } from "@/lib/core/api";
 
 async function requireAesKey(): Promise<CryptoKey> {
   const key = await ensureAesKey();
@@ -21,7 +21,7 @@ export class ProjectApiError extends Error {
 async function apiCall<T>(endpoint: string, options: RequestInit): Promise<T> {
   const response = await apiFetch(`${API_URL}${endpoint}`, {
     ...options,
-    headers: { ...JSON_HEADERS, ...options.headers },
+    headers: jsonHeaders(options),
   });
   if (!response.ok) throw new ProjectApiError(await failureMessage(response), response.status);
   if (response.status === 204) return null as unknown as T;

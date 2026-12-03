@@ -26,7 +26,7 @@ import {
   putPendingRecovery,
   type User,
 } from "@/lib/account/session";
-import { API_URL, apiFetch } from "@/lib/core/api";
+import { API_URL, apiFetch, jsonHeaders } from "@/lib/core/api";
 import { takeCaptchaToken } from "@/lib/account/captcha";
 
 /** Match backend MaxNameChars so saved names stay within the API's rune limit. */
@@ -91,10 +91,7 @@ async function apiCall<T>(
   try {
     const response = await apiFetch(url, {
       ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...options.headers,
-      },
+      headers: jsonHeaders(options),
     });
 
     if (!response.ok) {
