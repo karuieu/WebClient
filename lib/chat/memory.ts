@@ -161,13 +161,20 @@ export function getMemoryTree(): Promise<MemoryCategory[]> {
   return inFlightTree;
 }
 
-async function fetchMemoryTree(): Promise<MemoryCategory[]> {
+async function readMemoryTree(): Promise<MemoryCategory[]> {
   const key = await requireAesKey();
   const raw = await apiJSON<RawCategory[]>("/api/memory/tree", { method: "GET" });
-  const tree = await Promise.all(raw.map((c) => decryptCategory(key, c)));
-  // A category whose name doesn't open may be the old 'You'; with no readable 'You' left, start a fresh one.
-  const youLost = tree.some((c) => c.undecryptable) && !tree.some(isYou);
-  if (tree.length > 0 && !youLost) return tree;
+  return Promise.all(raw.map((c) => decryptCategory(key, c)));
+}
+
+// A category whose name doesn't open may be the old 'You'; with no readable 'You' left, a fresh one is started.
+function lacksYou(tree: MemoryCategory[]): boolean {
+  return tree.length === 0 || (tree.some((c) => c.undecryptable) && !tree.some(isYou));
+}
+
+async function fetchMemoryTree(): Promise<MemoryCategory[]> {
+  const tree = await readMemoryTree();
+  if (!lacksYou(tree)) return tree;
   const category = await createMemoryCategory("You");
   const file = await createMemoryFile(category.id, "Profile", "Who the user is", "");
   return [...tree, { ...category, files: [file] }];
@@ -276,11 +283,18 @@ export interface MemoryFileForChat {
   readOnly?: boolean;
 }
 
-// Every memory file (decrypted) as the index for the decision phase. Choosing which files reach the prompt happens in the enclave, so the backend never sees either.
-export async function getMemoryFilesForChat(): Promise<MemoryFileForChat[]> {
+/**
+ * Every memory file (decrypted) as the index for the decision phase. Choosing which files reach the prompt happens in the enclave, so the backend never sees either.
+ * Reading starts at once, but nothing is returned, and no default folder created, until `allowed` says the chat uses memory.
+ */
+export async function getMemoryFilesForChat(allowed: Promise<boolean>): Promise<MemoryFileForChat[]> {
   if (!getMemorySettings().enabled) return [];
+  const reading = readMemoryTree();
+  reading.catch(() => {});
   try {
-    const tree = await getMemoryTree();
+    if (!(await allowed)) return [];
+    const read = await reading;
+    const tree = lacksYou(read) ? await getMemoryTree() : read;
     return tree.flatMap((c) =>
       c.files.map((f) => ({ id: f.id, category: c.name, name: f.name, description: f.description, content: f.content, updatedAt: f.updatedAt }))
     );

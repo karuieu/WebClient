@@ -107,12 +107,17 @@ export async function contextBudgetFor(modelId: string): Promise<number> {
   return contextBudget(getUser()?.tier ?? "free", catalog[modelId]?.contextWindow ?? 0, prompt);
 }
 
+export interface ModelInfo {
+  providerModelID: string;
+  contextWindow: number;
+}
+
 // The window comes from /api/ai/models rather than a client copy of the catalogue, so backend changes reach here.
 async function fetchModelInfo(
   modelId: string,
   provider: ProviderId,
   fresh = false
-): Promise<{ providerModelID: string; contextWindow: number }> {
+): Promise<ModelInfo> {
   const catalog = await loadModelCatalog(fresh);
   const entry = catalog[modelId];
   const resolved = entry?.providerModelIDs[provider];
@@ -122,8 +127,8 @@ async function fetchModelInfo(
 
 // The backend leaves models and providers an admin turned off out of /api/ai/models, so a fresh copy
 // stops a turn before a chat is created or an enclave is verified.
-export async function ensureModelAvailable(modelId: string, provider: ProviderId): Promise<void> {
-  await fetchModelInfo(modelId, provider, true);
+export function availableModelInfo(modelId: string, provider: ProviderId): Promise<ModelInfo> {
+  return fetchModelInfo(modelId, provider, true);
 }
 
 export function prewarmProvider(modelId: string): void {
@@ -344,6 +349,8 @@ export interface E2EStreamOptions {
 
   provider: ProviderId;
   model: string;
+  // From availableModelInfo for this very turn, when the caller loaded it next to the rest of the context.
+  modelInfo?: ModelInfo;
   turns: ModelTurn[];
   displayName: string;
   projectContext: string;
@@ -440,7 +447,7 @@ export async function streamE2EChat(
   throwIfStopped(opts.signal);
   const tier = getUser()?.tier ?? "free";
   const [modelInfo, connectorTools] = await Promise.all([
-    fetchModelInfo(opts.model, opts.provider, true),
+    opts.modelInfo ?? availableModelInfo(opts.model, opts.provider),
     opts.connectors === false ? new Map<string, ConnectorTool>() : loadConnectorTools(opts.project?.connectorIds),
   ]);
   throwIfStopped(opts.signal);
