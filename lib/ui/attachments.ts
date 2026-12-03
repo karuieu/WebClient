@@ -20,7 +20,7 @@ export function useImageAttachments(onError: (message: string) => void, allowed:
   isProcessing: boolean;
   addFiles: (files: FileList | File[]) => Promise<void>;
   removeImage: (index: number) => void;
-  clearImages: () => void;
+  setImages: (images: ChatImage[]) => void;
 } {
   const [images, setImages] = useState<ChatImage[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -56,9 +56,8 @@ export function useImageAttachments(onError: (message: string) => void, allowed:
   );
 
   const removeImage = useCallback((index: number) => setImages((prev) => prev.filter((_, i) => i !== index)), []);
-  const clearImages = useCallback(() => setImages([]), []);
 
-  return { images, isProcessing, addFiles, removeImage, clearImages };
+  return { images, isProcessing, addFiles, removeImage, setImages };
 }
 
 const PASTE_FILE_CHARS = 4000;
@@ -76,7 +75,7 @@ export function useTextFileAttachments(onError: (message: string) => void): {
   isProcessing: boolean;
   addFiles: (input: FileList | File[]) => Promise<void>;
   removeFile: (index: number) => void;
-  clearFiles: () => void;
+  setFiles: (files: ChatTextFile[]) => void;
 } {
   const [files, setFiles] = useState<ChatTextFile[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -108,9 +107,8 @@ export function useTextFileAttachments(onError: (message: string) => void): {
   );
 
   const removeFile = useCallback((index: number) => setFiles((prev) => prev.filter((_, i) => i !== index)), []);
-  const clearFiles = useCallback(() => setFiles([]), []);
 
-  return { files, isProcessing, addFiles, removeFile, clearFiles };
+  return { files, isProcessing, addFiles, removeFile, setFiles };
 }
 
 export function useFileDrop(onFiles: (files: FileList | File[]) => void): {

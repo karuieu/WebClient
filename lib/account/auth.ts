@@ -26,6 +26,7 @@ import {
   putPendingRecovery,
   type User,
 } from "@/lib/account/session";
+import { forgetChats } from "@/lib/chat/openedChats";
 import { API_URL, apiFetch, jsonHeaders } from "@/lib/core/api";
 import { takeCaptchaToken } from "@/lib/account/captcha";
 
@@ -620,6 +621,7 @@ export async function deleteAllData(password: string): Promise<void> {
     method: "POST",
     body: JSON.stringify({ auth_key: await currentAuthKey(password), confirmation: "DELETE" }),
   });
+  forgetChats();
 }
 
 // Only emails the confirmation link. The account is deleted when that link is opened (confirmAccountDeletion).

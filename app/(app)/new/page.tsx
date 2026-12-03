@@ -2,14 +2,12 @@
 
 import { Suspense, useContext, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { createChat, deleteChat, ensureChatModelAvailable, type ModelType } from "@/lib/chat/chat";
+import type { ModelType } from "@/lib/chat/chat";
 import { prewarmProvider } from "@/lib/chat/inference";
-import { assignChatToProject } from "@/lib/projects/projects";
 import { useSession } from "@/components/SessionProvider";
-import { useToast } from "@/components/Toast";
 import { truncateName, GREETING_NAME_MAX_CHARS } from "@/lib/account/auth";
 import { DRAFT_OFFERED_EVENT, registerDraftRescue, takeDraft } from "@/lib/ui/draftRescue";
-import { stashFirstMessage, type FirstMessage } from "@/lib/ui/handoff";
+import { takeUnsentMessage, UNSENT_MESSAGE_EVENT, type FirstMessage } from "@/lib/ui/handoff";
 import { NewChatView } from "@/components/app/NewChatView";
 import { isHalloweenSeason, pickCostume } from "@/components/app/greeting";
 import { useNow } from "@/components/kit/useMounted";
@@ -18,6 +16,7 @@ import { DropOverlay } from "@/components/app/DropOverlay";
 import { IncognitoChat } from "@/components/wired/IncognitoChat";
 import { useComposer } from "@/components/wired/useComposer";
 import { LibraryContext } from "@/components/wired/useLibrary";
+import { useStartChat } from "@/components/wired/useStartChat";
 import { WelcomeHost } from "@/components/wired/WelcomeHost";
 
 export default function NewChatPage(): React.JSX.Element {
@@ -33,9 +32,7 @@ function NewChat() {
   const incognito = useSearchParams().has("incognito");
   const [incognitoFirst, setIncognitoFirst] = useState<FirstMessage | null>(null);
   const { user } = useSession();
-  const { showError } = useToast();
   const { chats, raw, loading } = useContext(LibraryContext);
-  const [isLoading, setIsLoading] = useState(false);
   const [memoryOn, setMemoryOn] = useState(true);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
@@ -47,6 +44,7 @@ function NewChat() {
   const halloween = now && isHalloweenSeason(now) ? costume : undefined;
 
   const composer = useComposer({ onSubmit: () => handleSend(), skillsEnabled: !incognito, projectId });
+  const { starting, start } = useStartChat();
   textRef.current = composer.message;
   useEffect(() => prewarmProvider(composer.model), [composer.model]);
 
@@ -66,6 +64,20 @@ function NewChat() {
     return () => window.removeEventListener(DRAFT_OFFERED_EVENT, take);
   }, [setComposerText]);
 
+  const { restore, setModel } = composer;
+  useEffect(() => {
+    const take = () => {
+      if (textRef.current) return;
+      const unsent = takeUnsentMessage();
+      if (!unsent) return;
+      restore(unsent.content, unsent.skill, unsent.artifacts, unsent.images, unsent.files);
+      setModel(unsent.model);
+    };
+    take();
+    window.addEventListener(UNSENT_MESSAGE_EVENT, take);
+    return () => window.removeEventListener(UNSENT_MESSAGE_EVENT, take);
+  }, [restore, setModel]);
+
   const firstMessage = (): FirstMessage => ({
     content: composer.message,
     model: composer.model as ModelType,
@@ -76,30 +88,14 @@ function NewChat() {
     ...(composer.artifacts ? { artifacts: composer.artifacts } : {}),
   });
 
-  const handleSend = async () => {
-    if (composer.isEmpty || isLoading) return;
+  const handleSend = () => {
+    if (composer.isEmpty || starting) return;
     if (incognito) {
       setIncognitoFirst(firstMessage());
       composer.reset();
       return;
     }
-    setIsLoading(true);
-    try {
-      await ensureChatModelAvailable(composer.model as ModelType);
-      const newChat = await createChat(undefined, memoryOn);
-      if (project) {
-        // Remove a chat if project assignment fails so it cannot inherit user memory instead of project context.
-        await assignChatToProject(project.id, newChat.id).catch(async () => {
-          await deleteChat(newChat.id).catch(() => {});
-          throw new Error("Failed to add to project");
-        });
-      }
-      stashFirstMessage(newChat.id, firstMessage());
-      router.push(project ? `/projects/${project.id}/${newChat.id}` : `/chat/${newChat.id}`);
-    } catch (error) {
-      showError(error instanceof Error ? error.message : "Failed to create chat");
-      setIsLoading(false);
-    }
+    void start(firstMessage(), { projectId: project?.id, memoryEnabled: memoryOn });
   };
 
   const name = truncateName(user?.display_name || "", GREETING_NAME_MAX_CHARS) || null;
@@ -117,7 +113,7 @@ function NewChat() {
         halloween={halloween}
         composer={{
           ...composer.props,
-          sending: isLoading,
+          sending: starting,
           memory:
             composer.memoryAvailable && !project && !incognito
               ? { on: memoryOn, onToggle: () => setMemoryOn((m) => !m) }
