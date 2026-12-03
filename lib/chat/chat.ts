@@ -22,6 +22,7 @@ import { stripMemoryWriteBlocks } from "@/lib/messages/memoryWrite";
 import { isUnverifiedAnswer, lastToolCallFailure, parseMessageBlocks, STOPPED_NOTICE, unverifiedAnswerContext } from "@/lib/messages/messageBlocks";
 import { getCustomInstructionsContext } from "@/lib/chat/customInstructions";
 import { chatChanged, refreshChat, type OpenedChat } from "@/lib/chat/openedChats";
+import { forgetPhotos, openPhoto, sealPhoto, type SealedPhoto } from "@/lib/chat/photos";
 import { getSkillsForChat } from "@/lib/chat/skills";
 import { BRIEF_CLOSE, BRIEF_OPEN, TITLE_CLOSE, TITLE_OPEN, createTagFilter, stripTitleBlock, stripToolCalls } from "@/lib/messages/streamTags";
 import { resolveReasoningEffort } from "@/lib/models/reasoning";
@@ -142,10 +143,11 @@ function canBeSummarised(turn: ChatTurn): boolean {
 
 // A stopped answer stays a quote, never a verified assistant turn. Old file versions collapse before the hidden blocks go:
 // stripping drops the notice that marks an unverified answer, whose artifacts are no version.
-function turnsForAI(turns: ChatTurn[], readsImages: boolean) {
+function turnsForAI(chatId: string, turns: (ChatTurn & { id?: string })[], readsImages: boolean) {
   return collapseOldVersions(turns.filter((turn) => turn.content.trim() !== UNDECRYPTABLE_PLACEHOLDER))
     .map((turn) => {
-      const { content, images } = turnContentForAI(stripHiddenBlocks(turn.content, turn.role), readsImages);
+      const { id } = turn;
+      const { content, images } = turnContentForAI(stripHiddenBlocks(turn.content, turn.role), readsImages, id === undefined ? undefined : (photo) => openPhoto(chatId, id, photo));
       return {
         role: turn.role,
         content: turn.role === "assistant" && isUnverifiedAnswer(turn.content) ? unverifiedAnswerContext(content) : content,
@@ -372,6 +374,7 @@ export async function setChatBrief(id: string, brief: string): Promise<void> {
 export async function deleteChat(id: string): Promise<void> {
   await apiCall<void>(`/api/chats/${id}`, { method: "DELETE" });
   chatChanged(id);
+  forgetPhotos(id);
 }
 
 /** The server's copy of a chat, kept in this tab's memory for the next time it opens. */
@@ -382,7 +385,10 @@ export async function loadChat(id: string): Promise<OpenedChat> {
       return { chat, messages };
     });
   } catch (error) {
-    if (error instanceof NotFoundError) chatChanged(id);
+    if (error instanceof NotFoundError) {
+      chatChanged(id);
+      forgetPhotos(id);
+    }
     throw error;
   }
 }
@@ -437,6 +443,8 @@ interface AppendMessageInput {
   provider?: string;
   variant_group?: string;
   tokens?: number;
+  /** The photos `content` lists, as data: URLs. */
+  photos?: { id: string; data: string }[];
 }
 
 export class MessageSaveError extends Error {
@@ -452,9 +460,12 @@ async function appendMessages(
   inputs: AppendMessageInput[],
   discard: string[] = []
 ): Promise<Message[]> {
+  const sealedPhotos: SealedPhoto[] = [];
   const messages = await Promise.all(
     inputs.map(async (m) => {
       const id = crypto.randomUUID();
+      const photos = await Promise.all((m.photos ?? []).map((photo) => sealPhoto(key, chatId, id, photo.id, photo.data)));
+      sealedPhotos.push(...photos);
       return {
         id,
         role: m.role,
@@ -463,21 +474,29 @@ async function appendMessages(
         provider: m.provider,
         variant_group: m.variant_group,
         tokens: m.tokens,
+        ...(photos.length ? { photo_ids: photos.map((photo) => photo.id) } : {}),
       };
     })
   );
+  const batch = JSON.stringify({ messages, ...(discard.length > 0 ? { discard } : {}) });
+  // In one request, so the server saves a message with its photos or not at all.
+  const requestBody = (): string | FormData => {
+    if (sealedPhotos.length === 0) return batch;
+    const form = new FormData();
+    form.append("batch", batch);
+    for (const { id, sealed } of sealedPhotos) form.append(id, new Blob([sealed as unknown as BlobPart]));
+    return form;
+  };
   const persist = async (): Promise<Message[]> => {
-    const raw = await apiCall<RawMessage[]>(`/api/chats/${chatId}/messages/batch`, {
-      method: "POST",
-      body: JSON.stringify({ messages, ...(discard.length > 0 ? { discard } : {}) }),
-    });
+    const raw = await apiCall<RawMessage[]>(`/api/chats/${chatId}/messages/batch`, { method: "POST", body: requestBody() });
     const saved = await Promise.all(raw.map((r) => decryptMessageRow(key, r)));
+    for (const photo of sealedPhotos) photo.remember();
     chatChanged(chatId, (entry) => ({ ...entry, messages: [...entry.messages.filter((m) => !discard.includes(m.id)), ...saved] }));
     return saved;
   };
-  const pending: Message[] = inputs.map((input, i) => ({
-    ...input, id: messages[i].id, chat_id: chatId, pinned: false,
-    tokens: input.tokens ?? 0, created_at: new Date().toISOString(),
+  const pending: Message[] = inputs.map(({ role, content, model, provider, variant_group, tokens = 0 }, i) => ({
+    role, content, model, provider, variant_group, tokens,
+    id: messages[i].id, chat_id: chatId, pinned: false, created_at: new Date().toISOString(),
   }));
   const retry = async (): Promise<Message[]> => {
     // A lost HTTP response does not mean the transaction failed. Reconcile before reusing its IDs.
@@ -617,9 +636,10 @@ type TurnContext = Pick<
 >;
 
 async function streamTurn(
+  chatId: string,
   content: string,
   model: ModelType,
-  history: ChatTurn[],
+  history: (ChatTurn & { id?: string })[],
   onToken: (token: string) => void,
   ctx: TurnContext,
   webSearch: boolean,
@@ -638,7 +658,7 @@ async function streamTurn(
   const titleFilter = onTitle ? createTagFilter(TITLE_OPEN, TITLE_CLOSE, afterTitle, (title) => (written.title = title)) : null;
   const emitToken = titleFilter ? titleFilter.push : afterTitle;
 
-  const turns: ChatTurn[] = [...history, { role: "user", content }];
+  const turns: (ChatTurn & { id?: string })[] = [...history, { role: "user", content }];
   const reasoningEffort = resolveReasoningEffort(model);
 
   // E2E path: the browser composes and encrypts the request; the backend only proxies it. The only plaintext the backend sees here is the finished search query and the address of a page the model reads.
@@ -646,7 +666,7 @@ async function streamTurn(
     {
       provider: requireProvider(model),
       model,
-      turns: turnsForAI(turns, readsImages),
+      turns: turnsForAI(chatId, turns, readsImages),
       ...ctx,
       generateTitle: Boolean(onTitle),
       generateBrief: Boolean(onBrief),
@@ -723,16 +743,23 @@ export async function sendMessage(
       : undefined;
 
   const packed = packMessageContent(content, images, files, forcedSkill, selectedArtifacts);
-  const turn = await streamTurn(packed, model, since.history, onToken, ctx, webSearch, onActivity, onTitle, onBrief);
+  const turn = await streamTurn(chatId, packed, model, since.history, onToken, ctx, webSearch, onActivity, onTitle, onBrief);
   // A project saves the answer's notes to its Library, unless it is unverified; a normal chat keeps them in the message as file versions.
   const assistantContent = !inProject
     ? resolveChatArtifacts(turn.assistantContent, history)
     : isUnverifiedAnswer(turn.assistantContent) ? turn.assistantContent : await inProject.saveArtifacts(turn.assistantContent);
+  const photos = images.map(({ name, mime, data }) => ({ photo: { id: crypto.randomUUID(), name, mime }, data }));
   return appendMessages(
     chatId,
     key,
     [
-      { role: "user", content: turn.userContent, model, tokens: turn.inputTokens },
+      {
+        role: "user",
+        content: packMessageContent(content, photos.map(({ photo }) => photo), files, forcedSkill, selectedArtifacts),
+        photos: photos.map(({ photo, data }) => ({ id: photo.id, data })),
+        model,
+        tokens: turn.inputTokens,
+      },
       { role: "assistant", content: assistantContent, model, provider: turn.provider, tokens: turn.outputTokens },
     ],
     discard
@@ -767,7 +794,7 @@ export async function sendIncognitoMessage(
     chatFiles: chatFileIndex(history),
     connectors: false,
   };
-  const turn = await streamTurn(packMessageContent(content, images, files), model, history, onToken, ctx, webSearch, onActivity, undefined);
+  const turn = await streamTurn(INCOGNITO_CHAT_ID, packMessageContent(content, images, files), model, history, onToken, ctx, webSearch, onActivity, undefined);
   const assistantContent = resolveChatArtifacts(turn.assistantContent, history);
   const base = { chat_id: INCOGNITO_CHAT_ID, model, pinned: false, created_at: new Date().toISOString() };
   return [
@@ -880,7 +907,7 @@ export async function retryMessage(
       provider: requireProvider(model),
       model,
       modelInfo,
-      turns: turnsForAI(since.history, modelSupportsImages(model)),
+      turns: turnsForAI(chatId, since.history, modelSupportsImages(model)),
       displayName: getUser()?.display_name ?? "",
       projectContext,
       conversationSummary: since.summary,

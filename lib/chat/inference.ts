@@ -37,7 +37,7 @@ import {
 import { buildReasoningParams, type ReasoningEffort } from "@/lib/models/reasoning";
 import { HttpError, StoppedError, throwIfStopped } from "@/lib/core/errors";
 import { REPETITION_NOTICE } from "@/lib/messages/repetition";
-import { contextBudget, estimateTokens, estimateTurnTokens, trimTurns, type TrimmableTurn } from "@/lib/messages/context";
+import { contextBudget, estimateTokens, estimateTurnTokens, trimTurns, type ModelImage, type TrimmableTurn } from "@/lib/messages/context";
 import type { SkillReference } from "@/lib/messages/skillInvocation";
 import { libraryBlock, type LibraryIndexEntry } from "@/lib/projects/projectFiles";
 import { skillsPromptBlock, type SkillForChat } from "@/lib/chat/skills";
@@ -331,11 +331,19 @@ function currentDatetimeForPrompt(): string {
   });
 }
 
+// An image that can't be loaded stops the message: the model would answer as if it had never been there.
+async function openImage(image: ModelImage): Promise<string> {
+  if (typeof image === "string") return image;
+  return image().catch((error: unknown) => {
+    throw new Error(`Not sent. ${error instanceof Error ? error.message : "A photo in this chat couldn't be loaded."}`, { cause: error });
+  });
+}
+
 export interface ModelTurn {
   role: "user" | "assistant";
   content: string;
 
-  images?: string[];
+  images?: ModelImage[];
 }
 
 export interface E2EStreamResult {
@@ -553,13 +561,13 @@ export async function streamE2EChat(
         ? "The referenced artifacts and message exceed the available context. Shorten your message or select a smaller artifact."
         : "The selected skill and message exceed the available context. Shorten the message or start a new chat.");
     }
-    const turns = history.map((turn): ModelMessage => ({
+    const turns = await Promise.all(history.map(async (turn): Promise<ModelMessage> => ({
       role: turn.role,
       content: turn.images?.length ? [
         { type: "text", text: turn.content },
-        ...turn.images.map((url) => ({ type: "image_url", image_url: { url } })),
+        ...(await Promise.all(turn.images.map(openImage))).map((url) => ({ type: "image_url", image_url: { url } })),
       ] : turn.content,
-    }));
+    })));
     return [{ role: "system", content: systemPrompt }, ...turns];
   };
 

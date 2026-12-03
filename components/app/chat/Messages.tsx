@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import Image from "next/image";
 import {
   AlertCircle,
   ArrowUpRight,
@@ -26,6 +25,7 @@ import { AttachmentViewer, FileTile, type ViewerAttachment } from "@/components/
 import { Markdown, MessageLink } from "@/components/app/chat/Markdown";
 import { writeMentionClipboard, type CopiedPart } from "@/components/app/mentionClipboard";
 import { PageCard, type PageCardData } from "@/components/app/chat/PageCard";
+import { PhotoTile, type PhotoSource } from "@/components/app/chat/Photo";
 import { Processing, type ProcessingStep } from "@/components/app/chat/Processing";
 import { Preparation, type PreparationSegment } from "@/components/app/chat/Preparation";
 import type { QuestionData } from "@/components/app/chat/Questions";
@@ -35,7 +35,7 @@ export type UserMessageData = {
   role: "user";
   text: string;
   quote?: string | null;
-  images?: { src: string; name: string }[];
+  images?: PhotoSource[];
   files?: { name: string; content: string; meta?: string }[];
   mentions?: MessageMention[];
   decryptionFailed?: boolean;
@@ -266,21 +266,21 @@ export function UserMessage({ message, enter = true, onOpenArtifact }: { message
     >
       {attachments.length > 0 && (
         <div className="flex max-w-[85%] flex-wrap justify-end gap-2">
-          {attachments.map((a, i) => (
-            <button
-              key={i}
-              type="button"
-              onClick={() => setPreviewed(i)}
-              aria-label={`Preview ${a.name}`}
-              className="block cursor-pointer rounded-2xl transition-[filter] duration-150 hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
-            >
-              {a.kind === "image" ? (
-                <Image unoptimized loading="eager" src={a.src} alt="" width={112} height={112} className="size-28 rounded-2xl border border-line object-cover" />
-              ) : (
+          {attachments.map((a, i) =>
+            a.kind === "image" ? (
+              <PhotoTile key={i} photo={a} onOpen={() => setPreviewed(i)} />
+            ) : (
+              <button
+                key={i}
+                type="button"
+                onClick={() => setPreviewed(i)}
+                aria-label={`Preview ${a.name}`}
+                className="block cursor-pointer rounded-2xl transition-[filter] duration-150 hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+              >
                 <FileTile name={a.name} content={a.content} meta={a.meta} />
-              )}
-            </button>
-          ))}
+              </button>
+            ),
+          )}
           <AttachmentViewer attachments={attachments} index={previewed} onIndexChange={setPreviewed} onClose={() => setPreviewed(null)} />
         </div>
       )}
