@@ -90,7 +90,7 @@ export function useComposer({
   reset: () => void;
   drop: ReturnType<typeof useFileDrop>;
 } {
-  const { showError } = useToast();
+  const { showError, showInfo } = useToast();
   const artifactMentions = useArtifactMentions(artifactsEnabled);
   const setArtifacts = artifactMentions.setSelected;
   const [text, setTextValue] = React.useState("");
@@ -107,7 +107,7 @@ export function useComposer({
     setSkillState((state) => ({ ...state, selected: null }));
     setArtifacts([]);
   }, [setArtifacts]);
-  const imgs = useImageAttachments(showError, true);
+  const imgs = useImageAttachments(showError, true, showInfo);
   const docs = useTextFileAttachments(showError);
   const { setImages } = imgs;
   const { setFiles } = docs;
