@@ -10,7 +10,7 @@ import { API_URL, JSON_HEADERS, apiFetch } from "@/lib/core/api";
 import { LOGIN_FOR_MAX_PATH, LOGIN_FOR_UPGRADE_PATH, MAX_UPGRADE_PATH, asksForMax } from "@/lib/account/afterLogin";
 import { UpgradeView } from "@/components/app/UpgradeView";
 
-const PRICES = { pro: "€18", max: "€50" };
+const PRICES = { pro: "$20", max: "$50" };
 
 function Upgrade() {
   const { isInitialized, isLoggedIn, user, refreshUser } = useSession();

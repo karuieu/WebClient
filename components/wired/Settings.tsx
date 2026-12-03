@@ -330,7 +330,7 @@ function BillingSection() {
   return (
     <BillingSettings
       plan={plan}
-      price={plan === "max" ? "€50 / month" : plan === "pro" ? "€18 / month" : "€0 / month"}
+      price={plan === "max" ? "$50 / month" : plan === "pro" ? "$20 / month" : "$0 / month"}
       maxHref={MAX_UPGRADE_PATH}
       startedAt={paid ? subscription?.started_at : null}
       renewsAt={paid ? subscription?.expires_at : null}
