@@ -24,7 +24,7 @@ import { getCustomInstructionsContext } from "@/lib/chat/customInstructions";
 import { getSkillsForChat } from "@/lib/chat/skills";
 import { BRIEF_CLOSE, BRIEF_OPEN, TITLE_CLOSE, TITLE_OPEN, createTagFilter, stripTitleBlock, stripToolCalls } from "@/lib/messages/streamTags";
 import { resolveReasoningEffort } from "@/lib/models/reasoning";
-import { streamE2EChat, contextBudgetFor, ensureModelAvailable, type E2EStreamOptions } from "@/lib/chat/inference";
+import { streamE2EChat, contextBudgetFor, availableModelInfo, type E2EStreamOptions } from "@/lib/chat/inference";
 import { type AnswerActivity } from "@/lib/chat/answerTools";
 import { HELPER_PROVIDER, getModelProvider, type ProviderId } from "@/lib/models/providers";
 import {
@@ -48,7 +48,7 @@ import {
 } from "@/lib/messages/vision";
 import type { SkillReference } from "@/lib/messages/skillInvocation";
 import type { ArtifactReference } from "@/lib/messages/artifactReference";
-import { API_URL, JSON_HEADERS, SESSION_EXPIRED_MESSAGE, apiFetch } from "@/lib/core/api";
+import { API_URL, SESSION_EXPIRED_MESSAGE, apiFetch, jsonHeaders } from "@/lib/core/api";
 
 function requireProvider(modelId: string): ProviderId {
   const provider = getModelProvider(modelId);
@@ -227,7 +227,7 @@ async function apiCall<T>(endpoint: string, options: RequestInit): Promise<T> {
   try {
     const response = await apiFetch(url, {
       ...options,
-      headers: { ...JSON_HEADERS, ...options.headers },
+      headers: jsonHeaders(options),
     });
 
     if (!response.ok) {
@@ -343,7 +343,7 @@ export async function createChat(title?: string, memoryEnabled = true): Promise<
 
 // Checked before createChat, so a model an admin turned off doesn't leave an empty chat behind.
 export async function ensureChatModelAvailable(model: ModelType): Promise<void> {
-  await ensureModelAvailable(model, requireProvider(model));
+  await availableModelInfo(model, requireProvider(model));
 }
 
 export async function starChat(id: string): Promise<{ starred: boolean }> {
@@ -541,9 +541,8 @@ async function projectTurn(chat: Chat | null): Promise<ProjectTurn | null> {
 
 // A chat whose metadata didn't load counts as memory-off: the user may have
 // switched memory off for it, and we can't tell.
-async function memoryFilesFor(chat: Chat | null): ReturnType<typeof getMemoryFilesForChat> {
-  if (chat?.project_id || chat?.memory_enabled !== true) return [];
-  return getMemoryFilesForChat();
+function usesOwnMemory(chat: Chat | null): boolean {
+  return chat?.memory_enabled === true && !chat.project_id;
 }
 
 const artifactSources = {
@@ -567,24 +566,27 @@ async function referencedArtifactsFor(history: HistoryMessage[], selected?: Arti
   return resolved;
 }
 
-async function loadTurnContext(key: CryptoKey, chatId: string, history: HistoryMessage[], forcedSkill?: SkillReference, selectedArtifacts?: ArtifactReference[]) {
+// Every request starts at once; what the chat's details don't allow is dropped when they arrive.
+async function loadTurnContext(key: CryptoKey, chatId: string, model: ModelType, history: HistoryMessage[], forcedSkill?: SkillReference, selectedArtifacts?: ArtifactReference[]) {
   const referencedArtifacts = referencedArtifactsFor(history, selectedArtifacts);
   const customInstructions = getCustomInstructionsContext();
   const chatMeta = forcedSkill ? getChat(chatId) : getChat(chatId).catch(() => null);
   const inProject = chatMeta.then(projectTurn);
-  const [since, project, memoryFiles, skills, instructions, artifacts] = await Promise.all([
+  const [modelInfo, since, project, memoryFiles, skills, instructions, artifacts] = await Promise.all([
+    availableModelInfo(model, requireProvider(model)),
     chatMeta.then((chat) => sinceSummary(key, chatId, chat, history)),
     inProject,
-    chatMeta.then(memoryFilesFor),
-    inProject.then((p) => getSkillsForChat(p?.skillIds, forcedSkill ? "required" : "optional")),
+    getMemoryFilesForChat(chatMeta.then(usesOwnMemory, () => false)),
+    getSkillsForChat(inProject.then((p) => p?.skillIds), forcedSkill ? "required" : "optional"),
     customInstructions,
     referencedArtifacts,
   ]);
-  return { since, inProject: project, memoryFiles: project ? project.memoryFiles : memoryFiles, skills, customInstructions: instructions, artifacts };
+  return { modelInfo, since, inProject: project, memoryFiles: project ? project.memoryFiles : memoryFiles, skills, customInstructions: instructions, artifacts };
 }
 
 type TurnContext = Pick<
   E2EStreamOptions,
+  | "modelInfo"
   | "displayName"
   | "projectContext"
   | "conversationSummary"
@@ -679,8 +681,9 @@ export async function sendMessage(
   selectedArtifacts?: ArtifactReference[],
 ): Promise<Message[]> {
   const key = await requireAesKey();
-  const { since, inProject, memoryFiles, skills, customInstructions, artifacts } = await loadTurnContext(key, chatId, history, forcedSkill, selectedArtifacts);
+  const { modelInfo, since, inProject, memoryFiles, skills, customInstructions, artifacts } = await loadTurnContext(key, chatId, model, history, forcedSkill, selectedArtifacts);
   const ctx: TurnContext = {
+    modelInfo,
     displayName: getUser()?.display_name ?? "",
     projectContext: inProject?.context ?? "",
     conversationSummary: since.summary,
@@ -854,7 +857,7 @@ export async function retryMessage(
   await invalidateSummaryIfCovered(key, chatId, origAssistantId);
 
   const { skill: forcedSkill } = parseMessageContent(history.findLast((message) => message.role === "user")?.content ?? "");
-  const { since, inProject, memoryFiles, skills, customInstructions, artifacts } = await loadTurnContext(key, chatId, history, forcedSkill);
+  const { modelInfo, since, inProject, memoryFiles, skills, customInstructions, artifacts } = await loadTurnContext(key, chatId, model, history, forcedSkill);
   const projectContext = inProject?.context ?? "";
   const reasoningEffort = resolveReasoningEffort(model);
   const variantGroup = origVariantGroup || crypto.randomUUID();
@@ -863,6 +866,7 @@ export async function retryMessage(
     {
       provider: requireProvider(model),
       model,
+      modelInfo,
       turns: turnsForAI(since.history, modelSupportsImages(model)),
       displayName: getUser()?.display_name ?? "",
       projectContext,

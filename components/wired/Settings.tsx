@@ -7,7 +7,7 @@ import { PRICING_URL } from "@/app/siteUrl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/components/SessionProvider";
 import { useToast } from "@/components/Toast";
-import { API_URL, JSON_HEADERS, NotConfirmedError, apiFetch } from "@/lib/core/api";
+import { API_URL, NotConfirmedError, apiFetch, jsonHeaders } from "@/lib/core/api";
 import { updateUser } from "@/lib/account/session";
 import {
   changePassword,
@@ -69,7 +69,7 @@ const COMMIT = process.env.NEXT_PUBLIC_COMMIT;
 const BUILD_COMMIT = COMMIT ? { hash: COMMIT.slice(0, 7), url: `https://github.com/karuieu/WebClient/commit/${COMMIT}` } : undefined;
 
 async function billingCall<T>(path: string, method: "GET" | "POST" = "GET", body?: object): Promise<T> {
-  const resp = await apiFetch(`${API_URL}${path}`, { method, headers: JSON_HEADERS, body: body && JSON.stringify(body) });
+  const resp = await apiFetch(`${API_URL}${path}`, { method, headers: jsonHeaders({ method }), body: body && JSON.stringify(body) });
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) throw new Error(data.error || "Something went wrong. Please try again.");
   return data as T;

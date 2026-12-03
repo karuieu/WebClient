@@ -62,7 +62,7 @@ function Upgrade() {
   }, [checkout, current, plan]);
 
   const openCheckout = async () => {
-    const resp = await apiFetch(`${API_URL}/api/billing/checkout?plan=${plan}&start_now=true`, { headers: JSON_HEADERS });
+    const resp = await apiFetch(`${API_URL}/api/billing/checkout?plan=${plan}&start_now=true`);
     const data = (await resp.json().catch(() => ({}))) as { checkout_url?: unknown; error?: unknown };
     if (!resp.ok) {
       showError(typeof data.error === "string" ? data.error : "Couldn't start checkout. Please try again.");

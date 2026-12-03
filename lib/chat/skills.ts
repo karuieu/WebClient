@@ -159,11 +159,16 @@ export async function setKaruiSkillInstalled(id: string, installed: boolean): Pr
   announce();
 }
 
-async function userSkillsForChat(allowedIds?: string[]): Promise<SkillForChat[]> {
-  if (allowedIds?.length === 0) return [];
-  const skills = await listSkills();
-  return skills
-    .filter((s) => s.enabled && s.name && s.content && (!allowedIds || allowedIds.includes(s.id)))
+/** Undefined allows every enabled skill. A promise lets loading start before a project's settings are known. */
+type AllowedSkillIds = string[] | undefined | Promise<string[] | undefined>;
+
+async function userSkillsForChat(allowedIds: AllowedSkillIds): Promise<SkillForChat[]> {
+  const listing = listSkills();
+  listing.catch(() => {});
+  const allowed = await allowedIds;
+  if (allowed?.length === 0) return [];
+  return (await listing)
+    .filter((s) => s.enabled && s.name && s.content && (!allowed || allowed.includes(s.id)))
     .map(({ id, name, description, content }) => ({ id, name, description, content, source: "user" }));
 }
 
@@ -186,7 +191,7 @@ async function karuiSkillsForChat(): Promise<SkillForChat[]> {
  * The skills a chat may use: the user's enabled ones (in a project only those its settings allow) and the Karui skills
  * they have. Explicit selections require a successful load so a failure cannot silently omit their instructions.
  */
-export async function getSkillsForChat(allowedIds?: string[], mode: "optional" | "required" = "optional"): Promise<SkillForChat[]> {
+export async function getSkillsForChat(allowedIds?: AllowedSkillIds, mode: "optional" | "required" = "optional"): Promise<SkillForChat[]> {
   const onFailure = (error: unknown): SkillForChat[] => {
     if (mode === "required") throw error;
     return [];
