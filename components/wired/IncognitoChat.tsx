@@ -32,7 +32,7 @@ export function IncognitoChat({ first, halloween }: { first: FirstMessage; hallo
   const started = React.useRef(false);
 
   const composer = useComposer({ onSubmit: () => submit(), fixedModel: true });
-  const { setText: setComposerText, setWebSearch: setComposerWebSearch, setModel: setComposerModel } = composer;
+  const { restore: restoreComposer, setWebSearch: setComposerWebSearch, setModel: setComposerModel } = composer;
   const streaming = stream !== null;
   const model = composer.model as ModelType;
 
@@ -71,11 +71,11 @@ export function IncognitoChat({ first, halloween }: { first: FirstMessage; hallo
       .then((pair) => setMessages((prev) => [...prev.filter((m) => m.id !== pending.id), ...pair]))
       .catch((error: unknown) => {
         setMessages((prev) => prev.filter((m) => m.id !== pending.id));
-        setComposerText(content);
+        restoreComposer(content, undefined, undefined, images, files);
         if (!(error instanceof StoppedError)) showError(errorText(error, "Failed to send message"));
       })
       .finally(() => setStream(null));
-  }, [setComposerText, showError]);
+  }, [restoreComposer, showError]);
 
   // A ref, not state: Strict Mode runs this effect twice and the first message must go once.
   React.useEffect(() => {

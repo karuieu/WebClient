@@ -1,11 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
-import { createChat, deleteChat, ensureChatModelAvailable, type ModelType } from "@/lib/chat/chat";
-import { stashFirstMessage } from "@/lib/ui/handoff";
-import { assignChatToProject } from "@/lib/projects/projects";
-import { useToast } from "@/components/Toast";
+import type { ModelType } from "@/lib/chat/chat";
 import { EnclavePanel } from "@/components/app/chat/EnclavePanel";
 import { DropOverlay } from "@/components/app/DropOverlay";
 import { ProjectHome } from "@/components/app/project/ProjectWorkspace";
@@ -13,14 +9,13 @@ import { ChatScreen } from "@/components/wired/ChatScreen";
 import { useEnclave } from "@/components/wired/messageView";
 import { ProjectFrameContext } from "@/components/wired/ProjectScreen";
 import { useComposer } from "@/components/wired/useComposer";
+import { useStartChat } from "@/components/wired/useStartChat";
 
 
 export function ProjectNewChat({ projectId }: { projectId: string }): React.JSX.Element | null {
-  const router = useRouter();
-  const { showError } = useToast();
   const frame = React.useContext(ProjectFrameContext);
-  const [starting, setStarting] = React.useState(false);
-  const composer = useComposer({ onSubmit: () => void start(), artifactsEnabled: true });
+  const composer = useComposer({ onSubmit: () => send(), artifactsEnabled: true });
+  const { starting, start } = useStartChat();
   const enclave = useEnclave(composer.model, false);
   const enclaveOpen = !!enclave?.panel.open;
   const setSidePanelOpen = frame?.setSidePanelOpen;
@@ -29,32 +24,17 @@ export function ProjectNewChat({ projectId }: { projectId: string }): React.JSX.
     return () => setSidePanelOpen?.(false);
   }, [setSidePanelOpen, enclaveOpen]);
 
-  async function start() {
+  function send() {
     if (composer.isEmpty || starting) return;
-    setStarting(true);
-    try {
-      await ensureChatModelAvailable(composer.model as ModelType);
-      const chat = await createChat();
-      // A chat left outside the project would get the user's memory instead of
-      // the project's, so it goes rather than stays.
-      await assignChatToProject(projectId, chat.id).catch(async () => {
-        await deleteChat(chat.id).catch(() => {});
-        throw new Error("Couldn't start a chat in this project");
-      });
-      stashFirstMessage(chat.id, {
-        content: composer.text.trim(),
-        model: composer.model as ModelType,
-        webSearch: composer.webSearch,
-        images: composer.images,
-        files: composer.files,
-        artifacts: composer.artifacts,
-      });
-      window.dispatchEvent(new CustomEvent("karui-reload-chats"));
-      router.push(`/projects/${projectId}/${chat.id}`);
-    } catch (error) {
-      showError(error instanceof Error ? error.message : "Couldn't start the chat");
-      setStarting(false);
-    }
+    const first = {
+      content: composer.message,
+      model: composer.model as ModelType,
+      webSearch: composer.webSearch,
+      images: composer.images,
+      files: composer.files,
+      artifacts: composer.artifacts,
+    };
+    void start(first, { projectId, memoryEnabled: true });
   }
 
   if (!frame) return null;

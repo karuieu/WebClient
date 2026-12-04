@@ -13,6 +13,7 @@ import { ShellContext } from "@/components/app/AppShell";
 import { ArtifactPanel } from "@/components/app/chat/ArtifactPanel";
 import { EnclavePanel, type EnclavePanelProps } from "@/components/app/chat/EnclavePanel";
 import { AssistantMessage, UserMessage, type ArtifactData, type ArtifactMention, type MessageData, type SkillDraftData } from "@/components/app/chat/Messages";
+import { NewestFirst } from "@/components/app/chat/NewestFirst";
 import { QuestionCard, type QuestionsData } from "@/components/app/chat/Questions";
 
 export type EnclaveState = {
@@ -383,19 +384,26 @@ export function ChatView({
     if (el) el.scrollTo({ top: el.scrollHeight, behavior });
   }, []);
 
+  const lastRef = React.useRef({ top: 0, height: 0 });
+  const onAdded = React.useCallback((height: number) => {
+    lastRef.current.top += height;
+    lastRef.current.height += height;
+  }, []);
+
   // Unpin on user upward scrolling, but ignore scrollTop reductions caused by shrinking content.
   React.useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    let lastTop = el.scrollTop;
-    let lastHeight = el.scrollHeight;
+    const last = lastRef.current;
+    last.top = el.scrollTop;
+    last.height = el.scrollHeight;
     const onScroll = () => {
       const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-      const movedUp = el.scrollTop < lastTop && el.scrollHeight >= lastHeight;
+      const movedUp = el.scrollTop < last.top && el.scrollHeight >= last.height;
       if (movedUp) stickRef.current = false;
       else if (distance <= STICK_THRESHOLD_PX) stickRef.current = true;
-      lastTop = el.scrollTop;
-      lastHeight = el.scrollHeight;
+      last.top = el.scrollTop;
+      last.height = el.scrollHeight;
       setAtBottom(distance <= STICK_THRESHOLD_PX);
     };
     el.addEventListener("scroll", onScroll, { passive: true });
@@ -429,7 +437,8 @@ export function ChatView({
     };
   }, [scrollToEnd]);
 
-  React.useEffect(() => {
+  // A layout effect, so a chat never shows its start before it shows its end.
+  React.useLayoutEffect(() => {
     stickRef.current = true;
     scrollToEnd();
   }, [userCount, scrollToEnd]);
@@ -461,35 +470,42 @@ export function ChatView({
               </div>
             </Enter>
           )}
-          {messages.map((m) => {
-            const enter = !history?.has(m.id);
-            const node =
-              m.role === "user" ? (
-                <UserMessage message={m} enter={enter} onOpenArtifact={onOpenMention} />
+          <NewestFirst
+            ready={!loading}
+            drawAll={!!focusMessageId}
+            scroller={scrollRef}
+            content={contentRef}
+            onAdded={onAdded}
+            rows={messages.map((m) => {
+              const enter = !history?.has(m.id);
+              const node =
+                m.role === "user" ? (
+                  <UserMessage message={m} enter={enter} onOpenArtifact={onOpenMention} />
+                ) : (
+                  <AssistantMessage
+                    message={m}
+                    isLast={m.id === lastAssistant}
+                    enter={enter}
+                    onRetry={onRetry && m.id === lastAssistant ? () => onRetry(m.id) : undefined}
+                    onVariant={onVariant ? (d) => onVariant(m.id, d) : undefined}
+                    onOpenArtifact={onOpenArtifact}
+                    onDownloadArtifact={onDownloadArtifact}
+                    onSaveArtifact={onSaveArtifact}
+                    onSaveSkill={onSaveSkill}
+                  />
+                );
+              const order = loaded?.reveal.get(m.id);
+              return order === undefined ? (
+                <div key={m.id} data-message-id={m.id}>
+                  {node}
+                </div>
               ) : (
-                <AssistantMessage
-                  message={m}
-                  isLast={m.id === lastAssistant}
-                  enter={enter}
-                  onRetry={onRetry && m.id === lastAssistant ? () => onRetry(m.id) : undefined}
-                  onVariant={onVariant ? (d) => onVariant(m.id, d) : undefined}
-                  onOpenArtifact={onOpenArtifact}
-                  onDownloadArtifact={onDownloadArtifact}
-                  onSaveArtifact={onSaveArtifact}
-                  onSaveSkill={onSaveSkill}
-                />
+                <Enter key={m.id} delay={cascade(order, 60, 70, REVEAL_COUNT)} offset={14}>
+                  <div data-message-id={m.id}>{node}</div>
+                </Enter>
               );
-            const order = loaded?.reveal.get(m.id);
-            return order === undefined ? (
-              <div key={m.id} data-message-id={m.id}>
-                {node}
-              </div>
-            ) : (
-              <Enter key={m.id} delay={cascade(order, 60, 70, REVEAL_COUNT)} offset={14}>
-                <div data-message-id={m.id}>{node}</div>
-              </Enter>
-            );
-          })}
+            })}
+          />
         </div>
 
         <div className="sticky bottom-0 z-10 bg-gradient-to-t from-bg from-60% to-transparent px-4 pb-3 pt-8 sm:px-6">

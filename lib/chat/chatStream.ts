@@ -10,7 +10,7 @@ import {
 } from "@/lib/chat/chat";
 import { type HistoryMessage } from "@/lib/messages/conversation";
 import { maybeAutoMemory } from "@/lib/chat/memory";
-import { type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
+import { packMessageContent, type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
 import { applyChatTitle, fallbackTitleChat, getChatTitleMode } from "@/lib/chat/chatTitle";
 import { throwIfStopped } from "@/lib/core/errors";
 import { thinkingSince } from "@/lib/messages/streamTags";
@@ -24,7 +24,7 @@ export interface ChatStreamState {
   phase: StreamPhase;
   kind: "send" | "retry";
   userMessage: Message | null;
-  request: { content: string; model: ModelType; images: ChatImage[]; files: ChatTextFile[]; skill?: SkillReference; artifacts?: ArtifactReference[] };
+  request: { content: string; model: ModelType; webSearch: boolean; images: ChatImage[]; files: ChatTextFile[]; skill?: SkillReference; artifacts?: ArtifactReference[] };
   content: string;
   activity: AnswerActivity | null;
   thinkingSince: number | null;
@@ -75,6 +75,23 @@ export function subscribeChatStream(chatId: string, fn: () => void): () => void 
   };
 }
 
+/** The user's message as the screen shows it until the server has saved it. */
+export function unsavedUserMessage(
+  chatId: string,
+  { content, model, images, files, skill, artifacts }: { content: string; model: ModelType; images: ChatImage[]; files: ChatTextFile[]; skill?: SkillReference; artifacts?: ArtifactReference[] },
+): Message {
+  return {
+    id: Date.now().toString(),
+    chat_id: chatId,
+    tokens: 0,
+    role: "user",
+    content: packMessageContent(content, images, files, skill, artifacts),
+    model,
+    created_at: new Date().toISOString(),
+    pinned: false,
+  };
+}
+
 export function startSendStream(opts: {
   chatId: string;
   content: string;
@@ -95,7 +112,7 @@ export function startSendStream(opts: {
     phase: "streaming",
     kind: "send",
     userMessage: opts.userMessage,
-    request: { content: opts.content, model: opts.model, images: opts.images ?? [], files: opts.files ?? [], ...(opts.skill ? { skill: opts.skill } : {}), ...(opts.artifacts?.length ? { artifacts: opts.artifacts } : {}) },
+    request: { content: opts.content, model: opts.model, webSearch: opts.webSearch, images: opts.images ?? [], files: opts.files ?? [], ...(opts.skill ? { skill: opts.skill } : {}), ...(opts.artifacts?.length ? { artifacts: opts.artifacts } : {}) },
     content: "",
     activity: null,
     thinkingSince: null,
@@ -181,7 +198,7 @@ export function startRetryStream(opts: {
     phase: "streaming",
     kind: "retry",
     userMessage: null,
-    request: { content: "", model: opts.model, images: [], files: [] },
+    request: { content: "", model: opts.model, webSearch: false, images: [], files: [] },
     content: "",
     activity: null,
     thinkingSince: null,

@@ -135,6 +135,7 @@ export function prewarmProvider(modelId: string): void {
   const provider = getModelProvider(modelId);
   if (!provider) return;
   fetchModelInfo(modelId, provider).then(({ providerModelID }) => prewarmPhala(providerModelID), () => {});
+  fetchSystemPrompt().catch(() => {});
 }
 
 export interface EnclaveVerification {

@@ -21,6 +21,7 @@ import {
 import { stripMemoryWriteBlocks } from "@/lib/messages/memoryWrite";
 import { isUnverifiedAnswer, lastToolCallFailure, parseMessageBlocks, STOPPED_NOTICE, unverifiedAnswerContext } from "@/lib/messages/messageBlocks";
 import { getCustomInstructionsContext } from "@/lib/chat/customInstructions";
+import { chatChanged, refreshChat, type OpenedChat } from "@/lib/chat/openedChats";
 import { getSkillsForChat } from "@/lib/chat/skills";
 import { BRIEF_CLOSE, BRIEF_OPEN, TITLE_CLOSE, TITLE_OPEN, createTagFilter, stripTitleBlock, stripToolCalls } from "@/lib/messages/streamTags";
 import { resolveReasoningEffort } from "@/lib/models/reasoning";
@@ -76,12 +77,6 @@ export interface Chat {
   summary_up_to_message_id?: string;
   created_at: string;
   updated_at: string;
-}
-
-export interface CreateChatResponse {
-  id: string;
-  title: string;
-  created_at: string;
 }
 
 export interface Message {
@@ -328,17 +323,15 @@ export async function getChat(id: string): Promise<Chat> {
   return decryptChat(key, raw);
 }
 
-export async function createChat(title?: string, memoryEnabled = true): Promise<CreateChatResponse> {
+// The id comes from the browser, not the server: the title is bound to it.
+export async function createChat(id: string, memoryEnabled: boolean): Promise<Chat> {
   const key = await requireAesKey();
-  const plain = (title && title.trim()) || "New chat";
-  // The id comes from here, not the server: the title is bound to it.
-  const id = crypto.randomUUID();
-  const encrypted_title = await encryptField(key, plain, fieldAad("chat-title", id));
+  const encrypted_title = await encryptField(key, "New chat", fieldAad("chat-title", id));
   const raw = await apiCall<RawChat>("/api/chats", {
     method: "POST",
     body: JSON.stringify({ id, encrypted_title, memory_enabled: memoryEnabled }),
   });
-  return { id: raw.id, title: plain, created_at: raw.created_at };
+  return decryptChat(key, raw);
 }
 
 // Checked before createChat, so a model an admin turned off doesn't leave an empty chat behind.
@@ -351,10 +344,12 @@ export async function starChat(id: string): Promise<{ starred: boolean }> {
 }
 
 export async function setChatMemory(id: string, enabled: boolean): Promise<{ memory_enabled: boolean }> {
-  return apiCall<{ memory_enabled: boolean }>(`/api/chats/${id}/memory`, {
+  const saved = await apiCall<{ memory_enabled: boolean }>(`/api/chats/${id}/memory`, {
     method: "PATCH",
     body: JSON.stringify({ memory_enabled: enabled }),
   });
+  chatChanged(id, (entry) => ({ ...entry, chat: { ...entry.chat, memory_enabled: enabled } }));
+  return saved;
 }
 
 export async function renameChat(id: string, title: string): Promise<Chat> {
@@ -364,6 +359,7 @@ export async function renameChat(id: string, title: string): Promise<Chat> {
     method: "PATCH",
     body: JSON.stringify({ encrypted_title }),
   });
+  chatChanged(id, (entry) => ({ ...entry, chat: { ...entry.chat, title } }));
   return decryptChat(key, raw);
 }
 
@@ -375,6 +371,20 @@ export async function setChatBrief(id: string, brief: string): Promise<void> {
 
 export async function deleteChat(id: string): Promise<void> {
   await apiCall<void>(`/api/chats/${id}`, { method: "DELETE" });
+  chatChanged(id);
+}
+
+/** The server's copy of a chat, kept in this tab's memory for the next time it opens. */
+export async function loadChat(id: string): Promise<OpenedChat> {
+  try {
+    return await refreshChat(id, async () => {
+      const [messages, chat] = await Promise.all([getMessages(id), getChat(id)]);
+      return { chat, messages };
+    });
+  } catch (error) {
+    if (error instanceof NotFoundError) chatChanged(id);
+    throw error;
+  }
 }
 
 export async function getMessages(chatId: string): Promise<Message[]> {
@@ -461,7 +471,9 @@ async function appendMessages(
       method: "POST",
       body: JSON.stringify({ messages, ...(discard.length > 0 ? { discard } : {}) }),
     });
-    return Promise.all(raw.map((r) => decryptMessageRow(key, r)));
+    const saved = await Promise.all(raw.map((r) => decryptMessageRow(key, r)));
+    chatChanged(chatId, (entry) => ({ ...entry, messages: [...entry.messages.filter((m) => !discard.includes(m.id)), ...saved] }));
+    return saved;
   };
   const pending: Message[] = inputs.map((input, i) => ({
     ...input, id: messages[i].id, chat_id: chatId, pinned: false,
@@ -471,8 +483,9 @@ async function appendMessages(
     // A lost HTTP response does not mean the transaction failed. Reconcile before reusing its IDs.
     const existing = await getMessages(chatId);
     const committed = pending.map((message) => existing.find((row) => row.id === message.id && row.role === message.role && row.content === message.content));
-    if (committed.every((message) => message !== undefined)) return committed as Message[];
-    return persist();
+    if (!committed.every((message) => message !== undefined)) return persist();
+    chatChanged(chatId);
+    return committed;
   };
   try {
     return await persist();
@@ -898,6 +911,10 @@ export async function retryMessage(
       method: "PATCH",
       body: JSON.stringify({ variant_group: variantGroup }),
     });
+    chatChanged(chatId, (entry) => ({
+      ...entry,
+      messages: entry.messages.map((m) => (m.id === origAssistantId ? { ...m, variant_group: variantGroup } : m)),
+    }));
   }
 
   // Return exactly what was saved: ChatWindow finds the new variant by matching m.content to retryResponse.

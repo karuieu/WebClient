@@ -5,10 +5,10 @@ import * as React from "react";
 import { notFound, useRouter } from "next/navigation";
 import {
   compressChatNow,
-  getChat,
   getCompressionGate,
   getMessages,
   invalidateSummaryForMessage,
+  loadChat,
   MessageSaveError,
   NotFoundError,
   readReferencedArtifact,
@@ -19,14 +19,14 @@ import {
 import type { CompressionOutcome, CompressionQuota } from "@/lib/chat/compression";
 import { visibleMessages } from "@/lib/messages/conversation";
 import { StoppedError } from "@/lib/core/errors";
-import { clearChatStream, getChatStream, startRetryStream, startSaveStream, startSendStream, stopChatStream, subscribeChatStream } from "@/lib/chat/chatStream";
+import { clearChatStream, getChatStream, startRetryStream, startSaveStream, startSendStream, stopChatStream, subscribeChatStream, unsavedUserMessage } from "@/lib/chat/chatStream";
 import { prewarmProvider } from "@/lib/chat/inference";
-import { takeFirstMessage, type FirstMessage } from "@/lib/ui/handoff";
+import { openedChat } from "@/lib/chat/openedChats";
 import { registerDraftRescue } from "@/lib/ui/draftRescue";
 import { clearQuoted, markQuoted } from "@/lib/messages/quotedHighlight";
 import { clearPendingFocus, peekPendingFocus, subscribePendingFocus } from "@/lib/search/searchFocus";
 import { clearSearchTerms, markSearchTerms } from "@/lib/search/searchHighlight";
-import { packMessageContent, type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
+import { type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
 import type { SkillReference } from "@/lib/messages/skillInvocation";
 import type { ArtifactReference } from "@/lib/messages/artifactReference";
 import { downloadArtifact } from "@/lib/artifacts/artifacts";
@@ -68,14 +68,23 @@ export type ChatInProject = {
   onSidePanelOpen: (open: boolean) => void;
 };
 
+type Action = { kind: "submit" } | { kind: "retry"; messageId: string } | { kind: "answer"; id: string; answer: string };
+
+function lastModelOf(messages: Message[]): string | undefined {
+  return messages.findLast((m) => m.role === "assistant" && m.model)?.model;
+}
+
 export function ChatScreen({ chatId, project }: { chatId: string; project?: ChatInProject }): React.JSX.Element {
   const router = useRouter();
   const { showError, showSuccess } = useToast();
   const library = React.useContext(LibraryContext);
 
-  const [messages, setMessages] = React.useState<Message[]>([]);
-  const [title, setTitle] = React.useState("");
-  const [loading, setLoading] = React.useState(true);
+  // A chat opened before in this tab shows at once; the server's copy replaces it before anything is sent or saved.
+  const [opened] = React.useState(() => openedChat(chatId));
+  const [messages, setMessages] = React.useState<Message[]>(opened?.messages ?? []);
+  const [title, setTitle] = React.useState(opened?.chat.title ?? "");
+  const [copy, setCopy] = React.useState<"loading" | "current" | "failed">("loading");
+  const loading = copy === "loading" && !opened;
   const [missing, setMissing] = React.useState(false);
   const [stream, setStream] = React.useState<Streaming>(null);
   const [selection, setSelection] = React.useState<Record<string, number>>({});
@@ -84,8 +93,9 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
   const [compressing, setCompressing] = React.useState(false);
   const [openArtifact, setOpenArtifact] = React.useState<string | null>(null);
   const [mentioned, setMentioned] = React.useState<{ id: string; artifact: ShownArtifact } | null>(null);
-  const [memoryOn, setMemoryOn] = React.useState(true);
-  const [loadedProjectId, setLoadedProjectId] = React.useState<string | undefined>();
+  const [memoryOn, setMemoryOn] = React.useState(opened?.chat.memory_enabled ?? true);
+  const memoryChanged = React.useRef(false);
+  const [loadedProjectId, setLoadedProjectId] = React.useState(opened?.chat.project_id);
   // The send path reads memory_enabled from the server, so a message sent right
   // after the switch waits for it to be saved.
   const memorySave = React.useRef<Promise<void>>(Promise.resolve());
@@ -94,10 +104,9 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
   messagesRef.current = messages;
   const selectionRef = React.useRef(selection);
   selectionRef.current = selection;
-  const pendingRef = React.useRef<FirstMessage | null>(null);
   const textRef = React.useRef("");
 
-  const composer = useComposer({ onSubmit: () => submit(), fixedModel: true, skillsEnabled: !loading, projectId: project?.routeProjectId ?? loadedProjectId });
+  const composer = useComposer({ onSubmit: () => ask({ kind: "submit" }), fixedModel: true, skillsEnabled: !loading, projectId: project?.routeProjectId ?? loadedProjectId });
   const setComposerModel = composer.setModel;
   const restoreComposer = composer.restore;
   const setComposerWebSearch = composer.setWebSearch;
@@ -140,16 +149,7 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
 
       const shown = new Set(history.map((m) => m.id));
       const discard = messagesRef.current.filter((m) => m.variant_group && !shown.has(m.id)).map((m) => m.id);
-      const userMessage: Message = {
-        id: Date.now().toString(),
-        chat_id: chatId,
-        tokens: 0,
-        role: "user",
-        content: packMessageContent(content, images, files, skill, artifacts),
-        model,
-        created_at: new Date().toISOString(),
-        pinned: false,
-      };
+      const userMessage = unsavedUserMessage(chatId, { content, model, images, files, skill, artifacts });
       if (!startSendStream({ chatId, content, model, history, webSearch, userMessage, images, files, skill, artifacts, discard, ready: memorySave.current })) return false;
       setQuote(null);
       clearQuoted();
@@ -169,7 +169,12 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
     if (send(content, model, images, files, webSearch, composer.skill, composer.artifacts)) composer.reset();
   }
 
-  React.useEffect(() => {
+  // A layout effect, so a first message sent from /new is on screen from the first frame.
+  React.useLayoutEffect(() => {
+    const running = getChatStream(chatId);
+    const lastModel = running?.kind === "send" ? running.request.model : lastModelOf(messagesRef.current);
+    if (lastModel) setComposerModel(lastModel);
+    if (running?.request.webSearch) setComposerWebSearch(true);
     const sync = () => {
       const st = getChatStream(chatId);
       if (!st) return;
@@ -208,7 +213,8 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
       const um = st.userMessage;
       if (um) {
         setMessages((prev) => prev.filter((m) => m.id !== um.id));
-        if (st.kind === "send") restoreComposer(st.request.content, st.request.skill, st.request.artifacts);
+        const { content, skill, artifacts, images, files } = st.request;
+        if (st.kind === "send") restoreComposer(content, skill, artifacts, images, files);
       }
       if (!(st.error instanceof StoppedError)) {
         showError(errorText(st.error, st.kind === "send" ? "Failed to send message" : "Failed to retry"));
@@ -216,50 +222,60 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
     };
     sync();
     return subscribeChatStream(chatId, sync);
-  }, [chatId, showError, restoreComposer]);
+  }, [chatId, showError, restoreComposer, setComposerModel, setComposerWebSearch]);
 
-  React.useEffect(() => {
-    const pending = takeFirstMessage(chatId);
-    if (pending) pendingRef.current = pending;
-  }, [chatId]);
-
+  const [attempt, setAttempt] = React.useState(0);
   React.useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    Promise.all([getMessages(chatId), getChat(chatId)])
-      .then(([data, chat]) => {
+    loadChat(chatId).then(
+      ({ messages: data, chat }) => {
         if (cancelled) return;
         const pending = getChatStream(chatId)?.userMessage;
         setMessages(pending && !data.some((message) => message.id === pending.id) ? [...data, pending] : data);
         setTitle(chat.title);
-        const lastModel = data.findLast((m) => m.role === "assistant" && m.model)?.model;
+        const lastModel = lastModelOf(data);
         if (lastModel) setComposerModel(lastModel);
-        setMemoryOn(chat.memory_enabled);
+        if (!memoryChanged.current) setMemoryOn(chat.memory_enabled);
         setLoadedProjectId(chat.project_id);
-      })
-      .catch((error) => {
+        setCopy("current");
+      },
+      (error: unknown) => {
         if (cancelled) return;
         if (error instanceof NotFoundError) {
           setMissing(true);
           return;
         }
         showError(error instanceof Error ? error.message : "Failed to load messages");
-        setMessages([]);
-      })
-      .finally(() => !cancelled && setLoading(false));
+        setCopy("failed");
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [chatId, showError, setComposerModel]);
+  }, [chatId, attempt, showError, setComposerModel]);
 
+  // What the user asked for while the screen still showed this tab's own copy; it waits for the server's.
+  const [asked, setAsked] = React.useState<Action | null>(null);
+  const ask = (action: Action) => {
+    if (copy === "current") return perform(action);
+    setAsked(action);
+    if (copy === "failed") {
+      setCopy("loading");
+      setAttempt((n) => n + 1);
+    }
+  };
+  const perform = (action: Action) => {
+    if (action.kind === "submit") submit();
+    else if (action.kind === "retry") retry(action.messageId);
+    else answerQuestions(action.id, action.answer);
+  };
+  const performRef = React.useRef(perform);
+  performRef.current = perform;
   React.useEffect(() => {
-    if (loading || !pendingRef.current) return;
-    const p = pendingRef.current;
-    pendingRef.current = null;
-    if (p.webSearch) setComposerWebSearch(true);
-    setComposerModel(p.model);
-    send(p.content, p.model, p.images ?? [], p.files ?? [], !!p.webSearch, p.skill, p.artifacts);
-  }, [loading, send, setComposerModel, setComposerWebSearch]);
+    if (!asked || copy === "loading") return;
+    setAsked(null);
+    if (copy === "current") performRef.current(asked);
+  }, [asked, copy]);
 
   const refreshGate = React.useCallback(async () => {
     try {
@@ -270,11 +286,10 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
   }, [chatId, model]);
 
   React.useEffect(() => {
-    if (!loading && !streaming) void refreshGate();
-  }, [loading, streaming, messages.length, refreshGate]);
+    if (copy === "current" && !streaming) void refreshGate();
+  }, [copy, streaming, messages.length, refreshGate]);
 
   const retry = (messageId: string) => {
-    if (messageId === "streaming" && startSaveStream(chatId)) return;
     if (streaming || getChatStream(chatId)?.phase === "streaming") return;
     const target = messagesRef.current.find((m) => m.id === messageId);
     if (!target || target.role !== "assistant") return;
@@ -393,10 +408,10 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
   // Redirect moved project chats to their current workspace only after streaming ends.
   const routeProjectId = project?.routeProjectId ?? null;
   React.useEffect(() => {
-    if (loading || missing || streaming) return;
+    if (copy !== "current" || missing || streaming) return;
     const actual = projectId ?? null;
     if (actual !== routeProjectId) router.replace(actual ? `/projects/${actual}/${chatId}` : `/chat/${chatId}`);
-  }, [loading, missing, streaming, projectId, routeProjectId, chatId, router]);
+  }, [copy, missing, streaming, projectId, routeProjectId, chatId, router]);
 
   const onSidePanelOpen = project?.onSidePanelOpen;
   React.useEffect(() => {
@@ -406,6 +421,7 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
 
   const toggleMemory = () => {
     const next = !memoryOn;
+    memoryChanged.current = true;
     setMemoryOn(next);
     memorySave.current = setChatMemory(chatId, next).then(
       () => {},
@@ -420,7 +436,9 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
   const [dismissedQuestions, setDismissedQuestions] = React.useState<string | null>(null);
   const asking = loading ? null : pendingQuestions(data, dismissedQuestions);
   const answerQuestions = (id: string, answer: string) => {
-    if (send(answer, model, [], [], composer.webSearch)) setDismissedQuestions(id);
+    // The server's copy may already have an answer to them from another device.
+    if (asking?.id !== id) restoreComposer(answer);
+    else if (send(answer, model, [], [], composer.webSearch)) setDismissedQuestions(id);
   };
 
   if (missing) notFound();
@@ -436,7 +454,7 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
         messages={loading ? [] : data}
         composer={{
           ...composer.props,
-          sending: streaming || loading,
+          sending: streaming || loading || asked !== null,
           onStop: streaming && stream?.phase !== "saving" ? () => stopChatStream(chatId) : undefined,
           // Project chats have no user memory.
           memory: composer.memoryAvailable && !projectId ? { on: memoryOn, onToggle: toggleMemory } : undefined,
@@ -479,7 +497,14 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
           if (sel?.rangeCount) markQuoted(sel.getRangeAt(0));
           setQuote(text);
         }}
-        onRetry={streaming ? undefined : retry}
+        onRetry={
+          streaming
+            ? undefined
+            : (messageId) => {
+                // An answer that wasn't saved is compared with the server's copy on its own.
+                if (messageId !== "streaming" || !startSaveStream(chatId)) ask({ kind: "retry", messageId });
+              }
+        }
         onVariant={(id, dir) => {
           const group = messages.find((m) => m.id === id)?.variant_group;
           if (!group) return;
@@ -490,7 +515,8 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
             .then(refreshGate);
         }}
         project={project && { ...project.header, onTogglePanel: sidePanelOpen ? closeSidePanel : project.header.onTogglePanel }}
-        focusMessageId={focus?.messageId}
+        // This tab's copy may be older than the message; then the jump waits for the server's.
+        focusMessageId={copy !== "loading" || data.some((m) => m.id === focus?.messageId) ? focus?.messageId : undefined}
         onFocusShown={onFocusShown}
         onOpenArtifact={openArtifactData}
         onOpenMention={(mention) => void openMention(mention)}
@@ -503,7 +529,7 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
         questions={
           asking && {
             ...asking,
-            onAnswer: (answer) => answerQuestions(asking.id, answer),
+            onAnswer: (answer) => ask({ kind: "answer", id: asking.id, answer }),
             onSkip: () => setDismissedQuestions(asking.id),
           }
         }

@@ -1,9 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { cx } from "@/lib/ui/cx";
-import { codeTheme } from "@/components/app/chat/CodeBlock";
+import { HighlightedCode } from "@/components/app/chat/HighlightedCode";
 
 /**
  * Mirror soft-wrapped lines behind the textarea in the same grid cell so line numbers and scrolling stay aligned.
@@ -69,15 +68,13 @@ export function NumberedTextArea({
 const CodeColours = React.memo(function CodeColours({ text, gutter, language, value }: { text: string; gutter: string; language: string; value: string }) {
   return (
     <div aria-hidden="true" className={cx(text, "pointer-events-none")} style={{ paddingLeft: gutter }}>
-      <SyntaxHighlighter
+      <HighlightedCode
         language={language}
-        style={codeTheme}
-        PreTag="div"
-        customStyle={{ overflow: "visible", whiteSpace: "inherit", wordBreak: "inherit", overflowWrap: "inherit" }}
-        codeTagProps={{ style: { whiteSpace: "inherit", overflowWrap: "inherit" } }}
+        preStyle={{ overflow: "visible", whiteSpace: "inherit", wordBreak: "inherit", overflowWrap: "inherit" }}
+        codeStyle={{ whiteSpace: "inherit", overflowWrap: "inherit" }}
       >
         {value}
-      </SyntaxHighlighter>
+      </HighlightedCode>
     </div>
   );
 });

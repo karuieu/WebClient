@@ -75,7 +75,8 @@ export function useComposer({
   skill: Required<SkillReference> | undefined;
   artifacts: Required<ArtifactReference>[] | undefined;
   setText: (value: string) => void;
-  restore: (content: string, reference?: SkillReference, artifacts?: ArtifactReference[]) => void;
+  /** Puts a message that was not sent back, with its attachments. */
+  restore: (content: string, reference?: SkillReference, artifacts?: ArtifactReference[], images?: ChatImage[], files?: ChatTextFile[]) => void;
   model: string;
   setModel: (id: string) => void;
   webSearch: boolean;
@@ -106,7 +107,11 @@ export function useComposer({
     setSkillState((state) => ({ ...state, selected: null }));
     setArtifacts([]);
   }, [setArtifacts]);
-  const restore = React.useCallback((content: string, reference?: SkillReference, artifacts: ArtifactReference[] = []) => {
+  const imgs = useImageAttachments(showError, true, showInfo);
+  const docs = useTextFileAttachments(showError);
+  const { setImages } = imgs;
+  const { setFiles } = docs;
+  const restore = React.useCallback((content: string, reference?: SkillReference, artifacts: ArtifactReference[] = [], images: ChatImage[] = [], files: ChatTextFile[] = []) => {
     const catalog = skillStateRef.current?.catalog;
     const skill = reference && catalog?.status === "ready" ? catalog.items.find((item) => item.id === reference.id && item.source === reference.source) : undefined;
     // Offsets count the typed text, which follows the quote.
@@ -122,7 +127,9 @@ export function useComposer({
       const at = artifactAts[i];
       return at === null ? [] : [{ artifact: { chatId, path, title, type }, at }];
     }));
-  }, [setArtifacts]);
+    setImages(images);
+    setFiles(files);
+  }, [setArtifacts, setImages, setFiles]);
 
   React.useEffect(() => {
     if (scope === null) return;
@@ -158,8 +165,6 @@ export function useComposer({
   const [memoryAvailable, setMemoryAvailable] = React.useState(false);
   const [options, setOptions] = React.useState<ModelOption[]>([]);
 
-  const imgs = useImageAttachments(showError, true, showInfo);
-  const docs = useTextFileAttachments(showError);
   const addAny = React.useCallback(
     (list: FileList | File[]) => {
       imgs.addFiles(list);
@@ -169,7 +174,8 @@ export function useComposer({
   );
   const drop = useFileDrop(addAny);
 
-  React.useEffect(() => {
+  // A layout effect, so that it runs before the screen using this sets what its running message was sent with.
+  React.useLayoutEffect(() => {
     setEffort(getReasoningEffort());
     setWebSearch(getProviderSettings().autoWebSearch);
     setMemoryAvailable(getMemorySettings().enabled);
@@ -280,8 +286,8 @@ export function useComposer({
     isEmpty: !text.trim() && !selectedSkill && !selectedArtifacts.length && imgs.images.length === 0 && docs.files.length === 0,
     reset: () => {
       setText("");
-      imgs.clearImages();
-      docs.clearFiles();
+      setImages([]);
+      setFiles([]);
     },
     drop,
   };
