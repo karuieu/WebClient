@@ -11,6 +11,7 @@ import {
   setReasoningEffort,
   type ReasoningEffort,
 } from "@/lib/models/reasoning";
+import { prewarmProvider } from "@/lib/chat/inference";
 import { getMemorySettings } from "@/lib/chat/memory";
 import { IMAGES_UNSUPPORTED_NOTE, MAX_IMAGES_PER_MESSAGE, MAX_TEXT_FILES_PER_MESSAGE, modelSupportsImages, type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
 import { pastedTextFile, TEXT_FILE_ACCEPT, useFileDrop, useImageAttachments, useTextFileAttachments } from "@/lib/ui/attachments";
@@ -33,6 +34,9 @@ const EXTRA: { id: string; name: string; description: string }[] = [
   { id: "deepseek-uncensored", name: "DeepSeek V4.1 Flash Uncensored", description: "Light's model with fewer refusals" },
 ];
 const ALL = [...MAIN, ...EXTRA.map((m) => m.id)];
+
+// Without a pause, a check that fails would start again on every key.
+const PREWARM_INTERVAL_MS = 10_000;
 
 function tierName(id: string, tier: "light" | "heavy") {
   const provider = getModelProvider(id);
@@ -192,6 +196,16 @@ export function useComposer({
       meta: `${Math.max(1, Math.round(f.content.length / 1024))} KB`,
     })),
   ];
+
+  // The gateway replaces a model's host every few minutes, so it is checked again while the user writes, not once they
+  // send. Nothing is fetched while the last check still holds.
+  const prewarmed = React.useRef({ model: "", at: 0 });
+  React.useEffect(() => {
+    const { model: last, at } = prewarmed.current;
+    if (last === model && Date.now() - at < PREWARM_INTERVAL_MS) return;
+    prewarmed.current = { model, at: Date.now() };
+    prewarmProvider(model);
+  }, [model, text, imgs.images]);
 
   const busy = imgs.isProcessing || docs.isProcessing;
   const activeModel = model;
