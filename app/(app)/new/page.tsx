@@ -3,7 +3,6 @@
 import { Suspense, useContext, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { ModelType } from "@/lib/chat/chat";
-import { prewarmProvider } from "@/lib/chat/inference";
 import { useSession } from "@/components/SessionProvider";
 import { truncateName, GREETING_NAME_MAX_CHARS } from "@/lib/account/auth";
 import { DRAFT_OFFERED_EVENT, registerDraftRescue, takeDraft } from "@/lib/ui/draftRescue";
@@ -46,7 +45,6 @@ function NewChat() {
   const composer = useComposer({ onSubmit: () => handleSend(), skillsEnabled: !incognito, projectId });
   const { starting, start } = useStartChat();
   textRef.current = composer.message;
-  useEffect(() => prewarmProvider(composer.model), [composer.model]);
 
   useEffect(() => {
     if (!incognito) setIncognitoFirst(null);
