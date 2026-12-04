@@ -1,9 +1,10 @@
-// Images and text attachments in chat. Images are encrypted with the message (a JSON envelope in encrypted_content); models that cannot read images are never sent them.
+// Images and text attachments in chat. A message's ciphertext holds a JSON envelope that lists them; models that cannot read images are never sent them.
 
 import { base64ToUint8Array, bytesToBase64 } from "@/lib/account/crypto";
 import { withoutMetadata } from "@/lib/messages/imageMetadata";
 import { parseSkillReference, type SkillReference } from "@/lib/messages/skillInvocation";
 import { parseArtifactReferences, type ArtifactReference } from "@/lib/messages/artifactReference";
+import type { ModelImage } from "@/lib/messages/context";
 
 export interface ChatImage {
 
@@ -14,6 +15,17 @@ export interface ChatImage {
   description?: string;
 }
 
+/** A saved message's image, kept apart from the message (lib/chat/photos.ts). */
+export interface StoredPhoto {
+  id: string;
+  name: string;
+  mime: string;
+}
+
+/** Messages not saved yet, incognito ones and those from before photos were kept apart hold the image itself. */
+export type MessageImage = ChatImage | StoredPhoto;
+
+// The backend takes up to 5 photos per message and 5 MiB per photo (internal/chat/photos.go).
 export const MAX_IMAGES_PER_MESSAGE = 5;
 const MAX_IMAGE_DATAURL_CHARS = 6_000_000;
 
@@ -77,14 +89,19 @@ export const IMAGES_UNSUPPORTED_NOTE = "This model can't read images. Change the
 
 const ATTACHMENT_MARK = '{"karui_att":1';
 
-export function packMessageContent(text: string, images: ChatImage[], files: ChatTextFile[] = [], skill?: SkillReference, artifacts?: ArtifactReference[]): string {
+// Stored photos have a key of their own: an app from before them reads `images` only, and still shows the text.
+export function packMessageContent(text: string, images: MessageImage[], files: ChatTextFile[] = [], skill?: SkillReference, artifacts?: ArtifactReference[]): string {
   if (images.length === 0 && files.length === 0 && !skill && !artifacts?.length) return text;
-  return JSON.stringify({ karui_att: 1, text, images, files, ...(skill ? { skill } : {}), ...(artifacts?.length ? { artifacts } : {}) });
+  const photos = images.filter((image) => !("data" in image));
+  return JSON.stringify({
+    karui_att: 1, text, images: images.filter((image) => "data" in image), files,
+    ...(photos.length ? { photos } : {}), ...(skill ? { skill } : {}), ...(artifacts?.length ? { artifacts } : {}),
+  });
 }
 
 export interface ParsedMessageContent {
   text: string;
-  images: ChatImage[];
+  images: MessageImage[];
   files: ChatTextFile[];
   skill?: SkillReference;
   artifacts?: ArtifactReference[];
@@ -97,6 +114,7 @@ export function parseMessageContent(content: string): ParsedMessageContent {
       karui_att?: number;
       text?: string;
       images?: ChatImage[];
+      photos?: StoredPhoto[];
       files?: ChatTextFile[];
       skill?: unknown;
       artifacts?: unknown;
@@ -106,7 +124,10 @@ export function parseMessageContent(content: string): ParsedMessageContent {
     const artifacts = parseArtifactReferences(parsed.artifacts);
     return {
       text: typeof parsed.text === "string" ? parsed.text : "",
-      images: Array.isArray(parsed.images) ? parsed.images.filter((i) => i && typeof i.data === "string") : [],
+      images: [
+        ...(Array.isArray(parsed.images) ? parsed.images.filter((i) => i && typeof i.data === "string") : []),
+        ...(Array.isArray(parsed.photos) ? parsed.photos.filter((p) => p && typeof p.id === "string") : []),
+      ],
       files: Array.isArray(parsed.files) ? parsed.files.filter((f) => f && typeof f.content === "string") : [],
       ...(skill ? { skill } : {}),
       ...(artifacts ? { artifacts } : {}),
@@ -118,8 +139,9 @@ export function parseMessageContent(content: string): ParsedMessageContent {
 
 export function turnContentForAI(
   content: string,
-  readsImages: boolean
-): { content: string; images?: string[] } {
+  readsImages: boolean,
+  openPhoto: (photo: StoredPhoto) => Promise<string> = (photo) => Promise.reject(new Error(`The photo “${photo.name}” can't be loaded.`))
+): { content: string; images?: ModelImage[] } {
   const { text, images, files } = parseMessageContent(content);
 
   let out = text;
@@ -130,13 +152,11 @@ export function turnContentForAI(
   if (images.length === 0) return { content: out.trim() };
 
   if (readsImages) {
-    return { content: out.trim(), images: images.map((i) => i.data) };
+    return { content: out.trim(), images: images.map((image) => ("data" in image ? image.data : () => openPhoto(image))) };
   }
 
   for (const img of images) {
-    const desc = img.description?.trim()
-      ? img.description.trim()
-      : "(image omitted — this model can't read images)";
+    const desc = ("data" in img && img.description?.trim()) || "(image omitted — this model can't read images)";
     out += `\n\n<attached_image name="${img.name || "image"}">\n${desc}\n</attached_image>`;
   }
   return { content: out.trim() };

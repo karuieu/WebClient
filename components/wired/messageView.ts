@@ -6,7 +6,8 @@ import { verifyEnclaves } from "@/lib/chat/inference";
 import { isPhalaVerified, onPhalaVerified } from "@/lib/enclave/phalaClient";
 import { getModelProvider, PROVIDERS } from "@/lib/models/providers";
 import type { EnclaveState } from "@/components/app/chat/ChatView";
-import { parseMessageContent, type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
+import { openedPhoto, openPhoto } from "@/lib/chat/photos";
+import { parseMessageContent, type ChatTextFile } from "@/lib/messages/vision";
 import { readMentions } from "@/lib/messages/mentions";
 import type { SkillReference } from "@/lib/messages/skillInvocation";
 import type { ArtifactReference } from "@/lib/messages/artifactReference";
@@ -194,7 +195,11 @@ export function toUser(m: Message): MessageData {
     text,
     mentions,
     quote,
-    images: parsed.images.map((img: ChatImage) => ({ src: img.data, name: img.name })),
+    images: parsed.images.map((image) =>
+      "data" in image
+        ? { src: image.data, name: image.name }
+        : { id: image.id, name: image.name, opened: () => openedPhoto(image.id), open: () => openPhoto(m.chat_id, m.id, image) },
+    ),
     files: parsed.files.map((f: ChatTextFile) => ({ name: f.name, content: f.content, meta: `${Math.max(1, Math.round(f.content.length / 1024))} KB` })),
     decryptionFailed: m.decryptionFailed,
   };

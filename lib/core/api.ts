@@ -136,9 +136,12 @@ export function assertProxiedAPIURL(what: string): void {
 
 export const JSON_HEADERS: HeadersInit = { "Content-Type": "application/json" };
 
-/** A GET goes without Content-Type: the header makes the browser ask the API for permission first, one more round trip. */
-export function jsonHeaders({ method = "GET", headers }: RequestInit): HeadersInit {
-  return { ...(method === "GET" ? {} : JSON_HEADERS), ...headers };
+/**
+ * A GET goes without Content-Type: the header makes the browser ask the API for permission first, one more round trip.
+ * A form gets its own from the browser.
+ */
+export function jsonHeaders({ method = "GET", headers, body }: RequestInit): HeadersInit {
+  return { ...(method === "GET" || body instanceof FormData ? {} : JSON_HEADERS), ...headers };
 }
 
 // Bound stalled API reads at 30s; allow writes past the backend's 2-minute upload timeout so it enforces

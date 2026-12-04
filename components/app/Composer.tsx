@@ -18,7 +18,7 @@ import { composerCodeBlocks, composerHasText } from "@/lib/ui/composerCode";
 import { ComposerInput, type ComposerInputHandle, type ComposerToken, type TokenItem } from "@/components/app/ComposerInput";
 import type { CopiedMention } from "@/components/app/mentionClipboard";
 
-export type ComposerAttachment = { id: string } & ViewerAttachment;
+export type ComposerAttachment = { id: string } & ({ kind: "image"; name: string; src: string } | Extract<ViewerAttachment, { kind: "file" }>);
 
 const spring = { type: "spring", bounce: 0, duration: 0.35 } as const;
 
