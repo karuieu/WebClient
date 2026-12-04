@@ -140,6 +140,13 @@ export const AlertCircle = (p: IconProps): React.JSX.Element => (
   </Icon>
 );
 
+/** The letter alone: it stands inside a disc. */
+export const Info = (p: IconProps): React.JSX.Element => (
+  <Icon {...p}>
+    <path d="M12 11v8M12 5h.01" />
+  </Icon>
+);
+
 export const ArrowUp = (p: IconProps): React.JSX.Element => (
   <Icon {...p}>
     <path d="m5 12 7-7 7 7" />
