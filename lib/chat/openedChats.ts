@@ -6,6 +6,9 @@ import { getUser, onSessionCleared } from "@/lib/account/session";
 
 export type OpenedChat = { chat: Chat; messages: Message[] };
 
+/** This tab has made a chat. The event carries it, so the chat list shows it without asking the server again. */
+export const CHAT_CREATED_EVENT = "karui-chat-created";
+
 const MAX_CHATS = 20;
 // Counted in characters. Older messages carry their photos inside, so twenty chats could otherwise fill the tab.
 const MAX_CHARACTERS = 30_000_000;

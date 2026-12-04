@@ -1,6 +1,6 @@
 import { createChat, deleteChat, ensureChatModelAvailable } from "@/lib/chat/chat";
 import { startSendStream, unsavedUserMessage } from "@/lib/chat/chatStream";
-import { rememberChat } from "@/lib/chat/openedChats";
+import { CHAT_CREATED_EVENT, rememberChat } from "@/lib/chat/openedChats";
 import { assignChatToProject } from "@/lib/projects/projects";
 import type { FirstMessage } from "@/lib/ui/handoff";
 
@@ -11,7 +11,7 @@ import type { FirstMessage } from "@/lib/ui/handoff";
  */
 export async function startChat(id: string, first: FirstMessage, { projectId, memoryEnabled }: { projectId?: string; memoryEnabled: boolean }): Promise<void> {
   await ensureChatModelAvailable(first.model);
-  const chat = await createChat(id, memoryEnabled);
+  const chat = { ...(await createChat(id, memoryEnabled)), project_id: projectId };
   if (projectId) {
     // A chat left outside the project would get the user's memory instead of the project's, so it goes rather than stays.
     await assignChatToProject(projectId, id).catch(async () => {
@@ -19,6 +19,7 @@ export async function startChat(id: string, first: FirstMessage, { projectId, me
       throw new Error("Couldn't start a chat in this project");
     });
   }
-  rememberChat({ chat: { ...chat, project_id: projectId }, messages: [] });
+  rememberChat({ chat, messages: [] });
+  window.dispatchEvent(new CustomEvent(CHAT_CREATED_EVENT, { detail: chat }));
   startSendStream({ ...first, chatId: id, history: [], userMessage: unsavedUserMessage(id, first) });
 }

@@ -37,7 +37,6 @@ export function useStartChat(): {
     router.prefetch(href, { kind: PrefetchKind.FULL });
     try {
       await startChat(id, first, options);
-      if (options.projectId || !onPage.current) window.dispatchEvent(new CustomEvent("karui-reload-chats"));
       if (onPage.current) router.push(href);
     } catch (error) {
       startingRef.current = false;
