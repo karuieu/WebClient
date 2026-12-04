@@ -63,7 +63,7 @@ export function getReasoningLevelsForModel(modelId: string): ReasoningEffort[] {
 }
 
 const STORAGE_KEY = "karui_reasoning_effort";
-const DEFAULT_EFFORT: ReasoningEffort = "medium";
+const DEFAULT_EFFORT: ReasoningEffort = "low";
 const ORDER: ReasoningEffort[] = ["none", "low", "medium", "high", "xhigh", "max"];
 
 function isReasoningEffort(v: string): v is ReasoningEffort {
