@@ -29,6 +29,7 @@ import { resolveReasoningEffort } from "@/lib/models/reasoning";
 import { streamE2EChat, contextBudgetFor, availableModelInfo, type E2EStreamOptions } from "@/lib/chat/inference";
 import { type AnswerActivity } from "@/lib/chat/answerTools";
 import { HELPER_PROVIDER, getModelProvider, type ProviderId } from "@/lib/models/providers";
+import type { ModelType } from "@/lib/models/catalog";
 import {
   maybeCompressChat,
   clearChatSummary,
@@ -426,15 +427,6 @@ async function getMessagePositions(chatId: string): Promise<Map<string, number>>
   });
   return positions;
 }
-
-// Logical model IDs. A model missing here gets a 400 on send. 'kimi-k2.6' stays for the model column of old messages.
-export type ModelType =
-  | "fast"
-  | "smart"
-  | "glm-5-3-flash"
-  | "gpt-oss-120b"
-  | "kimi-k2.6"
-  | "gemma4-31b";
 
 interface AppendMessageInput {
   role: "user" | "assistant";

@@ -1,6 +1,7 @@
-// Keep levels aligned with the backend's offerings, keyed by model and provider. Hide thinking controls when support is unconfirmed.
+// Keep levels aligned with the backend's offerings. Hide thinking controls when support is unconfirmed.
 
 import { getModelProvider, type ProviderId } from "@/lib/models/providers";
+import { modelFacts, type ReasoningFamily } from "@/lib/models/catalog";
 import { accountSettingKey } from "@/lib/account/session";
 
 export type ReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh" | "max";
@@ -15,26 +16,14 @@ const DEEPSEEK: ReasoningEffort[] = ["none", "low", "high", "xhigh", "max"];
 const GLM: ReasoningEffort[] = ["none", "low", "high"];
 const GLM_TEMPLATE: Partial<Record<ReasoningEffort, string>> = { none: "low", low: "high", high: "max" };
 
-export const REASONING_EFFORT_LEVELS: Record<
-  string,
-  Partial<Record<ProviderId, ReasoningEffort[]>>
-> = {
-  fast: { phala: DEEPSEEK },
-  smart: { phala: GLM },
-  "glm-flash": { phala: GLM },
-  "glm-uncensored": { phala: GLM },
-  "deepseek-uncensored": { phala: DEEPSEEK },
-};
+const LEVELS: Record<ReasoningFamily, ReasoningEffort[]> = { deepseek: DEEPSEEK, glm: GLM };
 
-// What a model's template is sent for a picker level; a model without an entry gets the level itself.
-const TEMPLATE_EFFORT: Record<string, Partial<Record<ReasoningEffort, string>>> = {
-  "glm-flash": GLM_TEMPLATE,
-  "glm-uncensored": GLM_TEMPLATE,
-  smart: GLM_TEMPLATE,
-};
+// What a model's template is sent for a picker level; a family without an entry gets the level itself.
+const TEMPLATE_EFFORT: Partial<Record<ReasoningFamily, Partial<Record<ReasoningEffort, string>>>> = { glm: GLM_TEMPLATE };
 
 export function templateEffort(modelId: string, effort: ReasoningEffort): string {
-  return TEMPLATE_EFFORT[modelId]?.[effort] ?? effort;
+  const family = modelFacts(modelId)?.reasoning;
+  return (family && TEMPLATE_EFFORT[family]?.[effort]) ?? effort;
 }
 
 export function buildReasoningParams(modelId: string, effort: ReasoningEffort | null): { reasoning_effort?: string } {
@@ -54,8 +43,8 @@ export function getReasoningLevelsFor(
   modelId: string,
   provider: ProviderId | null
 ): ReasoningEffort[] {
-  if (!provider) return [];
-  return REASONING_EFFORT_LEVELS[modelId]?.[provider] ?? [];
+  const facts = modelFacts(modelId);
+  return facts && facts.provider === provider ? LEVELS[facts.reasoning] : [];
 }
 
 export function getReasoningLevelsForModel(modelId: string): ReasoningEffort[] {

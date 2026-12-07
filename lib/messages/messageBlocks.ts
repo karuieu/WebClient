@@ -1,6 +1,6 @@
 import { parseMemoryWriteBlock } from "@/lib/messages/memoryWrite";
 import { parsePageCard, type PageCard } from "@/lib/messages/pageCard";
-import { PROVIDERS, type ProviderId } from "@/lib/models/providers";
+import { HELPER_MODEL, modelFacts, RETIRED_MODEL_NAMES, TIER_NAMES } from "@/lib/models/catalog";
 import { REPETITION_NOTICE_KIND } from "@/lib/messages/repetition";
 
 // Escapes '<' inside block JSON, so a title or tool name containing '</search>' cannot close the block early.
@@ -299,16 +299,6 @@ export function toBlockquote(text: string): string {
     .join("\n");
 }
 
-const EXTRA_NAMES: Record<string, string> = {
-  "qwen3-8-27b": "Qwen 3.8 27B",
-  "glm-flash": "GLM 5.3 Flash",
-  "glm-uncensored": "GLM 5.3 Uncensored",
-  "deepseek-uncensored": "DeepSeek V4.1 Flash Uncensored",
-  "glm-5-3-flash": "GLM 5.3 Flash",
-  "glm-5-3": "GLM 5.3",
-  "gemma-helper": "Gemma 4 31B",
-};
-
 // Saved messages keep the provider that answered them, including ones no longer offered.
 const PROVIDER_NAMES: Record<string, string> = {
   nearai: "NEAR AI",
@@ -316,11 +306,9 @@ const PROVIDER_NAMES: Record<string, string> = {
 };
 
 export function modelName(model: string, provider?: string): string {
-  const name = EXTRA_NAMES[model];
-  if (name || (model !== "fast" && model !== "smart")) return name ?? model;
-  const tier = model === "fast" ? "light" : "heavy";
-  const info = provider ? PROVIDERS[provider as ProviderId] : undefined;
-  return info?.models.find((m) => m.tier === tier)?.name ?? (tier === "light" ? "Light" : "Heavy");
+  const facts = modelFacts(model);
+  if (!facts) return model === HELPER_MODEL.id ? HELPER_MODEL.name : (RETIRED_MODEL_NAMES[model] ?? model);
+  return facts.tier === "more" || facts.provider === provider ? facts.name : TIER_NAMES[facts.tier];
 }
 
 export function modelLabel(model?: string, provider?: string): string | undefined {

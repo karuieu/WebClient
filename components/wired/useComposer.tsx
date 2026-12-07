@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import { PRICING_URL } from "@/app/siteUrl";
-import { getModelProvider, getProviderSettings, isModelAvailable, PROVIDERS } from "@/lib/models/providers";
+import { getProviderSettings } from "@/lib/models/providers";
+import { isModelType, MODEL_CATALOG, type ModelType } from "@/lib/models/catalog";
 import {
   clampReasoningEffort,
   getReasoningEffort,
@@ -27,37 +28,23 @@ import { splitQuote } from "@/lib/messages/messageBlocks";
 import type { ArtifactReference } from "@/lib/messages/artifactReference";
 import { useArtifactMentions } from "@/components/wired/useArtifactMentions";
 
-const MAIN = ["fast", "smart"] as const;
-const EXTRA: { id: string; name: string; description: string }[] = [
-  { id: "glm-flash", name: "GLM 5.3 Flash", description: "Fast reasoning model on Privatemode" },
-  { id: "glm-uncensored", name: "GLM 5.3 Uncensored", description: "Heavy's model with fewer refusals" },
-  { id: "deepseek-uncensored", name: "DeepSeek V4.1 Flash Uncensored", description: "Light's model with fewer refusals" },
-];
-const ALL = [...MAIN, ...EXTRA.map((m) => m.id)];
-
 // Without a pause, a check that fails would start again on every key.
 const PREWARM_INTERVAL_MS = 10_000;
-
-function tierName(id: string, tier: "light" | "heavy") {
-  const provider = getModelProvider(id);
-  const model = provider ? PROVIDERS[provider].models.find((m) => m.tier === tier) : null;
-  return model?.name ?? (tier === "light" ? "Light" : "Heavy");
-}
 
 function efforts(id: string) {
   return getReasoningLevelsForModel(id).map((l) => ({ value: l, label: REASONING_EFFORT_LABELS[l] }));
 }
 
-function unavailable(id: string) {
-  return isModelAvailable(id) ? undefined : "Not available right now";
-}
-
 export function buildModelOptions(): ModelOption[] {
-  return [
-    { id: "fast", name: tierName("fast", "light"), tier: "light", description: "Solid default for everyday conversations", efforts: efforts("fast") },
-    { id: "smart", name: tierName("smart", "heavy"), tier: "heavy", description: "More depth when the answer is hard", efforts: efforts("smart"), pro: true },
-    ...EXTRA.map((m) => ({ ...m, tier: "more" as const, more: true, pro: true, description: unavailable(m.id) ?? m.description, efforts: efforts(m.id) })),
-  ];
+  return Object.entries(MODEL_CATALOG).map(([id, { name, tier, description }]) => ({
+    id,
+    name,
+    tier,
+    description,
+    efforts: efforts(id),
+    ...(tier === "light" ? {} : { pro: true }),
+    ...(tier === "more" ? { more: true } : {}),
+  }));
 }
 
 export function useComposer({
@@ -81,7 +68,7 @@ export function useComposer({
   setText: (value: string) => void;
   /** Puts a message that was not sent back, with its attachments. */
   restore: (content: string, reference?: SkillReference, artifacts?: ArtifactReference[], images?: ChatImage[], files?: ChatTextFile[]) => void;
-  model: string;
+  model: ModelType;
   setModel: (id: string) => void;
   webSearch: boolean;
   setWebSearch: React.Dispatch<React.SetStateAction<boolean>>;
@@ -160,9 +147,9 @@ export function useComposer({
       window.removeEventListener("karui-reload-projects", reloadSkills);
     };
   }, [skillsEnabled, reloadSkills]);
-  const [model, setModel] = React.useState<string>(MAIN[0]);
+  const [model, setModel] = React.useState<ModelType>("fast");
   const pickModel = React.useCallback((id: string) => {
-    if (ALL.includes(id)) setModel(id);
+    if (isModelType(id)) setModel(id);
   }, []);
   const [effort, setEffort] = React.useState<ReasoningEffort | null>(null);
   const [webSearch, setWebSearch] = React.useState(false);
@@ -259,7 +246,7 @@ export function useComposer({
     model: {
       options,
       value: activeModel,
-      onChange: setModel,
+      onChange: pickModel,
       effort: activeEffort,
       onEffortChange: (e) => {
         setEffort(e as ReasoningEffort);

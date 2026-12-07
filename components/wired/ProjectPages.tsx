@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import type { ModelType } from "@/lib/chat/chat";
 import { EnclavePanel } from "@/components/app/chat/EnclavePanel";
 import { DropOverlay } from "@/components/app/DropOverlay";
 import { ProjectHome } from "@/components/app/project/ProjectWorkspace";
@@ -28,7 +27,7 @@ export function ProjectNewChat({ projectId }: { projectId: string }): React.JSX.
     if (composer.isEmpty || starting) return;
     const first = {
       content: composer.message,
-      model: composer.model as ModelType,
+      model: composer.model,
       webSearch: composer.webSearch,
       images: composer.images,
       files: composer.files,

@@ -2,7 +2,6 @@
 
 import { Suspense, useContext, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import type { ModelType } from "@/lib/chat/chat";
 import { useSession } from "@/components/SessionProvider";
 import { truncateName, GREETING_NAME_MAX_CHARS } from "@/lib/account/auth";
 import { DRAFT_OFFERED_EVENT, registerDraftRescue, takeDraft } from "@/lib/ui/draftRescue";
@@ -78,7 +77,7 @@ function NewChat() {
 
   const firstMessage = (): FirstMessage => ({
     content: composer.message,
-    model: composer.model as ModelType,
+    model: composer.model,
     webSearch: composer.webSearch,
     images: composer.images,
     files: composer.files,

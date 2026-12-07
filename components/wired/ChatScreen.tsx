@@ -14,8 +14,8 @@ import {
   readReferencedArtifact,
   setChatMemory,
   type Message,
-  type ModelType,
 } from "@/lib/chat/chat";
+import type { ModelType } from "@/lib/models/catalog";
 import type { CompressionOutcome, CompressionQuota } from "@/lib/chat/compression";
 import { visibleMessages } from "@/lib/messages/conversation";
 import { StoppedError } from "@/lib/core/errors";
@@ -111,7 +111,7 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
   const setComposerWebSearch = composer.setWebSearch;
   textRef.current = composer.message;
   const streaming = stream !== null && stream.phase !== "error";
-  const model = composer.model as ModelType;
+  const model = composer.model;
 
   React.useEffect(() => registerDraftRescue(() => textRef.current), []);
   React.useEffect(() => clearQuoted, []);

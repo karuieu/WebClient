@@ -2,13 +2,13 @@
 // the other helper phases. Settings are local (localStorage, per device).
 
 import { accountSettingKey } from "@/lib/account/session";
+import { modelFacts } from "@/lib/models/catalog";
 
 export type ProviderId = "phala";
 
-export interface ProviderInfo {
+interface ProviderInfo {
   id: ProviderId;
   name: string;
-  models: { name: string; tier: "light" | "heavy" }[];
   links: string[];
 }
 
@@ -16,31 +16,14 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   phala: {
     id: "phala",
     name: "Phala",
-    models: [
-      { name: "DeepSeek V4.1 Flash", tier: "light" },
-      { name: "GLM 5.3", tier: "heavy" },
-    ],
     links: ["https://phala.com/", "https://tinfoil.sh/"],
   },
 };
 
 export const HELPER_PROVIDER: ProviderId = "phala";
 
-// Mirror of the backend's offerings. Drift here sends a model to a provider that does not serve it.
-export const MODEL_PROVIDERS: Record<string, ProviderId> = {
-  fast: "phala",
-  smart: "phala",
-  "glm-flash": "phala",
-  "glm-uncensored": "phala",
-  "deepseek-uncensored": "phala",
-};
-
 export function getModelProvider(modelId: string): ProviderId | null {
-  return MODEL_PROVIDERS[modelId] ?? null;
-}
-
-export function isModelAvailable(modelId: string): boolean {
-  return getModelProvider(modelId) !== null;
+  return modelFacts(modelId)?.provider ?? null;
 }
 
 const STORAGE_KEY = "karui_provider_settings";
