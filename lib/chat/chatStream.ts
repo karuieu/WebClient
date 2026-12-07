@@ -1,5 +1,6 @@
 // Keep one stream per chat outside component lifetimes so navigation does not interrupt generation or persistence.
 
+import { onSessionCleared } from "@/lib/account/session";
 import {
   sendMessage,
   retryMessage,
@@ -49,6 +50,14 @@ function startController(chatId: string): AbortSignal {
   return controller.signal;
 }
 const listeners = new Map<string, Set<() => void>>();
+
+// A stream holds the prompt, its attachments and the decrypted answer, so sign-out stops it and drops it.
+onSessionCleared(() => {
+  for (const controller of controllers.values()) controller.abort();
+  controllers.clear();
+  streams.clear();
+  listeners.clear();
+});
 
 function notify(chatId: string) {
   listeners.get(chatId)?.forEach((fn) => fn());

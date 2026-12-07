@@ -1,5 +1,6 @@
 // Minimal MCP client (Streamable HTTP). Requests go through the connector's route (connectorRelay.ts). Only initialize, tools/list, tools/call and resources/read are implemented.
 
+import { onSessionCleared } from "@/lib/account/session";
 import type { ConnectorRoute } from "@/lib/connectors/connectors";
 import { connectorFetch } from "@/lib/connectors/connectorRelay";
 
@@ -41,7 +42,9 @@ type JsonRpcMessage = {
   error?: { code?: number; message?: string };
 };
 
+// Keyed by server address and access token, so sign-out clears it.
 const sessions = new Map<string, Promise<Session>>();
+onSessionCleared(() => sessions.clear());
 let nextId = 1;
 
 function sessionKey(server: McpServer): string {
