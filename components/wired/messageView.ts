@@ -23,6 +23,7 @@ import { parseQuestions } from "@/lib/messages/questions";
 import type { AnswerActivity } from "@/lib/chat/answerTools";
 import type { ArtifactChange, ArtifactData, MessageData, MessageMention, SkillDraftData } from "@/components/app/chat/Messages";
 import type { QuestionData } from "@/components/app/chat/Questions";
+import { textSize } from "@/lib/ui/formatBytes";
 
 
 export function resetTime(iso?: string | Date | null): string | null {
@@ -200,7 +201,7 @@ export function toUser(m: Message): MessageData {
         ? { src: image.data, name: image.name }
         : { id: image.id, name: image.name, opened: () => openedPhoto(image.id), open: () => openPhoto(m.chat_id, m.id, image) },
     ),
-    files: parsed.files.map((f: ChatTextFile) => ({ name: f.name, content: f.content, meta: `${Math.max(1, Math.round(f.content.length / 1024))} KB` })),
+    files: parsed.files.map((f: ChatTextFile) => ({ name: f.name, content: f.content, meta: textSize(f.content) })),
     decryptionFailed: m.decryptionFailed,
   };
 }

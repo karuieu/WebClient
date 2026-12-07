@@ -7,6 +7,7 @@ import { parseFragment, serializeOuter, type DefaultTreeAdapterMap } from "parse
 import { accountSettingKey } from "@/lib/account/session";
 import { remarkRunOnList } from "@/lib/ui/remarkRunOnList";
 import { remarkSubSup } from "@/lib/ui/remarkSubSup";
+import { codeFileLanguage, PLAIN_TEXT, type CodeLanguage } from "@/lib/ui/codeLanguages";
 
 const STORAGE_KEY = "karui_artifacts";
 const DEFAULT = true;
@@ -50,35 +51,6 @@ export interface Artifact {
   streaming?: boolean;
 }
 
-/** Code files by extension: the Prism language that colours them and the name people know it by. */
-const CODE_LANGUAGES: Record<string, { prism: string; label: string }> = {
-  py: { prism: "python", label: "Python" },
-  ts: { prism: "typescript", label: "TypeScript" },
-  tsx: { prism: "tsx", label: "TSX" },
-  js: { prism: "javascript", label: "JavaScript" },
-  jsx: { prism: "jsx", label: "JSX" },
-  mjs: { prism: "javascript", label: "JavaScript" },
-  json: { prism: "json", label: "JSON" },
-  yaml: { prism: "yaml", label: "YAML" },
-  yml: { prism: "yaml", label: "YAML" },
-  toml: { prism: "toml", label: "TOML" },
-  sh: { prism: "bash", label: "Shell" },
-  go: { prism: "go", label: "Go" },
-  rs: { prism: "rust", label: "Rust" },
-  java: { prism: "java", label: "Java" },
-  kt: { prism: "kotlin", label: "Kotlin" },
-  swift: { prism: "swift", label: "Swift" },
-  c: { prism: "c", label: "C" },
-  h: { prism: "c", label: "C" },
-  cpp: { prism: "cpp", label: "C++" },
-  cs: { prism: "csharp", label: "C#" },
-  rb: { prism: "ruby", label: "Ruby" },
-  php: { prism: "php", label: "PHP" },
-  sql: { prism: "sql", label: "SQL" },
-  css: { prism: "css", label: "CSS" },
-  txt: { prism: "text", label: "Plain text" },
-};
-
 function extensionOf(path: string): string {
   const dot = path.lastIndexOf(".");
   return dot === -1 ? "" : path.slice(dot + 1).toLowerCase();
@@ -89,15 +61,11 @@ export function artifactTypeOf(path: string): ArtifactType | null {
   const ext = extensionOf(path);
   if (ext === "md" || ext === "markdown") return "markdown";
   if (ext === "html" || ext === "htm") return "html";
-  return ext in CODE_LANGUAGES ? "code" : null;
+  return codeFileLanguage(ext) ? "code" : null;
 }
 
-export type CodeLanguage = { ext: string; prism: string; label: string };
-
-/** Unknown extensions are plain text saved as .txt. */
 export function codeLanguageOf(path: string | undefined): CodeLanguage {
-  const ext = extensionOf(path ?? "");
-  return ext in CODE_LANGUAGES ? { ext, ...CODE_LANGUAGES[ext] } : { ext: "txt", ...CODE_LANGUAGES.txt };
+  return codeFileLanguage(extensionOf(path ?? "")) ?? PLAIN_TEXT;
 }
 
 const DEFAULT_TITLE = "Document";

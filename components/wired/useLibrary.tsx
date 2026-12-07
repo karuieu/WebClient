@@ -98,9 +98,12 @@ export function useLibrary(): Omit<LibraryValue, "actions"> & {
 
   // Chats this tab has just made are listed at once; an answer the server gave before that doesn't have them yet.
   const created = React.useRef<{ chat: Chat; at: number }[]>([]);
+  const generation = React.useRef(0);
   const load = React.useCallback(async () => {
+    const attempt = ++generation.current;
     const startedAt = performance.now();
     const [c, p] = await Promise.allSettled([getChats(), getProjects()]);
+    if (attempt !== generation.current) return;
     if (p.status === "fulfilled") setProjects(p.value);
     else showError("Failed to load projects");
     if (c.status === "fulfilled") {
