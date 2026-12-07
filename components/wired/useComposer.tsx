@@ -26,6 +26,7 @@ import { readMentions, writeMentions } from "@/lib/messages/mentions";
 import { splitQuote } from "@/lib/messages/messageBlocks";
 import type { ArtifactReference } from "@/lib/messages/artifactReference";
 import { useArtifactMentions } from "@/components/wired/useArtifactMentions";
+import { textSize } from "@/lib/ui/formatBytes";
 
 const MAIN = ["fast", "smart"] as const;
 const EXTRA: { id: string; name: string; description: string }[] = [
@@ -193,7 +194,7 @@ export function useComposer({
       kind: "file" as const,
       name: f.name,
       content: f.content,
-      meta: `${Math.max(1, Math.round(f.content.length / 1024))} KB`,
+      meta: textSize(f.content),
     })),
   ];
 
