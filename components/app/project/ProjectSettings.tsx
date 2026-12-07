@@ -6,11 +6,12 @@ import { Switch } from "@/components/kit/Controls";
 import { AlertCircle, BookOpen, Layers, Plug, Sliders } from "@/components/kit/icons";
 import { Segmented } from "@/components/kit/Segmented";
 import { cx } from "@/lib/ui/cx";
+import { formatBytes } from "@/lib/ui/formatBytes";
 import { Tile } from "@/components/app/settings/ConnectorParts";
 import { ConnectorsLocked } from "@/components/app/settings/Connectors";
 import { Group, Row, SectionIntro } from "@/components/app/settings/Layout";
 import { SettingsFrame, type FrameTab } from "@/components/app/settings/SettingsFrame";
-import { UsageMeter, formatBytes, type LibraryUsage } from "@/components/app/project/Library";
+import { UsageMeter, type LibraryUsage } from "@/components/app/project/Library";
 
 export type ProjectSettingsTab = "general" | "memory" | "connectors" | "skills" | "danger";
 export type YouMode = "live" | "copy" | "off";
