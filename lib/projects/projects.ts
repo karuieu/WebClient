@@ -1,4 +1,4 @@
-import { ensureAesKey } from "@/lib/account/session";
+import { ensureAesKey, onSessionCleared } from "@/lib/account/session";
 import { decryptField, encryptField, fieldAad } from "@/lib/account/crypto";
 import { API_URL, apiFetch, failureMessage, jsonHeaders } from "@/lib/core/api";
 
@@ -332,6 +332,7 @@ export async function listProjectFiles(projectId: string): Promise<LibraryListin
 // Decrypted contents for the session, keyed by file and version — never written to
 // disk (no plaintext in localStorage or sessionStorage).
 const contentCache = new Map<string, { updatedAt: string; content: string }>();
+onSessionCleared(() => contentCache.clear());
 
 /** One request stays well under the server's 48 MiB body limit and its 200-file cap. */
 const UPLOAD_BATCH_BYTES = 16 << 20;
@@ -393,6 +394,7 @@ interface RawFileContent {
 }
 
 export async function readProjectFiles(projectId: string, files: Pick<LibraryFileMeta, "id" | "updated_at">[]): Promise<Map<string, string>> {
+  const key = await requireAesKey();
   const out = new Map<string, string>();
   const missing: string[] = [];
   for (const f of files) {
@@ -402,7 +404,6 @@ export async function readProjectFiles(projectId: string, files: Pick<LibraryFil
   }
   if (missing.length === 0) return out;
 
-  const key = await requireAesKey();
   for (let i = 0; i < missing.length; i += UPLOAD_BATCH_FILES) {
     const raw = await apiCall<RawFileContent[]>(`/api/projects/${projectId}/files/read`, {
       method: "POST",
