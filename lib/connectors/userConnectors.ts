@@ -1,7 +1,7 @@
 // Connectors and their OAuth grants stay on this device, encrypted with the account's AES key. They are never synced to the backend.
 
 import { encryptMessage, decryptMessage } from "@/lib/account/crypto";
-import { ensureAesKey, getUser, onSessionCleared } from "@/lib/account/session";
+import { getUser, onSessionCleared, requireAesKey } from "@/lib/account/session";
 import { listTools, forgetServer, type McpServer, type McpTool } from "@/lib/connectors/mcpClient";
 import { isExpiring, refreshGrant, signIn, type OAuthGrant } from "@/lib/connectors/mcpOAuth";
 import { CONNECTOR_CATALOG, isGoogleConnector, type ConnectorApi, type ConnectorInfo, type ConnectorRoute, type ConnectorSetup } from "@/lib/connectors/connectors";
@@ -55,12 +55,6 @@ function storageKey(): string | null {
   return user ? `${STORAGE_PREFIX}${user.id}` : null;
 }
 
-async function requireKey(): Promise<CryptoKey> {
-  const key = await ensureAesKey();
-  if (!key) throw new Error("Encryption key unavailable — please sign in again.");
-  return key;
-}
-
 function isConnector(value: unknown): value is UserConnector {
   const c = value as UserConnector | null;
   return !!c && typeof c.id === "string" && typeof c.name === "string" && typeof c.url === "string" && Array.isArray(c.tools);
@@ -81,7 +75,7 @@ export async function loadConnectors(options: { fresh?: boolean } = {}): Promise
   try {
     const stored = localStorage.getItem(storage);
     if (stored) {
-      const parsed: unknown = JSON.parse(await decryptMessage(await requireKey(), stored));
+      const parsed: unknown = JSON.parse(await decryptMessage(await requireAesKey(), stored));
       if (Array.isArray(parsed)) list = parsed.filter(isConnector);
     }
   } catch {
@@ -98,7 +92,7 @@ async function mutate(change: (list: UserConnector[]) => UserConnector[]): Promi
   if (!user || !storage) throw new Error("You're signed out.");
   return withLock(storage, async () => {
     const list = change(await loadConnectors({ fresh: true }));
-    const ciphertext = await encryptMessage(await requireKey(), JSON.stringify(list));
+    const ciphertext = await encryptMessage(await requireAesKey(), JSON.stringify(list));
     localStorage.setItem(storage, ciphertext);
     cache = { userId: user.id, list };
     window.dispatchEvent(new Event(CONNECTORS_UPDATED_EVENT));

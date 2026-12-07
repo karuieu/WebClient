@@ -3,7 +3,7 @@
  * The AES key never reaches the server.
  */
 
-import { ensureAesKey, getUser } from "@/lib/account/session";
+import { getUser, requireAesKey } from "@/lib/account/session";
 import { decryptField, encryptField, fieldAad, messageAad } from "@/lib/account/crypto";
 import { getProject, listProjectFiles, listProjectMemory, readProjectFiles } from "@/lib/projects/projects";
 import { saveArtifactsToLibrary } from "@/lib/projects/projectFiles";
@@ -39,7 +39,7 @@ import {
   type CompressionQuota,
 } from "@/lib/chat/compression";
 import { afterSummary, type ChatTurn, type HistoryMessage } from "@/lib/messages/conversation";
-import { HttpError, RateLimitError } from "@/lib/core/errors";
+import { statusOf } from "@/lib/core/errors";
 import {
   type ChatImage,
   type ChatTextFile,
@@ -51,18 +51,12 @@ import {
 } from "@/lib/messages/vision";
 import type { SkillReference } from "@/lib/messages/skillInvocation";
 import type { ArtifactReference } from "@/lib/messages/artifactReference";
-import { API_URL, SESSION_EXPIRED_MESSAGE, apiFetch, jsonHeaders } from "@/lib/core/api";
+import { apiJSON } from "@/lib/core/api";
 
 function requireProvider(modelId: string): ProviderId {
   const provider = getModelProvider(modelId);
   if (!provider) throw new Error(`Model "${modelId}" is not available from any provider`);
   return provider;
-}
-
-async function requireAesKey(): Promise<CryptoKey> {
-  const key = await ensureAesKey();
-  if (!key) throw new Error("Encryption key unavailable — please sign in again.");
-  return key;
 }
 
 export interface Chat {
@@ -204,50 +198,6 @@ interface RawMessage {
   created_at: string;
 }
 
-interface ApiError {
-  error: string;
-  code?: string;
-  reset_at?: string;
-}
-
-export class NotFoundError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "NotFoundError";
-  }
-}
-
-export { RateLimitError };
-
-async function apiCall<T>(endpoint: string, options: RequestInit): Promise<T> {
-  const url = `${API_URL}${endpoint}`;
-
-  try {
-    const response = await apiFetch(url, {
-      ...options,
-      headers: jsonHeaders(options),
-    });
-
-    if (!response.ok) {
-      const errorData: ApiError = await response.json().catch(() => ({
-        error: `HTTP error ${response.status} ${response.statusText}`,
-      }));
-      const message = response.status === 401 ? SESSION_EXPIRED_MESSAGE : errorData.error || `HTTP error ${response.status}`;
-      if (errorData.reset_at || errorData.code) throw new RateLimitError(message, errorData.reset_at, errorData.code);
-      throw response.status === 404 ? new NotFoundError(message) : new HttpError(message, response.status);
-    }
-
-    if (response.status === 204) {
-      return null as unknown as T;
-    }
-
-    return await response.json();
-  } catch (error) {
-    if (error instanceof Error) throw error;
-    throw new Error("Cannot reach the server. Please try again in a moment.");
-  }
-}
-
 async function decryptChat(key: CryptoKey, raw: RawChat): Promise<Chat> {
   let title = "";
   try {
@@ -316,13 +266,13 @@ async function decryptMessageRow(key: CryptoKey, raw: RawMessage): Promise<Messa
 
 export async function getChats(): Promise<Chat[]> {
   const key = await requireAesKey();
-  const raw = await apiCall<RawChat[]>("/api/chats", { method: "GET" });
+  const raw = await apiJSON<RawChat[]>("/api/chats", { method: "GET" });
   return Promise.all(raw.map((c) => decryptChat(key, c)));
 }
 
 export async function getChat(id: string): Promise<Chat> {
   const key = await requireAesKey();
-  const raw = await apiCall<RawChat>(`/api/chats/${id}`, { method: "GET" });
+  const raw = await apiJSON<RawChat>(`/api/chats/${id}`, { method: "GET" });
   return decryptChat(key, raw);
 }
 
@@ -330,7 +280,7 @@ export async function getChat(id: string): Promise<Chat> {
 export async function createChat(id: string, memoryEnabled: boolean): Promise<Chat> {
   const key = await requireAesKey();
   const encrypted_title = await encryptField(key, "New chat", fieldAad("chat-title", id));
-  const raw = await apiCall<RawChat>("/api/chats", {
+  const raw = await apiJSON<RawChat>("/api/chats", {
     method: "POST",
     body: JSON.stringify({ id, encrypted_title, memory_enabled: memoryEnabled }),
   });
@@ -343,11 +293,11 @@ export async function ensureChatModelAvailable(model: ModelType): Promise<void> 
 }
 
 export async function starChat(id: string): Promise<{ starred: boolean }> {
-  return apiCall<{ starred: boolean }>(`/api/chats/${id}/star`, { method: "PATCH" });
+  return apiJSON<{ starred: boolean }>(`/api/chats/${id}/star`, { method: "PATCH" });
 }
 
 export async function setChatMemory(id: string, enabled: boolean): Promise<{ memory_enabled: boolean }> {
-  const saved = await apiCall<{ memory_enabled: boolean }>(`/api/chats/${id}/memory`, {
+  const saved = await apiJSON<{ memory_enabled: boolean }>(`/api/chats/${id}/memory`, {
     method: "PATCH",
     body: JSON.stringify({ memory_enabled: enabled }),
   });
@@ -358,7 +308,7 @@ export async function setChatMemory(id: string, enabled: boolean): Promise<{ mem
 export async function renameChat(id: string, title: string): Promise<Chat> {
   const key = await requireAesKey();
   const encrypted_title = await encryptField(key, title, fieldAad("chat-title", id));
-  const raw = await apiCall<RawChat>(`/api/chats/${id}`, {
+  const raw = await apiJSON<RawChat>(`/api/chats/${id}`, {
     method: "PATCH",
     body: JSON.stringify({ encrypted_title }),
   });
@@ -369,11 +319,11 @@ export async function renameChat(id: string, title: string): Promise<Chat> {
 export async function setChatBrief(id: string, brief: string): Promise<void> {
   const key = await requireAesKey();
   const encrypted_brief = brief ? await encryptField(key, brief, fieldAad("chat-brief", id)) : "";
-  await apiCall<void>(`/api/chats/${id}/brief`, { method: "PATCH", body: JSON.stringify({ encrypted_brief }) });
+  await apiJSON<void>(`/api/chats/${id}/brief`, { method: "PATCH", body: JSON.stringify({ encrypted_brief }) });
 }
 
 export async function deleteChat(id: string): Promise<void> {
-  await apiCall<void>(`/api/chats/${id}`, { method: "DELETE" });
+  await apiJSON<void>(`/api/chats/${id}`, { method: "DELETE" });
   chatChanged(id);
   forgetPhotos(id);
 }
@@ -386,7 +336,7 @@ export async function loadChat(id: string): Promise<OpenedChat> {
       return { chat, messages };
     });
   } catch (error) {
-    if (error instanceof NotFoundError) {
+    if (statusOf(error) === 404) {
       chatChanged(id);
       forgetPhotos(id);
     }
@@ -396,7 +346,7 @@ export async function loadChat(id: string): Promise<OpenedChat> {
 
 export async function getMessages(chatId: string): Promise<Message[]> {
   const key = await requireAesKey();
-  const raw = await apiCall<RawMessage[]>(`/api/chats/${chatId}/messages`, { method: "GET" });
+  const raw = await apiJSON<RawMessage[]>(`/api/chats/${chatId}/messages`, { method: "GET" });
   return Promise.all(raw.map((m) => decryptMessageRow(key, m)));
 }
 
@@ -405,7 +355,7 @@ export async function readChatMessages(chatIds: string[]): Promise<Map<string, M
   const out = new Map<string, Message[]>();
   let pending = chatIds;
   while (pending.length) {
-    const res = await apiCall<{ chats: { chat_id: string; messages: RawMessage[] }[]; skipped: string[] }>("/api/chats/messages/read", {
+    const res = await apiJSON<{ chats: { chat_id: string; messages: RawMessage[] }[]; skipped: string[] }>("/api/chats/messages/read", {
       method: "POST",
       body: JSON.stringify({ chat_ids: pending }),
     });
@@ -418,7 +368,7 @@ export async function readChatMessages(chatIds: string[]): Promise<Map<string, M
 
 // Message positions without decrypting content, so long chats skip AES-GCM work. A retry variant takes its group's position.
 async function getMessagePositions(chatId: string): Promise<Map<string, number>> {
-  const raw = await apiCall<RawMessage[]>(`/api/chats/${chatId}/messages`, { method: "GET" });
+  const raw = await apiJSON<RawMessage[]>(`/api/chats/${chatId}/messages`, { method: "GET" });
   const groupStart = new Map<string, number>();
   const positions = new Map<string, number>();
   raw.forEach((m, i) => {
@@ -480,7 +430,7 @@ async function appendMessages(
     return form;
   };
   const persist = async (): Promise<Message[]> => {
-    const raw = await apiCall<RawMessage[]>(`/api/chats/${chatId}/messages/batch`, { method: "POST", body: requestBody() });
+    const raw = await apiJSON<RawMessage[]>(`/api/chats/${chatId}/messages/batch`, { method: "POST", body: requestBody() });
     const saved = await Promise.all(raw.map((r) => decryptMessageRow(key, r)));
     for (const photo of sealedPhotos) photo.remember();
     chatChanged(chatId, (entry) => ({ ...entry, messages: [...entry.messages.filter((m) => !discard.includes(m.id)), ...saved] }));
@@ -926,7 +876,7 @@ export async function retryMessage(
   const saved = inProject ? response : resolveChatArtifacts(response, history);
 
   if (!origVariantGroup) {
-    await apiCall<void>(`/api/chats/${chatId}/messages/${origAssistantId}/variant`, {
+    await apiJSON<void>(`/api/chats/${chatId}/messages/${origAssistantId}/variant`, {
       method: "PATCH",
       body: JSON.stringify({ variant_group: variantGroup }),
     });
@@ -958,7 +908,7 @@ export interface BillingStatus {
 }
 
 export async function getBillingStatus(signal?: AbortSignal): Promise<BillingStatus> {
-  return apiCall<BillingStatus>("/api/billing/status", { method: "GET", signal });
+  return apiJSON<BillingStatus>("/api/billing/status", { method: "GET", signal });
 }
 
 /** USD nanos per token, which reads as thousandths of a dollar per 1M tokens. */
@@ -978,8 +928,8 @@ export interface ModelRate {
 // The rates the backend charges for the chat models of the user's plan and for the helper that runs memory and summaries.
 export async function getModelRates(signal?: AbortSignal): Promise<ModelRate[]> {
   const [catalog, helpers] = await Promise.all([
-    apiCall<{ models: { id: string; provider_rates?: Partial<Record<ProviderId, TokenRates>> }[] }>("/api/ai/models", { method: "GET", signal }),
-    apiCall<{ models: Partial<Record<ProviderId, { model: string; rates: TokenRates }>> }>("/api/ai/helper-models", { method: "GET", signal }),
+    apiJSON<{ models: { id: string; provider_rates?: Partial<Record<ProviderId, TokenRates>> }[] }>("/api/ai/models", { method: "GET", signal }),
+    apiJSON<{ models: Partial<Record<ProviderId, { model: string; rates: TokenRates }>> }>("/api/ai/helper-models", { method: "GET", signal }),
   ]);
   const rates: ModelRate[] = catalog.models.flatMap((m) => {
     const provider = getModelProvider(m.id);

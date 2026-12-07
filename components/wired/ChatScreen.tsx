@@ -10,7 +10,6 @@ import {
   invalidateSummaryForMessage,
   loadChat,
   MessageSaveError,
-  NotFoundError,
   readReferencedArtifact,
   setChatMemory,
   type Message,
@@ -18,7 +17,7 @@ import {
 import type { ModelType } from "@/lib/models/catalog";
 import type { CompressionOutcome, CompressionQuota } from "@/lib/chat/compression";
 import { visibleMessages } from "@/lib/messages/conversation";
-import { StoppedError } from "@/lib/core/errors";
+import { StoppedError, statusOf } from "@/lib/core/errors";
 import { clearChatStream, getChatStream, startRetryStream, startSaveStream, startSendStream, stopChatStream, subscribeChatStream, unsavedUserMessage } from "@/lib/chat/chatStream";
 import { openedChat } from "@/lib/chat/openedChats";
 import { registerDraftRescue } from "@/lib/ui/draftRescue";
@@ -239,7 +238,7 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
       },
       (error: unknown) => {
         if (cancelled) return;
-        if (error instanceof NotFoundError) {
+        if (statusOf(error) === 404) {
           setMissing(true);
           return;
         }

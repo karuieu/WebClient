@@ -15,7 +15,6 @@ import {
   listFileVersions,
   listProjectFiles,
   listProjectMemory,
-  ProjectApiError,
   readFileVersion,
   readProjectFiles,
   unassignChatFromProject,
@@ -34,6 +33,7 @@ import { useToast } from "@/components/Toast";
 import type { HeaderProject } from "@/components/app/chat/ChatView";
 import { ConfirmDeleteDialog } from "@/components/app/Dialogs";
 import { deletionErrorText } from "@/lib/core/api";
+import { statusOf } from "@/lib/core/errors";
 import { AddChatsDialog } from "@/components/app/ProjectDialogs";
 import { AddToLibraryDialog, type ContextSelection, type LibraryFile } from "@/components/app/project/Library";
 import type { FileVersionItem, FileVersionsProps } from "@/components/app/project/FileVersions";
@@ -112,7 +112,7 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
         setLoadFailed(false);
       })
       .catch((error) => {
-        if (error instanceof ProjectApiError && error.status === 404) {
+        if (statusOf(error) === 404) {
           showError("This project doesn't exist anymore");
           router.replace("/projects");
         } else setLoadFailed(true);
@@ -226,7 +226,7 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
   const openMemory = (f: ProjectMemoryFile) =>
     setOpen({ kind: "memory", file: { id: f.id, name: f.name, description: f.description, content: f.content, fromYou: project?.settings.youCopyIds.includes(f.id) } });
 
-  const conflict = (error: unknown) => error instanceof ProjectApiError && error.status === 409;
+  const conflict = (error: unknown) => statusOf(error) === 409;
 
   // `restart` starts the editor afresh, for content replaced outside it (a restored version).
   const showSaved = (meta: LibraryFileMeta, content?: string, restart = false) => {

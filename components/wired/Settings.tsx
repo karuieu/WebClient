@@ -7,7 +7,7 @@ import { PRICING_URL } from "@/app/siteUrl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/components/SessionProvider";
 import { useToast } from "@/components/Toast";
-import { API_URL, NotConfirmedError, apiFetch, jsonHeaders } from "@/lib/core/api";
+import { NotConfirmedError, apiJSON } from "@/lib/core/api";
 import { updateUser } from "@/lib/account/session";
 import {
   changePassword,
@@ -68,13 +68,6 @@ import {
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || undefined;
 const COMMIT = process.env.NEXT_PUBLIC_COMMIT;
 const BUILD_COMMIT = COMMIT ? { hash: COMMIT.slice(0, 7), url: `https://github.com/karuieu/WebClient/commit/${COMMIT}` } : undefined;
-
-async function billingCall<T>(path: string, method: "GET" | "POST" = "GET", body?: object): Promise<T> {
-  const resp = await apiFetch(`${API_URL}${path}`, { method, headers: jsonHeaders({ method }), body: body && JSON.stringify(body) });
-  const data = await resp.json().catch(() => ({}));
-  if (!resp.ok) throw new Error(data.error || "Something went wrong. Please try again.");
-  return data as T;
-}
 
 function GeneralSection({ onOpenInstructions }: { onOpenInstructions: () => void }) {
   const { user } = useSession();
@@ -163,9 +156,9 @@ function UsageSection({ onUpgrade }: { onUpgrade: () => void }) {
   const buyCredits = async (amountUSD: number) => {
     setBuying(true);
     try {
-      const { checkout_url } = await billingCall<{ checkout_url?: string }>("/api/billing/credits/checkout", "POST", {
-        amount_usd: amountUSD,
-        start_now: true,
+      const { checkout_url } = await apiJSON<{ checkout_url?: string }>("/api/billing/credits/checkout", {
+        method: "POST",
+        body: JSON.stringify({ amount_usd: amountUSD, start_now: true }),
       });
       if (!checkout_url) throw new Error("Couldn't open the payment page. Please try again.");
       window.location.href = checkout_url;
@@ -308,7 +301,7 @@ function BillingSection() {
   const paid = plan !== "free";
 
   React.useEffect(() => {
-    billingCall<Subscription>("/api/billing/subscription")
+    apiJSON<Subscription>("/api/billing/subscription")
       .then(setSubscription)
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -317,7 +310,7 @@ function BillingSection() {
   const change = async (kind: "cancel" | "reactivate") => {
     setBusy(kind);
     try {
-      await billingCall(`/api/billing/${kind}`, "POST");
+      await apiJSON<void>(`/api/billing/${kind}`, { method: "POST" });
       showSuccess(kind === "cancel" ? "Plan cancelled. You keep it until the end of this billing period." : "Welcome back. Your plan will renew as usual.");
       await refreshUser().catch(() => {});
     } catch (error) {
@@ -344,7 +337,7 @@ function BillingSection() {
         // Open the tab synchronously so popup blockers treat it as user-initiated.
         const tab = window.open("about:blank", "_blank");
         try {
-          const { portal_url } = await billingCall<{ portal_url?: string }>("/api/billing/portal");
+          const { portal_url } = await apiJSON<{ portal_url?: string }>("/api/billing/portal");
           if (!portal_url) throw new Error("Failed to open the billing portal");
           if (tab) {
             tab.opener = null;
