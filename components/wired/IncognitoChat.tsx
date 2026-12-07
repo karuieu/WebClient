@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { INCOGNITO_CHAT_ID, sendIncognitoMessage, type Message, type ModelType } from "@/lib/chat/chat";
+import { INCOGNITO_CHAT_ID, sendIncognitoMessage, type Message } from "@/lib/chat/chat";
+import type { ModelType } from "@/lib/models/catalog";
 import { StoppedError } from "@/lib/core/errors";
 import type { FirstMessage } from "@/lib/ui/handoff";
 import { clearQuoted, markQuoted } from "@/lib/messages/quotedHighlight";
@@ -34,7 +35,7 @@ export function IncognitoChat({ first, halloween }: { first: FirstMessage; hallo
   const composer = useComposer({ onSubmit: () => submit(), fixedModel: true });
   const { restore: restoreComposer, setWebSearch: setComposerWebSearch, setModel: setComposerModel } = composer;
   const streaming = stream !== null;
-  const model = composer.model as ModelType;
+  const model = composer.model;
 
   React.useEffect(() => clearQuoted, []);
 

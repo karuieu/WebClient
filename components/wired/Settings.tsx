@@ -36,6 +36,7 @@ import { getChatTitleMode, setChatTitleMode, type ChatTitleMode } from "@/lib/ch
 import { getArtifactsEnabled, setArtifactsEnabled } from "@/lib/artifacts/artifacts";
 import { getTabNamesEnabled, setTabNamesEnabled } from "@/lib/ui/tabTitle";
 import { HELPER_PROVIDER, PROVIDERS, getProviderSettings, setProviderSettings, type ProviderSettings } from "@/lib/models/providers";
+import { HELPER_MODEL, modelFacts, TIER_NAMES } from "@/lib/models/catalog";
 import {
   getMemorySettings,
   getPendingMemoryChats,
@@ -130,10 +131,9 @@ function GeneralSection({ onOpenInstructions }: { onOpenInstructions: () => void
 
 const CREDIT_AMOUNTS = [5, 10, 25, 50] as const;
 
-const TIER_NAMES: Record<string, string> = { fast: "Light", smart: "Heavy" };
-
 function rateRow({ model, provider, helper, rates }: ModelRate): RateRow {
-  const role = helper ? "Memory and summaries" : TIER_NAMES[model];
+  const tier = modelFacts(model)?.tier;
+  const role = helper ? "Memory and summaries" : tier && tier !== "more" ? TIER_NAMES[tier] : undefined;
   return {
     key: `${helper ? "helper" : "chat"}:${model}:${provider}`,
     name: modelName(model, provider),
@@ -282,7 +282,7 @@ function MemorySection({ onOpenFiles }: { onOpenFiles: () => void }) {
   );
 }
 
-const HELPER = { name: PROVIDERS[HELPER_PROVIDER].name, model: "Gemma 4 31B", links: PROVIDERS[HELPER_PROVIDER].links };
+const HELPER = { name: PROVIDERS[HELPER_PROVIDER].name, model: HELPER_MODEL.name, links: PROVIDERS[HELPER_PROVIDER].links };
 
 function ProvidersSection() {
   const [settings, setSettings] = React.useState<ProviderSettings>(() => getProviderSettings());

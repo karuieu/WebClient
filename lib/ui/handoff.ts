@@ -1,6 +1,6 @@
 import { getUser, onSessionCleared } from "@/lib/account/session";
 import type { ChatImage, ChatTextFile } from "@/lib/messages/vision";
-import type { ModelType } from "@/lib/chat/chat";
+import type { ModelType } from "@/lib/models/catalog";
 import type { SkillReference } from "@/lib/messages/skillInvocation";
 import type { ArtifactReference } from "@/lib/messages/artifactReference";
 

@@ -6,8 +6,8 @@ import {
   MessageSaveError,
   setChatBrief,
   type Message,
-  type ModelType,
 } from "@/lib/chat/chat";
+import type { ModelType } from "@/lib/models/catalog";
 import { type HistoryMessage } from "@/lib/messages/conversation";
 import { maybeAutoMemory } from "@/lib/chat/memory";
 import { packMessageContent, type ChatImage, type ChatTextFile } from "@/lib/messages/vision";

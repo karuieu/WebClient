@@ -5,6 +5,7 @@ import { withoutMetadata } from "@/lib/messages/imageMetadata";
 import { parseSkillReference, type SkillReference } from "@/lib/messages/skillInvocation";
 import { parseArtifactReferences, type ArtifactReference } from "@/lib/messages/artifactReference";
 import type { ModelImage } from "@/lib/messages/context";
+import { modelFacts } from "@/lib/models/catalog";
 
 export interface ChatImage {
 
@@ -76,11 +77,8 @@ export async function fileToChatTextFile(file: File): Promise<ChatTextFile> {
   return { name: file.name, content };
 }
 
-// Models with image input. Keep in sync with the live catalogues. Heavy and GLM 5.3 Uncensored are text only.
-const IMAGE_MODELS = new Set<string>(["fast", "glm-flash", "deepseek-uncensored"]);
-
 export function modelSupportsImages(modelId: string): boolean {
-  return IMAGE_MODELS.has(modelId);
+  return modelFacts(modelId)?.images ?? false;
 }
 
 export const IMAGES_UNSUPPORTED_NOTE = "This model can't read images. Change the model to send one.";
