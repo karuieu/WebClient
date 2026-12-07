@@ -172,7 +172,7 @@ export const SESSION_EXPIRED_MESSAGE = "Your session has expired. Please sign in
 /** A failed API response as an HttpError: the server's own text, or the expired-session text when the session ended. */
 async function responseError(url: URL, response: Response): Promise<HttpError> {
   const data = (await response.json().catch(() => ({}))) as { error?: string; code?: string; reset_at?: string };
-  const message = sessionEnded(url, response) ? SESSION_EXPIRED_MESSAGE : data.error || `HTTP error ${response.status} ${response.statusText}`;
+  const message = sessionEnded(url, response) ? SESSION_EXPIRED_MESSAGE : data.error || "Something went wrong. Please try again.";
   return new HttpError(message, response.status, { code: data.code, resetAt: data.reset_at });
 }
 
