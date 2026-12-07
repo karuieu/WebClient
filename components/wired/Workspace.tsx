@@ -7,7 +7,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/components/SessionProvider";
 import { useToast } from "@/components/Toast";
 import { apiJSON, deletionErrorText } from "@/lib/core/api";
-import { CUSTOM_INSTRUCTIONS_MAX_CHARS, getCustomInstructionsDoc, saveCustomInstructions } from "@/lib/chat/customInstructions";
+import {
+  CUSTOM_INSTRUCTIONS_MAX_CHARS,
+  getCustomInstructionsDoc,
+  saveCustomInstructions,
+  type UserCustomInstructions,
+} from "@/lib/chat/customInstructions";
 import {
   createMemoryCategory,
   createMemoryFile,
@@ -67,27 +72,30 @@ function startChat(router: ReturnType<typeof useRouter>, draft: string): void {
 
 function InstructionsSection() {
   const { showSuccess, showError } = useToast();
-  const [instructions, setInstructions] = React.useState("");
+  const [doc, setDoc] = React.useState<UserCustomInstructions | null>(null);
+  const [loadError, setLoadError] = React.useState<string>();
   const [saving, setSaving] = React.useState(false);
 
   React.useEffect(() => {
     getCustomInstructionsDoc()
-      .then((doc) => setInstructions(doc.content))
-      .catch(() => {});
+      .then(setDoc)
+      .catch((error: unknown) => setLoadError(error instanceof Error ? error.message : "Couldn't load your instructions."));
   }, []);
 
   return (
     <InstructionsSettings
-      instructions={instructions}
+      instructions={doc?.content ?? null}
+      loadError={loadError}
       max={CUSTOM_INSTRUCTIONS_MAX_CHARS}
       saving={saving}
       onSave={async (text) => {
+        if (!doc) return;
         setSaving(true);
         try {
-          setInstructions((await saveCustomInstructions(text)).content);
+          setDoc(await saveCustomInstructions(text, doc.updatedAt));
           showSuccess("Instructions saved");
-        } catch {
-          showError("Failed to save instructions");
+        } catch (error) {
+          showError(error instanceof Error ? error.message : "Failed to save instructions");
         } finally {
           setSaving(false);
         }
