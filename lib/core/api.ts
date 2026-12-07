@@ -3,6 +3,8 @@
  * startup.   Allow the localhost fallback only for development.
  */
 
+import { HttpError } from "@/lib/core/errors";
+
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
 
 export const IS_PRODUCTION_BUILD = process.env.NODE_ENV === "production";
@@ -167,20 +169,21 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
 
 export const SESSION_EXPIRED_MESSAGE = "Your session has expired. Please sign in again.";
 
-/** What to show for a failed API response: the server's own text, or the expired-session text when it rejected the session. */
-export async function failureMessage(response: Response): Promise<string> {
-  if (response.status === 401) return SESSION_EXPIRED_MESSAGE;
-  const data = (await response.json().catch(() => ({}))) as { error?: string };
-  return data.error || `HTTP error ${response.status} ${response.statusText}`;
+/** A failed API response as an HttpError: the server's own text, or the expired-session text when the session ended. */
+async function responseError(url: URL, response: Response): Promise<HttpError> {
+  const data = (await response.json().catch(() => ({}))) as { error?: string; code?: string; reset_at?: string };
+  const message = sessionEnded(url, response) ? SESSION_EXPIRED_MESSAGE : data.error || `HTTP error ${response.status} ${response.statusText}`;
+  return new HttpError(message, response.status, { code: data.code, resetAt: data.reset_at });
 }
 
-/** A JSON call to our API that throws the server's error message. */
+/** A JSON call to our API that throws an HttpError with the server's message. */
 export async function apiJSON<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const response = await apiFetch(`${API_URL}${endpoint}`, {
+  const url = `${API_URL}${endpoint}`;
+  const response = await apiFetch(url, {
     ...options,
     headers: jsonHeaders(options),
   });
-  if (!response.ok) throw new Error(await failureMessage(response));
+  if (!response.ok) throw await responseError(new URL(url), response);
   if (response.status === 204) return null as unknown as T;
   return response.json();
 }

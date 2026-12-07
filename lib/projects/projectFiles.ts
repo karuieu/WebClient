@@ -5,12 +5,12 @@ import { extractPdfText } from "@/lib/projects/pdfText";
 import {
   keepFileVersion,
   listProjectFiles,
-  ProjectApiError,
   readProjectFiles,
   updateProjectFile,
   uploadProjectFiles,
   type LibraryFileMeta,
 } from "@/lib/projects/projects";
+import { statusOf } from "@/lib/core/errors";
 
 export interface LibraryIndexEntry {
   id: string;
@@ -113,8 +113,9 @@ export function previewOf(content: string): string {
 }
 
 function failureReason(error: unknown): string {
-  if (error instanceof ProjectApiError && error.status === 409) return "the file changed in the meantime";
-  if (error instanceof ProjectApiError && error.status === 507) return "the Library is full";
+  const status = statusOf(error);
+  if (status === 409) return "the file changed in the meantime";
+  if (status === 507) return "the Library is full";
   return "it couldn't be saved";
 }
 

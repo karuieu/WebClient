@@ -1,16 +1,8 @@
-// Keeps HTTP helpers independent of chat to avoid a circular dependency.
-
-import { ensureAesKey } from "@/lib/account/session";
+import { requireAesKey } from "@/lib/account/session";
 import { decryptField, encryptField, fieldAad } from "@/lib/account/crypto";
 import { apiJSON } from "@/lib/core/api";
 
 export const CUSTOM_INSTRUCTIONS_MAX_CHARS = 2000;
-
-async function requireAesKey(): Promise<CryptoKey> {
-  const key = await ensureAesKey();
-  if (!key) throw new Error("Encryption key unavailable — please sign in again.");
-  return key;
-}
 
 export interface UserCustomInstructions {
   content: string;

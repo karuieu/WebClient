@@ -1,6 +1,6 @@
 // Advanced Memory System: memory is organised into categories and files, all encrypted in the browser. The server holds ciphertext and cursors for processed chats. This module must not import ./chat (chat.ts imports it), so it has its own HTTP helpers.
 
-import { accountSettingKey, ensureAesKey, getUser } from "@/lib/account/session";
+import { accountSettingKey, getUser, requireAesKey } from "@/lib/account/session";
 import { decryptField, encryptField, fieldAad, messageAad, type FieldKind } from "@/lib/account/crypto";
 import { parseMessageContent } from "@/lib/messages/vision";
 import {
@@ -70,12 +70,6 @@ export function setMemorySettings(patch: Partial<MemorySettings>): MemorySetting
     window.localStorage.setItem(accountSettingKey(SETTINGS_KEY), JSON.stringify(next));
   } catch {}
   return next;
-}
-
-async function requireAesKey(): Promise<CryptoKey> {
-  const key = await ensureAesKey();
-  if (!key) throw new Error("Encryption key unavailable — please sign in again.");
-  return key;
 }
 
 export interface MemoryFile {

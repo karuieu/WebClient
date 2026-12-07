@@ -2,7 +2,7 @@ import type { AttestationReport, ReceiptEnvelope, WorkloadKeyset } from "@phala/
 import { onSessionCleared } from "@/lib/account/session";
 import { API_URL, apiFetch, assertProxiedAPIURL } from "@/lib/core/api";
 import { CALL_DRAIN_LIMIT_MS, createLoopGuard, REPETITION_NOTICE, type StopAt } from "@/lib/messages/repetition";
-import { RateLimitError, StoppedError, UnverifiedAnswerError } from "@/lib/core/errors";
+import { HttpError, StoppedError, UnverifiedAnswerError } from "@/lib/core/errors";
 import { STOPPED_NOTICE } from "@/lib/messages/messageBlocks";
 import { toHex } from "@/lib/enclave/hex";
 import { parseToolResponse, withToolInstructions, type JsonTool, type ToolResponse } from "@/lib/enclave/jsonTools";
@@ -218,7 +218,7 @@ async function throwForStatus(response: Response, sealed: SealedRequest): Promis
     reset_at?: string;
   };
   const message = (typeof data.error === "string" ? data.error : data.error?.message) || `HTTP error ${response.status}`;
-  throw data.code || data.reset_at ? new RateLimitError(message, data.reset_at, data.code) : new Error(message);
+  throw new HttpError(message, response.status, { code: data.code, resetAt: data.reset_at });
 }
 
 // Phala re-verifies a host before its old session expires, so a pin can go stale between two sends. Nothing was

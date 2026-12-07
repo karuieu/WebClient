@@ -1,28 +1,23 @@
-/** A failed API response that keeps its status, so the UI can tell an expired session from other failures. */
+/**
+ * A failed API response that keeps its status, so the UI can tell an expired session from other failures.
+ * `code` and `resetAt` come from the server's error body, which names a reached limit and when it resets.
+ */
 export class HttpError extends Error {
   readonly status: number;
+  readonly code?: string;
+  readonly resetAt?: string;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, limit: { code?: string; resetAt?: string } = {}) {
     super(message);
     this.name = "HttpError";
     this.status = status;
-  }
-}
-
-export class RateLimitError extends Error {
-  resetAt?: string;
-  code?: string;
-
-  constructor(message: string, resetAt?: string, code?: string) {
-    super(message);
-    this.name = "RateLimitError";
-    this.resetAt = resetAt;
-    this.code = code;
+    this.code = limit.code;
+    this.resetAt = limit.resetAt;
   }
 }
 
 export function limitOf(error: unknown): { code?: string; resetAt?: string } {
-  return error instanceof RateLimitError ? { code: error.code, resetAt: error.resetAt } : {};
+  return error instanceof HttpError ? { code: error.code, resetAt: error.resetAt } : {};
 }
 
 export function statusOf(error: unknown): number | undefined {

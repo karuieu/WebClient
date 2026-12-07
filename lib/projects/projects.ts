@@ -1,32 +1,6 @@
-import { ensureAesKey, onSessionCleared } from "@/lib/account/session";
+import { onSessionCleared, requireAesKey } from "@/lib/account/session";
 import { decryptField, encryptField, fieldAad } from "@/lib/account/crypto";
-import { API_URL, apiFetch, failureMessage, jsonHeaders } from "@/lib/core/api";
-
-async function requireAesKey(): Promise<CryptoKey> {
-  const key = await ensureAesKey();
-  if (!key) throw new Error("Encryption key unavailable — please sign in again.");
-  return key;
-}
-
-/** An API error with its HTTP status, so callers can tell a conflict (409) or a full Library (507). */
-export class ProjectApiError extends Error {
-  constructor(
-    message: string,
-    readonly status: number
-  ) {
-    super(message);
-  }
-}
-
-async function apiCall<T>(endpoint: string, options: RequestInit): Promise<T> {
-  const response = await apiFetch(`${API_URL}${endpoint}`, {
-    ...options,
-    headers: jsonHeaders(options),
-  });
-  if (!response.ok) throw new ProjectApiError(await failureMessage(response), response.status);
-  if (response.status === 204) return null as unknown as T;
-  return response.json();
-}
+import { apiJSON } from "@/lib/core/api";
 
 async function safeDecrypt(key: CryptoKey, value: string, aad: string): Promise<string> {
   if (!value) return "";
@@ -121,13 +95,13 @@ async function decryptProject(key: CryptoKey, raw: RawProject): Promise<Project>
 
 export async function getProjects(): Promise<Project[]> {
   const key = await requireAesKey();
-  const raw = await apiCall<RawProject[]>("/api/projects", { method: "GET" });
+  const raw = await apiJSON<RawProject[]>("/api/projects", { method: "GET" });
   return Promise.all(raw.map((p) => decryptProject(key, p)));
 }
 
 export async function getProject(id: string): Promise<Project> {
   const key = await requireAesKey();
-  const raw = await apiCall<RawProject>(`/api/projects/${id}`, { method: "GET" });
+  const raw = await apiJSON<RawProject>(`/api/projects/${id}`, { method: "GET" });
   return decryptProject(key, raw);
 }
 
@@ -144,7 +118,7 @@ export async function createProject(name: string, goal: string): Promise<Project
     encryptField(key, goal, fieldAad("project-description", id)),
     encryptField(key, JSON.stringify(DEFAULT_PROJECT_SETTINGS), fieldAad("project-settings", id)),
   ]);
-  const raw = await apiCall<RawProject>("/api/projects", {
+  const raw = await apiJSON<RawProject>("/api/projects", {
     method: "POST",
     body: JSON.stringify({ id, encrypted_name, encrypted_goal, encrypted_settings }),
   });
@@ -162,29 +136,29 @@ export async function updateProject(
   if (patch.settings !== undefined) {
     body.encrypted_settings = await encryptField(key, JSON.stringify(patch.settings), fieldAad("project-settings", id));
   }
-  const raw = await apiCall<RawProject>(`/api/projects/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+  const raw = await apiJSON<RawProject>(`/api/projects/${id}`, { method: "PATCH", body: JSON.stringify(body) });
   const project = await decryptProject(key, raw);
   notifyProject(id);
   return project;
 }
 
 export async function starProject(id: string): Promise<{ starred: boolean }> {
-  return apiCall<{ starred: boolean }>(`/api/projects/${id}/star`, { method: "PATCH" });
+  return apiJSON<{ starred: boolean }>(`/api/projects/${id}/star`, { method: "PATCH" });
 }
 
 export async function deleteProject(id: string): Promise<void> {
-  return apiCall<void>(`/api/projects/${id}`, { method: "DELETE" });
+  return apiJSON<void>(`/api/projects/${id}`, { method: "DELETE" });
 }
 
 export async function assignChatToProject(projectId: string, chatId: string): Promise<void> {
-  return apiCall<void>(`/api/projects/${projectId}/chats`, {
+  return apiJSON<void>(`/api/projects/${projectId}/chats`, {
     method: "POST",
     body: JSON.stringify({ chat_id: chatId }),
   });
 }
 
 export async function unassignChatFromProject(projectId: string, chatId: string): Promise<void> {
-  return apiCall<void>(`/api/projects/${projectId}/chats/${chatId}`, { method: "DELETE" });
+  return apiJSON<void>(`/api/projects/${projectId}/chats/${chatId}`, { method: "DELETE" });
 }
 
 export interface ProjectMemoryFile {
@@ -230,14 +204,14 @@ function notifyMemory(projectId: string) {
 
 export async function listProjectMemory(projectId: string): Promise<ProjectMemoryFile[]> {
   const key = await requireAesKey();
-  const raw = await apiCall<RawMemoryFile[]>(`/api/projects/${projectId}/memory`, { method: "GET" });
+  const raw = await apiJSON<RawMemoryFile[]>(`/api/projects/${projectId}/memory`, { method: "GET" });
   return Promise.all(raw.map((f) => decryptMemoryFile(key, f)));
 }
 
 export async function createProjectMemoryFile(projectId: string, name: string, description: string, content: string): Promise<ProjectMemoryFile> {
   const key = await requireAesKey();
   const id = crypto.randomUUID();
-  const raw = await apiCall<RawMemoryFile>(`/api/projects/${projectId}/memory`, {
+  const raw = await apiJSON<RawMemoryFile>(`/api/projects/${projectId}/memory`, {
     method: "POST",
     body: JSON.stringify({ id, ...(await encryptMemoryFile(key, projectId, id, name, description, content)) }),
   });
@@ -254,7 +228,7 @@ export async function updateProjectMemoryFile(
   expectedUpdatedAt?: string
 ): Promise<ProjectMemoryFile> {
   const key = await requireAesKey();
-  const raw = await apiCall<RawMemoryFile>(`/api/projects/${projectId}/memory/${fileId}`, {
+  const raw = await apiJSON<RawMemoryFile>(`/api/projects/${projectId}/memory/${fileId}`, {
     method: "PATCH",
     body: JSON.stringify({
       ...(await encryptMemoryFile(key, projectId, fileId, name, description, content)),
@@ -266,7 +240,7 @@ export async function updateProjectMemoryFile(
 }
 
 export async function deleteProjectMemoryFile(projectId: string, fileId: string): Promise<void> {
-  await apiCall<void>(`/api/projects/${projectId}/memory/${fileId}`, { method: "DELETE" });
+  await apiJSON<void>(`/api/projects/${projectId}/memory/${fileId}`, { method: "DELETE" });
   notifyMemory(projectId);
 }
 
@@ -320,7 +294,7 @@ function notifyFiles(projectId: string) {
 
 export async function listProjectFiles(projectId: string): Promise<LibraryListing> {
   const key = await requireAesKey();
-  const raw = await apiCall<RawLibraryListing>(`/api/projects/${projectId}/files`, { method: "GET" });
+  const raw = await apiJSON<RawLibraryListing>(`/api/projects/${projectId}/files`, { method: "GET" });
   return {
     files: await Promise.all(raw.files.map((f) => decryptLibraryFile(key, projectId, f))),
     project: raw.project,
@@ -360,7 +334,7 @@ export async function uploadProjectFiles(
 
   const send = async () => {
     if (batch.length === 0) return;
-    await apiCall<unknown>(`/api/projects/${projectId}/files`, { method: "POST", body: JSON.stringify({ files: batch }) });
+    await apiJSON<unknown>(`/api/projects/${projectId}/files`, { method: "POST", body: JSON.stringify({ files: batch }) });
     done += batch.length;
     batch = [];
     batchBytes = 0;
@@ -405,7 +379,7 @@ export async function readProjectFiles(projectId: string, files: Pick<LibraryFil
   if (missing.length === 0) return out;
 
   for (let i = 0; i < missing.length; i += UPLOAD_BATCH_FILES) {
-    const raw = await apiCall<RawFileContent[]>(`/api/projects/${projectId}/files/read`, {
+    const raw = await apiJSON<RawFileContent[]>(`/api/projects/${projectId}/files/read`, {
       method: "POST",
       body: JSON.stringify({ ids: missing.slice(i, i + UPLOAD_BATCH_FILES) }),
     });
@@ -433,7 +407,7 @@ export async function updateProjectFile(
     encryptField(key, preview, fieldAad("project-file-preview", projectId, file.id)),
     encryptField(key, content, fieldAad("project-file-content", projectId, file.id)),
   ]);
-  const raw = await apiCall<RawLibraryFile>(`/api/projects/${projectId}/files/${file.id}`, {
+  const raw = await apiJSON<RawLibraryFile>(`/api/projects/${projectId}/files/${file.id}`, {
     method: "PATCH",
     body: JSON.stringify({ encrypted_preview, encrypted_content, expected_updated_at: file.updated_at, keep_version: keepVersion }),
   });
@@ -444,7 +418,7 @@ export async function updateProjectFile(
 
 export async function deleteProjectFiles(projectId: string, ids: string[]): Promise<void> {
   for (let i = 0; i < ids.length; i += UPLOAD_BATCH_FILES) {
-    await apiCall<void>(`/api/projects/${projectId}/files/delete`, {
+    await apiJSON<void>(`/api/projects/${projectId}/files/delete`, {
       method: "POST",
       body: JSON.stringify({ ids: ids.slice(i, i + UPLOAD_BATCH_FILES) }),
     });
@@ -462,23 +436,23 @@ export interface FileVersionMeta {
 }
 
 export async function listFileVersions(projectId: string, fileId: string): Promise<FileVersionMeta[]> {
-  return apiCall<FileVersionMeta[]>(`/api/projects/${projectId}/files/${fileId}/versions`, { method: "GET" });
+  return apiJSON<FileVersionMeta[]>(`/api/projects/${projectId}/files/${fileId}/versions`, { method: "GET" });
 }
 
 /** A version is the file's own ciphertext, moved: it decrypts under the file's AAD. */
 export async function readFileVersion(projectId: string, fileId: string, versionId: string): Promise<string> {
   const key = await requireAesKey();
-  const raw = await apiCall<{ encrypted_content: string }>(`/api/projects/${projectId}/files/${fileId}/versions/${versionId}`, { method: "GET" });
+  const raw = await apiJSON<{ encrypted_content: string }>(`/api/projects/${projectId}/files/${fileId}/versions/${versionId}`, { method: "GET" });
   return decryptField(key, raw.encrypted_content, fieldAad("project-file-content", projectId, fileId));
 }
 
 export async function keepFileVersion(projectId: string, fileId: string): Promise<LibraryFileMeta> {
   const key = await requireAesKey();
-  const raw = await apiCall<RawLibraryFile>(`/api/projects/${projectId}/files/${fileId}/keep`, { method: "POST" });
+  const raw = await apiJSON<RawLibraryFile>(`/api/projects/${projectId}/files/${fileId}/keep`, { method: "POST" });
   notifyFiles(projectId);
   return decryptLibraryFile(key, projectId, raw);
 }
 
 export async function deleteFileVersion(projectId: string, fileId: string, versionId: string): Promise<void> {
-  await apiCall<void>(`/api/projects/${projectId}/files/${fileId}/versions/${versionId}`, { method: "DELETE" });
+  await apiJSON<void>(`/api/projects/${projectId}/files/${fileId}/versions/${versionId}`, { method: "DELETE" });
 }
