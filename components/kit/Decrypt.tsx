@@ -9,7 +9,7 @@ const EDGE = 6;
 const noise = (length: number) => Array.from({ length }, () => B64[(Math.random() * 64) | 0]).join("");
 
 
-export function Decrypt({ text, delay = 0, duration = 900 }: { text: string; delay?: number; duration?: number }) {
+export function Decrypt({ text, delay = 0, duration = 900 }: { text: string; delay?: number; duration?: number }): React.JSX.Element {
   const reduce = useReducedMotion();
   const [shown, setShown] = React.useState(text);
 

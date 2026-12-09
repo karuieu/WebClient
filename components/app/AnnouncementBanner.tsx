@@ -10,7 +10,7 @@ import { useMediaQuery } from "@/components/kit/useMounted";
 
 export type Announcement = { title: string; message: string; link?: { label: string; url: string } };
 
-export function AnnouncementBanner({ announcement, open, onDismiss }: { announcement: Announcement; open: boolean; onDismiss: () => void }) {
+export function AnnouncementBanner({ announcement, open, onDismiss }: { announcement: Announcement; open: boolean; onDismiss: () => void }): React.JSX.Element {
   const phone = useMediaQuery("(max-width: 639px)");
   const [reading, setReading] = React.useState(false);
 

@@ -1,11 +1,16 @@
-import { useEffect, useRef, type ComponentProps } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { type Message } from "@/lib/chat/chat";
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/core/api";
 import { limitOf, statusOf } from "@/lib/core/errors";
-import { isPhalaVerified } from "@/lib/enclave/phalaClient";
+import { verifyEnclaves } from "@/lib/chat/inference";
+import { isPhalaVerified, onPhalaVerified } from "@/lib/enclave/phalaClient";
 import { getModelProvider, PROVIDERS } from "@/lib/models/providers";
 import type { EnclaveState } from "@/components/app/chat/ChatView";
-import { parseMessageContent, type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
+import { openedPhoto, openPhoto } from "@/lib/chat/photos";
+import { parseMessageContent, type ChatTextFile } from "@/lib/messages/vision";
+import { readMentions } from "@/lib/messages/mentions";
+import type { SkillReference } from "@/lib/messages/skillInvocation";
+import type { ArtifactReference } from "@/lib/messages/artifactReference";
 import { downloadArtifactDoc, downloadArtifactHtml, downloadArtifactSource, downloadSiteFile, parseArtifacts, siteFiles, slideCount, type Artifact } from "@/lib/artifacts/artifacts";
 import { downloadArtifactPptx } from "@/lib/artifacts/slidesPptx";
 import { chatFiles } from "@/lib/artifacts/chatFiles";
@@ -16,8 +21,9 @@ import type { PageCardData } from "@/components/app/chat/PageCard";
 import { draftStatus, parseSkillDrafts, type Skill, type SkillDraft } from "@/lib/chat/skills";
 import { parseQuestions } from "@/lib/messages/questions";
 import type { AnswerActivity } from "@/lib/chat/answerTools";
-import type { ArtifactChange, ArtifactData, MessageData, SkillDraftData } from "@/components/app/chat/Messages";
+import type { ArtifactChange, ArtifactData, MessageData, MessageMention, SkillDraftData } from "@/components/app/chat/Messages";
 import type { QuestionData } from "@/components/app/chat/Questions";
+import { textSize } from "@/lib/ui/formatBytes";
 
 
 export function resetTime(iso?: string | Date | null): string | null {
@@ -35,9 +41,11 @@ export function errorText(error: unknown, fallback: string): string {
   const limit = limitOf(error);
   const at = resetTime(limit.resetAt);
   const reset = at ? ` It resets at ${at}.` : "";
-  if (limit.code === "free_token_limit") return `You've used today's free allowance.${reset}`;
-  if (limit.code === "pro_token_limit") return `You've reached the Pro limit for now.${reset}`;
-  if (limit.code === "max_token_limit") return `You've reached the Max limit for now.${reset}`;
+  const buy = " Buy credits in Settings to keep going.";
+  if (limit.code === "free_token_limit") return `You've used today's free allowance.${reset}${buy}`;
+  if (limit.code === "pro_token_limit") return `You've used this billing period's Pro allowance.${buy}`;
+  if (limit.code === "max_token_limit") return `You've used this billing period's Max allowance.${buy}`;
+  if (limit.code === "renewal_pending") return `Your allowance resets when your subscription renews.${buy}`;
   const status = statusOf(error);
   if (status === 400) return "That request didn't go through. Please try again.";
   if (status === 401 || msg.includes("unauthorized")) return SESSION_EXPIRED_MESSAGE;
@@ -158,16 +166,42 @@ export function artifactPanelOf(
   };
 }
 
+// Offsets count the typed text, which follows the quote.
+function userMentions(text: string, skill?: SkillReference, artifacts: ArtifactReference[] = []): { text: string; mentions: MessageMention[] } {
+  const skillLabel = skill?.at !== undefined ? /^\/\S+/.exec(text.slice(skill.at))?.[0] : undefined;
+  const labelled: { label: string; mention: MessageMention }[] = [
+    ...(skill?.at !== undefined && skillLabel ? [{ label: skillLabel, mention: { at: skill.at, label: skillLabel, kind: "skill" as const, id: skill.id, source: skill.source } }] : []),
+    ...artifacts.flatMap(({ at, chatId, path, title, type }) => (at === undefined ? [] : [{
+      label: `@${title}`,
+      mention: { at, label: title, kind: "artifact" as const, chatId, path, type },
+    }])),
+  ];
+  const read = readMentions(text, labelled.map(({ label, mention }) => ({ at: mention.at, label })));
+  return {
+    text: read.text,
+    mentions: labelled.flatMap(({ mention }, i) => {
+      const at = read.offsets[i];
+      return at === null ? [] : [{ ...mention, at }];
+    }),
+  };
+}
+
 export function toUser(m: Message): MessageData {
   const parsed = parseMessageContent(m.content);
-  const { quote, text } = splitQuote(parsed.text);
+  const { quote, text: typed } = splitQuote(parsed.text);
+  const { text, mentions } = userMentions(typed, parsed.skill, parsed.artifacts);
   return {
     id: m.id,
     role: "user",
     text,
+    mentions,
     quote,
-    images: parsed.images.map((img: ChatImage) => ({ src: img.data, name: img.name })),
-    files: parsed.files.map((f: ChatTextFile) => ({ name: f.name, content: f.content, meta: `${Math.max(1, Math.round(f.content.length / 1024))} KB` })),
+    images: parsed.images.map((image) =>
+      "data" in image
+        ? { src: image.data, name: image.name }
+        : { id: image.id, name: image.name, opened: () => openedPhoto(image.id), open: () => openPhoto(m.chat_id, m.id, image) },
+    ),
+    files: parsed.files.map((f: ChatTextFile) => ({ name: f.name, content: f.content, meta: textSize(f.content) })),
     decryptionFailed: m.decryptionFailed,
   };
 }
@@ -343,11 +377,23 @@ export function pendingQuestions(data: MessageData[], skipped: string | null): {
   return { id: last.id, questions: last.questions };
 }
 
-export function enclaveFor(model: string, streaming: boolean): EnclaveState | undefined {
+/** An open artifact takes the enclave panel's place; opening the panel closes the artifact. */
+export function useEnclave(model: string, streaming: boolean, artifact?: { open: boolean; close: () => void }): EnclaveState | undefined {
+  const verified = useSyncExternalStore(onPhalaVerified, isPhalaVerified, () => false);
+  const [open, setOpen] = useState(false);
   const provider = getModelProvider(model);
   if (!provider) return undefined;
   return {
     provider: PROVIDERS[provider].name,
-    state: isPhalaVerified() ? "verified" : streaming ? "verifying" : "unverified",
+    state: verified ? "verified" : streaming ? "verifying" : "unverified",
+    panel: {
+      model,
+      verify: () => verifyEnclaves(model, provider),
+      open: open && !artifact?.open,
+      onOpenChange: (next) => {
+        if (next) artifact?.close();
+        setOpen(next);
+      },
+    },
   };
 }

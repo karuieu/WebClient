@@ -11,11 +11,18 @@ import {
   MAX_IMAGES_PER_MESSAGE,
   MAX_TEXT_FILES_PER_MESSAGE,
 } from "@/lib/messages/vision";
+import { isAnimatedGif } from "@/lib/messages/imageMetadata";
 
 export const TEXT_FILE_ACCEPT =
   "text/*,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.go,.rs,.java,.c,.h,.cpp,.hpp,.cs,.rb,.php,.sh,.sql,.ini,.toml,.env,.log";
 
-export function useImageAttachments(onError: (message: string) => void, allowed: boolean) {
+export function useImageAttachments(onError: (message: string) => void, allowed: boolean, onNotice: (message: string) => void): {
+  images: ChatImage[];
+  isProcessing: boolean;
+  addFiles: (files: FileList | File[]) => Promise<void>;
+  removeImage: (index: number) => void;
+  setImages: (images: ChatImage[]) => void;
+} {
   const [images, setImages] = useState<ChatImage[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const countRef = useRef(0);
@@ -31,6 +38,7 @@ export function useImageAttachments(onError: (message: string) => void, allowed:
       }
       setIsProcessing(true);
       let count = countRef.current;
+      let animated = false;
       for (const file of list) {
         if (count >= MAX_IMAGES_PER_MESSAGE) {
           onError(`You can attach up to ${MAX_IMAGES_PER_MESSAGE} images per message.`);
@@ -40,22 +48,39 @@ export function useImageAttachments(onError: (message: string) => void, allowed:
           const image = await fileToChatImage(file);
           count += 1;
           setImages((prev) => (prev.length >= MAX_IMAGES_PER_MESSAGE ? prev : [...prev, image]));
+          animated ||= file.type === "image/gif" && isAnimatedGif(new Uint8Array(await file.arrayBuffer()));
         } catch (error) {
           onError(error instanceof Error ? error.message : "Failed to attach image");
         }
       }
+      if (animated) onNotice("The model sees only the first frame of a GIF.");
       setIsProcessing(false);
     },
-    [onError, allowed],
+    [onError, allowed, onNotice],
   );
 
   const removeImage = useCallback((index: number) => setImages((prev) => prev.filter((_, i) => i !== index)), []);
-  const clearImages = useCallback(() => setImages([]), []);
 
-  return { images, isProcessing, addFiles, removeImage, clearImages };
+  return { images, isProcessing, addFiles, removeImage, setImages };
 }
 
-export function useTextFileAttachments(onError: (message: string) => void) {
+const PASTE_FILE_CHARS = 4000;
+const PASTE_FILE_LINES = 80;
+
+/** A paste this long goes in as a text file instead of filling the composer. */
+export function pastedTextFile(text: string): File | undefined {
+  const lines = text.split("\n").length;
+  if (text.length < PASTE_FILE_CHARS && lines < PASTE_FILE_LINES) return undefined;
+  return new File([text], "Pasted.txt", { type: "text/plain" });
+}
+
+export function useTextFileAttachments(onError: (message: string) => void): {
+  files: ChatTextFile[];
+  isProcessing: boolean;
+  addFiles: (input: FileList | File[]) => Promise<void>;
+  removeFile: (index: number) => void;
+  setFiles: (files: ChatTextFile[]) => void;
+} {
   const [files, setFiles] = useState<ChatTextFile[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const countRef = useRef(0);
@@ -86,12 +111,19 @@ export function useTextFileAttachments(onError: (message: string) => void) {
   );
 
   const removeFile = useCallback((index: number) => setFiles((prev) => prev.filter((_, i) => i !== index)), []);
-  const clearFiles = useCallback(() => setFiles([]), []);
 
-  return { files, isProcessing, addFiles, removeFile, clearFiles };
+  return { files, isProcessing, addFiles, removeFile, setFiles };
 }
 
-export function useFileDrop(onFiles: (files: FileList | File[]) => void) {
+export function useFileDrop(onFiles: (files: FileList | File[]) => void): {
+  isDragging: boolean;
+  dropHandlers: {
+    onDragEnter: React.DragEventHandler;
+    onDragOver: React.DragEventHandler;
+    onDragLeave: React.DragEventHandler;
+    onDrop: React.DragEventHandler;
+  };
+} {
   const [isDragging, setIsDragging] = useState(false);
   const dragDepth = useRef(0);
   const isFileDrag = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes("Files");

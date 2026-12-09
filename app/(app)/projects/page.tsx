@@ -16,7 +16,7 @@ import { openProjectOn } from "@/components/wired/ProjectScreen";
 
 const emptySelection: ContextSelection = { items: [], skipped: [] };
 
-export default function ProjectsPage() {
+export default function ProjectsPage(): React.JSX.Element {
   const router = useRouter();
   const { user } = useSession();
   const { showError } = useToast();

@@ -8,13 +8,19 @@ import { Menu, type MenuItem } from "@/components/kit/Menu";
 import { Spinner } from "@/components/kit/Spinner";
 import { Enter, cascade } from "@/components/kit/Enter";
 import { cx } from "@/lib/ui/cx";
-import { Composer } from "../Composer";
-import { ShellContext } from "../AppShell";
-import { ArtifactPanel } from "./ArtifactPanel";
-import { AssistantMessage, UserMessage, type ArtifactData, type MessageData, type SkillDraftData } from "./Messages";
-import { QuestionCard, type QuestionsData } from "./Questions";
+import { Composer } from "@/components/app/Composer";
+import { ShellContext } from "@/components/app/AppShell";
+import { ArtifactPanel } from "@/components/app/chat/ArtifactPanel";
+import { EnclavePanel, type EnclavePanelProps } from "@/components/app/chat/EnclavePanel";
+import { AssistantMessage, UserMessage, type ArtifactData, type ArtifactMention, type MessageData, type SkillDraftData } from "@/components/app/chat/Messages";
+import { NewestFirst } from "@/components/app/chat/NewestFirst";
+import { QuestionCard, type QuestionsData } from "@/components/app/chat/Questions";
 
-export type EnclaveState = { provider: string; state: "verifying" | "verified" | "unverified" };
+export type EnclaveState = {
+  provider: string;
+  state: "verifying" | "verified" | "unverified";
+  panel: EnclavePanelProps;
+};
 
 export type CompressionGateData = {
   blockedUntil?: string | null;
@@ -23,27 +29,44 @@ export type CompressionGateData = {
 };
 
 function EnclaveBadge({ enclave }: { enclave: EnclaveState }) {
+  const { open, onOpenChange } = enclave.panel;
   return (
-    <p className="flex h-8 items-center gap-2 rounded-full border border-line px-3 text-[12px] font-medium">
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={() => onOpenChange(!open)}
+      className={cx(
+        "flex h-8 cursor-pointer items-center gap-2 rounded-full border border-line px-3 text-[12px] font-medium transition-colors duration-150",
+        open ? "bg-surface" : "hover:bg-surface",
+      )}
+    >
       {enclave.state === "verifying" && (
         <>
           <Spinner className="size-3" />
-          <span className="text-muted">Verifying enclave…</span>
+          <span className="text-muted">
+            Verifying<span className="@max-[34rem]:sr-only"> enclave</span>…
+          </span>
         </>
       )}
       {enclave.state === "verified" && (
         <>
           <span className="size-1.5 rounded-full bg-ok [animation:pulse-dot_2s_ease-out_infinite]" aria-hidden="true" />
-          {enclave.provider} · attested
+          <span>
+            {enclave.provider}
+            <span className="@max-[34rem]:sr-only"> · attested</span>
+          </span>
         </>
       )}
       {enclave.state === "unverified" && (
         <>
           <ShieldCheck className="size-3.5 text-muted" />
-          <span className="text-muted">{enclave.provider} enclave</span>
+          <span className="text-muted">
+            {enclave.provider}
+            <span className="@max-[34rem]:sr-only"> enclave</span>
+          </span>
         </>
       )}
-    </p>
+    </button>
   );
 }
 
@@ -76,7 +99,7 @@ export function ChatHeader({
   project?: HeaderProject;
   /** The Halloween event's costume, shown only in an incognito chat. */
   halloween?: Costume;
-}) {
+}): React.JSX.Element {
   const { sidebarHidden } = React.useContext(ShellContext);
   const CostumeIcon = halloween && incognitoCostumes[halloween];
   const [editing, setEditing] = React.useState(false);
@@ -184,7 +207,7 @@ export function ChatHeader({
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {enclave && (
-          <div className="mr-1 @max-[34rem]:hidden">
+          <div className="mr-1">
             <EnclaveBadge enclave={enclave} />
           </div>
         )}
@@ -307,6 +330,7 @@ export function ChatView({
   onRetry,
   onVariant,
   onOpenArtifact,
+  onOpenMention,
   onDownloadArtifact,
   onSaveArtifact,
   onSaveSkill,
@@ -331,6 +355,7 @@ export function ChatView({
   onRetry?: (messageId: string) => void;
   onVariant?: (messageId: string, dir: -1 | 1) => void;
   onOpenArtifact?: (a: ArtifactData) => void;
+  onOpenMention?: (mention: ArtifactMention) => void;
   onDownloadArtifact?: (a: ArtifactData) => void;
   onSaveArtifact?: (a: ArtifactData) => void;
   onSaveSkill?: (s: SkillDraftData) => void;
@@ -338,7 +363,7 @@ export function ChatView({
   project?: HeaderProject;
   focusMessageId?: string | null;
   onFocusShown?: (row: HTMLElement | null) => void;
-}) {
+}): React.JSX.Element {
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const contentRef = React.useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = React.useState<{ history: Set<string>; reveal: Map<string, number> } | null>(null);
@@ -359,19 +384,26 @@ export function ChatView({
     if (el) el.scrollTo({ top: el.scrollHeight, behavior });
   }, []);
 
+  const lastRef = React.useRef({ top: 0, height: 0 });
+  const onAdded = React.useCallback((height: number) => {
+    lastRef.current.top += height;
+    lastRef.current.height += height;
+  }, []);
+
   // Unpin on user upward scrolling, but ignore scrollTop reductions caused by shrinking content.
   React.useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    let lastTop = el.scrollTop;
-    let lastHeight = el.scrollHeight;
+    const last = lastRef.current;
+    last.top = el.scrollTop;
+    last.height = el.scrollHeight;
     const onScroll = () => {
       const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-      const movedUp = el.scrollTop < lastTop && el.scrollHeight >= lastHeight;
+      const movedUp = el.scrollTop < last.top && el.scrollHeight >= last.height;
       if (movedUp) stickRef.current = false;
       else if (distance <= STICK_THRESHOLD_PX) stickRef.current = true;
-      lastTop = el.scrollTop;
-      lastHeight = el.scrollHeight;
+      last.top = el.scrollTop;
+      last.height = el.scrollHeight;
       setAtBottom(distance <= STICK_THRESHOLD_PX);
     };
     el.addEventListener("scroll", onScroll, { passive: true });
@@ -405,7 +437,8 @@ export function ChatView({
     };
   }, [scrollToEnd]);
 
-  React.useEffect(() => {
+  // A layout effect, so a chat never shows its start before it shows its end.
+  React.useLayoutEffect(() => {
     stickRef.current = true;
     scrollToEnd();
   }, [userCount, scrollToEnd]);
@@ -437,35 +470,42 @@ export function ChatView({
               </div>
             </Enter>
           )}
-          {messages.map((m) => {
-            const enter = !history?.has(m.id);
-            const node =
-              m.role === "user" ? (
-                <UserMessage message={m} enter={enter} />
+          <NewestFirst
+            ready={!loading}
+            drawAll={!!focusMessageId}
+            scroller={scrollRef}
+            content={contentRef}
+            onAdded={onAdded}
+            rows={messages.map((m) => {
+              const enter = !history?.has(m.id);
+              const node =
+                m.role === "user" ? (
+                  <UserMessage message={m} enter={enter} onOpenArtifact={onOpenMention} />
+                ) : (
+                  <AssistantMessage
+                    message={m}
+                    isLast={m.id === lastAssistant}
+                    enter={enter}
+                    onRetry={onRetry && m.id === lastAssistant ? () => onRetry(m.id) : undefined}
+                    onVariant={onVariant ? (d) => onVariant(m.id, d) : undefined}
+                    onOpenArtifact={onOpenArtifact}
+                    onDownloadArtifact={onDownloadArtifact}
+                    onSaveArtifact={onSaveArtifact}
+                    onSaveSkill={onSaveSkill}
+                  />
+                );
+              const order = loaded?.reveal.get(m.id);
+              return order === undefined ? (
+                <div key={m.id} data-message-id={m.id}>
+                  {node}
+                </div>
               ) : (
-                <AssistantMessage
-                  message={m}
-                  isLast={m.id === lastAssistant}
-                  enter={enter}
-                  onRetry={onRetry && m.id === lastAssistant ? () => onRetry(m.id) : undefined}
-                  onVariant={onVariant ? (d) => onVariant(m.id, d) : undefined}
-                  onOpenArtifact={onOpenArtifact}
-                  onDownloadArtifact={onDownloadArtifact}
-                  onSaveArtifact={onSaveArtifact}
-                  onSaveSkill={onSaveSkill}
-                />
+                <Enter key={m.id} delay={cascade(order, 60, 70, REVEAL_COUNT)} offset={14}>
+                  <div data-message-id={m.id}>{node}</div>
+                </Enter>
               );
-            const order = loaded?.reveal.get(m.id);
-            return order === undefined ? (
-              <div key={m.id} data-message-id={m.id}>
-                {node}
-              </div>
-            ) : (
-              <Enter key={m.id} delay={cascade(order, 60, 70, REVEAL_COUNT)} offset={14}>
-                <div data-message-id={m.id}>{node}</div>
-              </Enter>
-            );
-          })}
+            })}
+          />
         </div>
 
         <div className="sticky bottom-0 z-10 bg-gradient-to-t from-bg from-60% to-transparent px-4 pb-3 pt-8 sm:px-6">
@@ -504,6 +544,7 @@ export function ChatView({
         {onQuote && <SelectionReply onReply={onQuote} />}
       </div>
       {artifactPanel && <ArtifactPanel {...artifactPanel} />}
+      {enclave && <EnclavePanel {...enclave.panel} />}
     </div>
   );
 }

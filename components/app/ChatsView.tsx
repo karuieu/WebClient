@@ -21,7 +21,7 @@ function dayDiff(d: Date, now: Date) {
   return Math.round((a - b) / 86_400_000);
 }
 
-export function stamp(iso: string, now: Date) {
+export function stamp(iso: string, now: Date): string {
   const d = new Date(iso);
   const days = dayDiff(d, now);
   const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -36,7 +36,7 @@ export function stamp(iso: string, now: Date) {
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
-export function exactStamp(iso: string, now: Date) {
+export function exactStamp(iso: string, now: Date): string {
   const d = new Date(iso);
   const days = dayDiff(d, now);
   const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -46,7 +46,7 @@ export function exactStamp(iso: string, now: Date) {
   return `${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${time}`;
 }
 
-export function standaloneStamp(iso: string, now: Date) {
+export function standaloneStamp(iso: string, now: Date): string {
   const d = new Date(iso);
   const days = dayDiff(d, now);
   if (days === 0) return stamp(iso, now);
@@ -55,7 +55,7 @@ export function standaloneStamp(iso: string, now: Date) {
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
-export function groupOf(iso: string, now: Date) {
+export function groupOf(iso: string, now: Date): string {
   const d = new Date(iso);
   const days = dayDiff(d, now);
   if (days === 0) return "Today";
@@ -79,7 +79,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
   );
 }
 
-export function SelectDot({ checked }: { checked: boolean }) {
+export function SelectDot({ checked }: { checked: boolean }): React.JSX.Element {
   return (
     <span
       aria-hidden="true"
@@ -115,7 +115,7 @@ export function ChatListRow({
   onRename: (title: string) => void;
   standalone?: boolean;
   enterDelay?: number;
-}) {
+}): React.JSX.Element {
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [editing, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState(chat.title);
@@ -260,7 +260,7 @@ export function SearchField({
   placeholder: string;
   label: string;
   shortcut?: string;
-}) {
+}): React.JSX.Element {
   return (
     <label className="flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-line-strong bg-elevated pl-4 pr-2 transition-[border-color] duration-150 focus-within:border-fg/30">
       <Search className="size-4 text-muted" />
@@ -306,7 +306,7 @@ export type ChatsViewProps = {
   };
 };
 
-export function ChatsView({ chats, total, loading, query, onQueryChange, hasMore, onShowMore, actions }: ChatsViewProps) {
+export function ChatsView({ chats, total, loading, query, onQueryChange, hasMore, onShowMore, actions }: ChatsViewProps): React.JSX.Element {
   const reduce = useReducedMotion();
   const [selecting, setSelecting] = React.useState(false);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());

@@ -5,7 +5,7 @@ import { phalaCompletion } from "@/lib/enclave/phalaClient";
 import { type ProviderId } from "@/lib/models/providers";
 import { buildReasoningParams, getReasoningLevelsFor, templateEffort } from "@/lib/models/reasoning";
 import { onSessionCleared } from "@/lib/account/session";
-import { type MemoryFileForChat } from "./memory";
+import { type MemoryFileForChat } from "@/lib/chat/memory";
 import { MEMORY_WRITE_LABEL_EDIT, MEMORY_WRITE_LABEL_PROPOSAL } from "@/lib/messages/memoryWrite";
 import { API_URL, apiFetch } from "@/lib/core/api";
 import { lacksBasePrompt } from "@/lib/enclave/systemPrompt";

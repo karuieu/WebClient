@@ -7,7 +7,7 @@ import { setToolApprovalHandler, toolSummary, type ToolApprovalRequest } from "@
 
 type Pending = ToolApprovalRequest & { resolve: (ok: boolean) => void };
 
-export function ToolApprovalHost() {
+export function ToolApprovalHost(): React.JSX.Element {
   const [queue, setQueue] = React.useState<Pending[]>([]);
   const current = queue[0];
 

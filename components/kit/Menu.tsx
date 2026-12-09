@@ -4,10 +4,10 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { cx } from "@/lib/ui/cx";
-import { Check } from "./icons";
-import { Sheet } from "./Sheet";
-import { useMediaQuery, useMounted } from "./useMounted";
-import { menuStyles } from "./menuStyles";
+import { Check } from "@/components/kit/icons";
+import { Sheet } from "@/components/kit/Sheet";
+import { useMediaQuery, useMounted } from "@/components/kit/useMounted";
+import { menuStyles } from "@/components/kit/menuStyles";
 
 export type MenuItem =
   | {
@@ -69,7 +69,7 @@ export function Menu({
   sheetTitle?: string;
   onOpenChange?: (open: boolean) => void;
   children: (props: { open: boolean; triggerProps: React.ComponentProps<"button"> }) => React.ReactNode;
-}) {
+}): React.JSX.Element {
   const [open, setOpenState] = React.useState(false);
   const [style, setStyle] = React.useState<React.CSSProperties>({});
   const panelRef = React.useRef<HTMLDivElement>(null);

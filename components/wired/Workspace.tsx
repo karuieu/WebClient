@@ -7,7 +7,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/components/SessionProvider";
 import { useToast } from "@/components/Toast";
 import { apiJSON, deletionErrorText } from "@/lib/core/api";
-import { CUSTOM_INSTRUCTIONS_MAX_CHARS, getCustomInstructionsDoc, saveCustomInstructions } from "@/lib/chat/customInstructions";
+import {
+  CUSTOM_INSTRUCTIONS_MAX_CHARS,
+  getCustomInstructionsDoc,
+  saveCustomInstructions,
+  type UserCustomInstructions,
+} from "@/lib/chat/customInstructions";
 import {
   createMemoryCategory,
   createMemoryFile,
@@ -67,27 +72,30 @@ function startChat(router: ReturnType<typeof useRouter>, draft: string): void {
 
 function InstructionsSection() {
   const { showSuccess, showError } = useToast();
-  const [instructions, setInstructions] = React.useState("");
+  const [doc, setDoc] = React.useState<UserCustomInstructions | null>(null);
+  const [loadError, setLoadError] = React.useState<string>();
   const [saving, setSaving] = React.useState(false);
 
   React.useEffect(() => {
     getCustomInstructionsDoc()
-      .then((doc) => setInstructions(doc.content))
-      .catch(() => {});
+      .then(setDoc)
+      .catch((error: unknown) => setLoadError(error instanceof Error ? error.message : "Couldn't load your instructions."));
   }, []);
 
   return (
     <InstructionsSettings
-      instructions={instructions}
+      instructions={doc?.content ?? null}
+      loadError={loadError}
       max={CUSTOM_INSTRUCTIONS_MAX_CHARS}
       saving={saving}
       onSave={async (text) => {
+        if (!doc) return;
         setSaving(true);
         try {
-          setInstructions((await saveCustomInstructions(text)).content);
+          setDoc(await saveCustomInstructions(text, doc.updatedAt));
           showSuccess("Instructions saved");
-        } catch {
-          showError("Failed to save instructions");
+        } catch (error) {
+          showError(error instanceof Error ? error.message : "Failed to save instructions");
         } finally {
           setSaving(false);
         }
@@ -180,6 +188,7 @@ function connectorItems(connectors: UserConnector[], clientIds: Record<string, s
     const mine = connectors.find((c) => c.catalogId === info.id);
     return {
       ...info,
+      url: mine?.url ?? info.url,
       status: !mine ? "available" : mine.signedOut ? "expired" : "connected",
       route: mine?.route ?? defaultRoute(info),
       abilities: mine && info.api !== "docs" ? abilitiesOf(mine) : info.abilities,
@@ -243,17 +252,18 @@ function ConnectorsSection({ onUpgrade }: { onUpgrade: () => void }) {
         await addConnector(c);
         setConnectors(await loadConnectors());
       }}
-      onConnect={async (id, route, signal) => {
+      onConnect={async (id, route, signal, setup) => {
         const info = CONNECTOR_CATALOG.find((c) => c.id === id);
         if (!info) return;
-        const popup = openSignInWindow();
-        if (!popup) throw new ConnectError("Your browser blocked the sign-in window. Allow pop-ups for Karui and try again.");
+        const needsPopup = !info.setup || "oauth" in info.setup;
+        const popup = needsPopup ? openSignInWindow() : undefined;
         try {
-          setConnectors(await connectCatalogConnector({ info, route, popup, signal }));
+          if (needsPopup && !popup) throw new Error("Your browser blocked the sign-in window. Allow pop-ups for Karui and try again.");
+          setConnectors(await connectCatalogConnector({ info, route, signal, setup, popup: popup ?? undefined }));
         } catch (error) {
           throw new ConnectError(error instanceof Error ? error.message : `Couldn't connect ${info.name}.`, info.notice?.href);
         } finally {
-          popup.close();
+          popup?.close();
         }
       }}
       onRoute={(id, route) => {
@@ -365,7 +375,7 @@ function MemorySection({ onTalkWithKarui }: { onTalkWithKarui: () => void }) {
   );
 }
 
-export function WorkspacePage() {
+export function WorkspacePage(): React.JSX.Element {
   const router = useRouter();
   const params = useSearchParams();
   const requested = params.get("tab");

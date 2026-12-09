@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { SESSION_EXPIRED_MESSAGE, deletionErrorText } from "@/lib/core/api";
 import { statusOf } from "@/lib/core/errors";
 import { getChats, deleteChat, renameChat, starChat, getMessages, type Chat, type Message } from "@/lib/chat/chat";
+import { CHAT_CREATED_EVENT } from "@/lib/chat/openedChats";
 import { parseMessageContent } from "@/lib/messages/vision";
 import {
   getProjects,
@@ -18,13 +19,27 @@ import { useToast } from "@/components/Toast";
 import { ConfirmDeleteDialog, ProjectPickerDialog } from "@/components/app/Dialogs";
 import type { ProjectSettingsTab } from "@/components/app/project/ProjectSettings";
 import type { SidebarChat, SidebarProject } from "@/components/app/Sidebar";
-import { ProjectSettingsHost } from "./ProjectSettingsHost";
+import { ProjectSettingsHost } from "@/components/wired/ProjectSettingsHost";
+
+type LibraryActions = {
+  onStarChat: (chat: SidebarChat) => Promise<void>;
+  onRenameChat: (chat: SidebarChat, title: string) => Promise<void>;
+  onMoveChat: (chat: SidebarChat) => Promise<void>;
+  onDeleteChat: (chat: SidebarChat) => Promise<void>;
+  onMoveChats: (ids: string[]) => Promise<void>;
+  onDeleteChats: (ids: string[]) => Promise<void>;
+  onUnstarProject: (project: SidebarProject) => Promise<void>;
+  onToggleStarProject: (id: string) => Promise<void>;
+  onEditProject: (project: SidebarProject) => void;
+  onOpenProjectSettings: (id: string, tab?: ProjectSettingsTab) => void;
+  onDeleteProject: (project: SidebarProject) => void;
+};
 
 type LibraryValue = {
   chats: SidebarChat[];
   raw: { chats: Chat[]; projects: Project[] };
   loading: boolean;
-  actions: ReturnType<typeof useLibrary>["actions"] | null;
+  actions: LibraryActions | null;
 };
 
 export const LibraryContext = React.createContext<LibraryValue>({
@@ -52,7 +67,18 @@ async function firstUserMessage(chatId: string): Promise<string> {
   }
 }
 
-export function useLibrary() {
+export function useLibrary(): Omit<LibraryValue, "actions"> & {
+  starredProjects: SidebarProject[];
+  error: string | undefined;
+  retry: () => Promise<void>;
+  active: {
+    section: "new" | "chats" | "projects" | "artifacts" | "workspace" | null;
+    chatId: string | null;
+    projectId: string | null;
+  };
+  actions: LibraryActions;
+  dialogs: React.JSX.Element;
+} {
   const router = useRouter();
   const pathname = usePathname();
   const { showSuccess, showError } = useToast();
@@ -70,13 +96,21 @@ export function useLibrary() {
   const activeChatId = segments[0] === "chat" ? (segments[1] ?? null) : segments[0] === "projects" ? (segments[2] ?? null) : null;
   const activeProjectId = segments[0] === "projects" ? (segments[1] ?? null) : null;
 
+  // Chats this tab has just made are listed at once; an answer the server gave before that doesn't have them yet.
+  const created = React.useRef<{ chat: Chat; at: number }[]>([]);
+  const generation = React.useRef(0);
   const load = React.useCallback(async () => {
+    const attempt = ++generation.current;
+    const startedAt = performance.now();
     const [c, p] = await Promise.allSettled([getChats(), getProjects()]);
+    if (attempt !== generation.current) return;
     if (p.status === "fulfilled") setProjects(p.value);
     else showError("Failed to load projects");
     if (c.status === "fulfilled") {
+      const listed = new Set(c.value.map((chat) => chat.id));
+      const newer = created.current.filter(({ chat, at }) => at >= startedAt && !listed.has(chat.id)).map(({ chat }) => chat);
       setChats(
-        [...c.value].sort(
+        [...newer, ...c.value].sort(
           (a, b) => new Date(b.updated_at ?? b.created_at).getTime() - new Date(a.updated_at ?? a.created_at).getTime(),
         ),
       );
@@ -97,9 +131,16 @@ export function useLibrary() {
     sessionStorage.removeItem("karui_reload_chats");
     load();
     const handler = () => load();
+    const onCreated = (event: Event) => {
+      const chat = (event as CustomEvent<Chat>).detail;
+      created.current.push({ chat, at: performance.now() });
+      setChats((all) => [chat, ...all.filter((c) => c.id !== chat.id)]);
+    };
+    window.addEventListener(CHAT_CREATED_EVENT, onCreated);
     window.addEventListener("karui-reload-chats", handler);
     window.addEventListener("karui-reload-projects", handler);
     return () => {
+      window.removeEventListener(CHAT_CREATED_EVENT, onCreated);
       window.removeEventListener("karui-reload-chats", handler);
       window.removeEventListener("karui-reload-projects", handler);
     };

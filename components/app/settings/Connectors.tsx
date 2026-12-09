@@ -8,14 +8,14 @@ import { Field } from "@/components/kit/Field";
 import { Plus } from "@/components/kit/icons";
 import { Segmented, type SegmentedOption } from "@/components/kit/Segmented";
 import type { ConnectorRoute } from "@/lib/connectors/connectors";
-import { BrandLogo, type BrandLogoId } from "./BrandLogo";
-import { PAGE_ACTION, PageActions } from "../PageActions";
-import { LIST_FRAME } from "./Layout";
-import { ConnectorRow, host, routeLabel, routeOptions, spring, type ConnectorItem } from "./ConnectorParts";
-import { ConnectorDetail, ConnectorsDiscover, type ConnectHandler } from "./ConnectorsDiscover";
+import { BrandLogo, type BrandLogoId } from "@/components/app/settings/BrandLogo";
+import { PAGE_ACTION, PageActions } from "@/components/app/PageActions";
+import { LIST_FRAME } from "@/components/app/settings/Layout";
+import { ConnectorRow, host, routeLabel, routeOptions, spring, type ConnectorItem } from "@/components/app/settings/ConnectorParts";
+import { ConnectorDetail, ConnectorsDiscover, type ConnectHandler } from "@/components/app/settings/ConnectorsDiscover";
 
-export { ConnectError, type ConnectorItem, type ConnectorStatus } from "./ConnectorParts";
-export type { ConnectHandler } from "./ConnectorsDiscover";
+export { ConnectError, type ConnectorItem, type ConnectorStatus } from "@/components/app/settings/ConnectorParts";
+export type { ConnectHandler } from "@/components/app/settings/ConnectorsDiscover";
 
 export type NewConnector = { name: string; url: string; route: ConnectorRoute; token?: string };
 
@@ -94,7 +94,7 @@ function Yours({
 
 const LOCKED_LOGOS: BrandLogoId[] = ["notion", "linear", "asana", "sentry", "stripe"];
 
-export function ConnectorsLocked({ onUpgrade }: { onUpgrade?: () => void }) {
+export function ConnectorsLocked({ onUpgrade }: { onUpgrade?: () => void }): React.JSX.Element {
   const reduce = useReducedMotion();
   return (
     <div className="flex flex-col items-center px-2 py-12 text-center sm:py-16">
@@ -376,7 +376,7 @@ function Marketplace(p: ConnectorsSettingsProps) {
   );
 }
 
-export function ConnectorsSettings(p: ConnectorsSettingsProps) {
+export function ConnectorsSettings(p: ConnectorsSettingsProps): React.JSX.Element {
   if (p.locked) return <ConnectorsLocked onUpgrade={p.onUpgrade} />;
   return <Marketplace {...p} />;
 }

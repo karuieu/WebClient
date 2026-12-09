@@ -5,7 +5,7 @@ import { Switch } from "@/components/kit/Controls";
 import { ArrowUpRight } from "@/components/kit/icons";
 import { InfoHint } from "@/components/kit/InfoHint";
 import { cx } from "@/lib/ui/cx";
-import { Group, Row } from "./Layout";
+import { Group, Row } from "@/components/app/settings/Layout";
 
 export type HelperProvider = {
   name: string;

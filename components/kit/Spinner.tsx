@@ -14,7 +14,7 @@ export function Spinner({
   inverse?: boolean;
   tone?: keyof typeof tones;
   className?: string;
-}) {
+}): React.JSX.Element {
   return (
     <span
       aria-hidden="true"

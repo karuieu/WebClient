@@ -4,9 +4,9 @@ import { flushSync } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useTheme, type Theme } from "@/lib/ui/theme";
 import { cx } from "@/lib/ui/cx";
-import { Moon, Sun } from "./icons";
+import { Moon, Sun } from "@/components/kit/icons";
 
-export function ThemeToggle({ className }: { className?: string }) {
+export function ThemeToggle({ className }: { className?: string }): React.JSX.Element {
   const { theme, setTheme } = useTheme();
   const reduce = useReducedMotion();
 

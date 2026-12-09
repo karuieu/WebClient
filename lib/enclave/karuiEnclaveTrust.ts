@@ -2,7 +2,7 @@
 // Everything here is public; changing it changes whom the app encrypts to, so it changes only with a release.
 
 import { base64ToUint8Array } from "@/lib/account/crypto";
-import type { AmdRoots } from "./karuiAttestation";
+import type { AmdRoots } from "@/lib/enclave/karuiAttestation";
 
 // AMD's root (ARK-Milan) and intermediate (SEV-Milan) certificates, as AMD's key server publishes them at
 // kdsintf.amd.com/vcek/v1/Milan/cert_chain and Google's go-sev-guest ships them. SHA-256 of the DER:
@@ -75,4 +75,6 @@ export const ACCEPTED_MEASUREMENTS: string[] = [
   "cdb185d5e8fd79c9d2e62c71719c504e8e48bba0b33f27a58e08d160a69d874ee90f56ff91bc09c116048bcdf667180c",
   // Enclave repo commit f163c06 on a Milan processor.
   "c796842acbb269eae776cd39b79441407cccec489d620be316ba3fced985caf4b13bcbd9b85c1c2c7f77ff858ba07bb6",
+  // Enclave repo commit 8d29966 on a Milan processor.
+  "aa6a2e9a5cd42337ddd990fd602af0bd83f9dd510ce03f66c85666a59334a2e02c3cf03b7e4432f92233798344b49020",
 ];

@@ -7,7 +7,7 @@ import { ArrowUpRight } from "@/components/kit/icons";
 import { Segmented } from "@/components/kit/Segmented";
 import { useTheme, type ThemePreference } from "@/lib/ui/theme";
 import { cx } from "@/lib/ui/cx";
-import { Group, Row } from "./Layout";
+import { Group, Row } from "@/components/app/settings/Layout";
 
 export type GeneralSettingsProps = {
   displayName: string;
@@ -33,7 +33,7 @@ function inputClass() {
   return "h-10 w-full rounded-xl border border-line-strong bg-bg px-3 text-[14.5px] tracking-[-0.01em] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-subtle focus:border-fg focus:shadow-[0_0_0_3px_var(--line)]";
 }
 
-export function GeneralSettings(p: GeneralSettingsProps) {
+export function GeneralSettings(p: GeneralSettingsProps): React.JSX.Element {
   const { preference, setPreference } = useTheme();
   const [name, setName] = React.useState(p.displayName);
   const [full, setFull] = React.useState(p.fullName);

@@ -6,11 +6,15 @@ import { latestChatFiles, type LatestChatFile } from "@/lib/artifacts/chatFiles"
 import { visibleMessages } from "@/lib/messages/conversation";
 import { decryptMessage, encryptMessage } from "@/lib/account/crypto";
 import { ensureAesKey, onSessionCleared } from "@/lib/account/session";
-import { fold, matchesAll, messageSearchText } from "./searchText";
+import { fold, matchesAll, messageSearchText } from "@/lib/search/searchText";
 
 export type IndexedMessage = { id: string; role: "user" | "assistant"; text: string; folded: string };
 export type IndexProgress = { done: number; total: number; paused: boolean };
-export type IndexState = { version: number; progress: IndexProgress | null };
+export type IndexState = {
+  progress: IndexProgress | null;
+  searchMessages: (terms: string[], chatIds: string[], perChat?: number, maxChats?: number) => MessageGroup[];
+  indexedArtifacts: () => IndexedArtifact[] | null;
+};
 
 type IndexedChat = { updatedAt: string; messages: IndexedMessage[]; files: LatestChatFile[] };
 type StoredChat = { updatedAt: string; sealed: string };
@@ -28,11 +32,21 @@ let queued: Chat[] | null = null;
 // Bumped on sign-out so a sync still in flight can't write into the next session.
 let generation = 0;
 
-let state: IndexState = { version: 0, progress: null };
+let state = snapshot(null);
 const listeners = new Set<() => void>();
 
+function snapshot(progress: IndexProgress | null): IndexState {
+  const entries = new Map(index);
+  const ready = loaded;
+  return {
+    progress,
+    searchMessages: (terms, chatIds, perChat, maxChats) => searchMessages(entries, terms, chatIds, perChat, maxChats),
+    indexedArtifacts: () => ready ? indexedArtifacts(entries) : null,
+  };
+}
+
 function emit(progress: IndexProgress | null): void {
-  state = { version: state.version + 1, progress };
+  state = snapshot(progress);
   listeners.forEach((l) => l());
 }
 
@@ -220,11 +234,11 @@ async function run(chats: Chat[]): Promise<void> {
 
 export type MessageGroup = { chatId: string; hits: IndexedMessage[]; more: number };
 
-export function searchMessages(terms: string[], chatIds: string[], perChat = 3, maxChats = 30): MessageGroup[] {
+function searchMessages(entries: ReadonlyMap<string, IndexedChat>, terms: string[], chatIds: string[], perChat = 3, maxChats = 30): MessageGroup[] {
   const groups: MessageGroup[] = [];
   if (!terms.length) return groups;
   for (const chatId of chatIds) {
-    const chat = index.get(chatId);
+    const chat = entries.get(chatId);
     if (!chat) continue;
     const hits = chat.messages.filter((m) => matchesAll(m.folded, terms));
     if (!hits.length) continue;
@@ -236,10 +250,8 @@ export function searchMessages(terms: string[], chatIds: string[], perChat = 3, 
 
 export type IndexedArtifact = LatestChatFile & { chatId: string };
 
-/** Every chat's files, newest first; null until the sealed index has been read. */
-export function indexedArtifacts(): IndexedArtifact[] | null {
-  if (!loaded) return null;
-  return [...index]
+function indexedArtifacts(entries: ReadonlyMap<string, IndexedChat>): IndexedArtifact[] {
+  return [...entries]
     .flatMap(([chatId, chat]) => chat.files.map((f) => ({ ...f, chatId })))
     .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
 }

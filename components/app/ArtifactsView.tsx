@@ -8,8 +8,8 @@ import { ChevronDown, Plus } from "@/components/kit/icons";
 import { Menu, type MenuItem } from "@/components/kit/Menu";
 import type { ArtifactType } from "@/lib/artifacts/artifacts";
 import { cx } from "@/lib/ui/cx";
-import { SearchField } from "./ChatsView";
-import { ARTIFACT_TYPES, ArtifactGallery, type ArtifactItem, type OpenArtifact } from "./artifacts/ArtifactGallery";
+import { SearchField } from "@/components/app/ChatsView";
+import { ARTIFACT_TYPES, ArtifactGallery, type ArtifactItem, type OpenArtifact } from "@/components/app/artifacts/ArtifactGallery";
 
 export type ArtifactFilter = "all" | ArtifactType;
 
@@ -74,7 +74,7 @@ function Message({ children, action }: { children: React.ReactNode; action?: Rea
   );
 }
 
-export function ArtifactsView(p: ArtifactsViewProps) {
+export function ArtifactsView(p: ArtifactsViewProps): React.JSX.Element {
   const { artifacts, total, filter, query } = p;
   const reduce = useReducedMotion();
 

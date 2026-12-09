@@ -6,7 +6,7 @@ import { Button } from "@/components/kit/Button";
 import { Checkbox, Field } from "@/components/kit/Field";
 import { Label } from "@/components/kit/Frame";
 import { Rise } from "@/components/kit/Rise";
-import { FormAlert, PendingStatus } from "./FormAlert";
+import { FormAlert, PendingStatus } from "@/components/auth/FormAlert";
 
 export type RegisterValues = { email: string; password: string; confirm: string; terms?: boolean };
 export type RegisterErrors = Partial<Record<keyof RegisterValues | "form", string | null>>;
@@ -34,7 +34,7 @@ export function RegisterView({
   captcha?: React.ReactNode;
   onChange: <K extends keyof RegisterValues>(field: K, value: RegisterValues[K]) => void;
   onSubmit: () => void;
-}) {
+}): React.JSX.Element {
   return (
     <div>
       <Rise>

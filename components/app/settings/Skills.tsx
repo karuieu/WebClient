@@ -8,8 +8,8 @@ import { ChevronDown, ChevronLeft, ChevronRight, MessageSquare, Pencil, Plus, Tr
 import { Menu } from "@/components/kit/Menu";
 import { Segmented } from "@/components/kit/Segmented";
 import { cx } from "@/lib/ui/cx";
-import { PAGE_ACTION, PageActions } from "../PageActions";
-import { Group, LIST_FRAME } from "./Layout";
+import { PAGE_ACTION, PageActions } from "@/components/app/PageActions";
+import { Group, LIST_FRAME } from "@/components/app/settings/Layout";
 
 export type SkillItem = { id: string; name: string; description: string; content: string; enabled: boolean };
 export type SkillFields = Pick<SkillItem, "name" | "description" | "content">;
@@ -332,7 +332,7 @@ function Skeleton() {
 type Entry = { kind: "user"; skill: SkillItem } | { kind: "karui"; skill: KaruiSkillItem };
 type View = "yours" | "discover";
 
-export function SkillsSettings({ skills, karuiSkills, limits, onCreate, onUpdate, onToggle, onDelete, onInstall, onCreateWithKarui }: SkillsSettingsProps) {
+export function SkillsSettings({ skills, karuiSkills, limits, onCreate, onUpdate, onToggle, onDelete, onInstall, onCreateWithKarui }: SkillsSettingsProps): React.JSX.Element {
   const reduce = useReducedMotion();
   const [view, setView] = React.useState<View>("yours");
   /** The skill whose page is open, or "new" for the editor of a new skill. */

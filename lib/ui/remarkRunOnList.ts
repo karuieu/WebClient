@@ -44,6 +44,6 @@ function transform(node: Nodes): void {
  * Small models sometimes write a numbered list on one line ("1. A 2. B 3. C"), which Markdown reads as
  * a single item; this splits it back into the list the model meant.
  */
-export function remarkRunOnList() {
+export function remarkRunOnList(): (node: Nodes) => void {
   return transform;
 }

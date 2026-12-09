@@ -1,6 +1,6 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { fetchCardImage } from "@/lib/chat/cardImages";
-import type { CardImages } from "./messageView";
+import type { CardImages } from "@/components/wired/messageView";
 
 /**
  * Fetches, once and through the enclave, each card image the shown messages name. The images live in the chat's

@@ -4,7 +4,7 @@ import * as React from "react";
 import { ChevronRight } from "@/components/kit/icons";
 import { Segmented, type SegmentedOption } from "@/components/kit/Segmented";
 import { cx } from "@/lib/ui/cx";
-import { BrandLogo, isBrandLogoId } from "./BrandLogo";
+import { BrandLogo, isBrandLogoId } from "@/components/app/settings/BrandLogo";
 import type { ConnectorInfo, ConnectorRoute } from "@/lib/connectors/connectors";
 
 export type ConnectorStatus = "available" | "connected" | "expired";
@@ -46,7 +46,7 @@ export function routeOptions(serverRoute: boolean): readonly SegmentedOption<Con
   return serverRoute ? ROUTES : ROUTES_BROWSER_ONLY;
 }
 
-export function host(url: string) {
+export function host(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
   } catch {
@@ -54,7 +54,7 @@ export function host(url: string) {
   }
 }
 
-export function routeLabel(route: ConnectorRoute) {
+export function routeLabel(route: ConnectorRoute): "Browser" | "Karui Enclave" {
   return route === "browser" ? "Browser" : ENCLAVE_ROUTE;
 }
 
@@ -62,10 +62,10 @@ export function routeLabel(route: ConnectorRoute) {
 // forward the sealed request without the key.
 const ENCLAVE_NOTE = "Your browser checks which code the enclave runs before it sends anything, and our servers only pass the encrypted traffic along.";
 
-export function routeNote(c: ConnectorItem) {
-  if (!c.browser) return `${c.name} only accepts connections from a server for now, so this one goes through Karui's enclave. ${ENCLAVE_NOTE}`;
+export function routeNote(c: ConnectorItem): string {
+  if (!c.browser) return `This connection goes through Karui's enclave. ${ENCLAVE_NOTE}`;
   if (c.route === "server") return `What ${c.name} sends passes through Karui's enclave on its way to you. ${ENCLAVE_NOTE}`;
-  if (c.app) return `Signing in goes through Karui's enclave. After that, what ${c.name} sends never passes through Karui.`;
+  if (c.app || c.oauthInEnclave) return "Sign-in and token renewal go through Karui's enclave. Tool requests go straight from your browser.";
   return `Straight from your browser. What ${c.name} sends never passes through Karui's servers.`;
 }
 
@@ -74,7 +74,7 @@ const tileSizes = {
   lg: { tile: "size-14 rounded-[16px] text-[21px]", logo: "size-7" },
 };
 
-export function Tile({ logo, name, size = "md", className }: { logo?: string; name: string; size?: keyof typeof tileSizes; className?: string }) {
+export function Tile({ logo, name, size = "md", className }: { logo?: string; name: string; size?: keyof typeof tileSizes; className?: string }): React.JSX.Element {
   return (
     <span
       aria-hidden="true"
@@ -101,7 +101,7 @@ export function ConnectionControls({
   onDisconnect: (id: string) => void;
   label?: string | null;
   serverRoute?: boolean;
-}) {
+}): React.JSX.Element {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
@@ -148,7 +148,7 @@ export function ConnectorRow({
   status?: React.ReactNode;
   onOpen: (id: string) => void;
   className?: string;
-}) {
+}): React.JSX.Element {
   return (
     <button
       type="button"

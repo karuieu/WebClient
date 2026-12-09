@@ -1,6 +1,6 @@
 // Advanced Memory System: memory is organised into categories and files, all encrypted in the browser. The server holds ciphertext and cursors for processed chats. This module must not import ./chat (chat.ts imports it), so it has its own HTTP helpers.
 
-import { accountSettingKey, ensureAesKey, getUser } from "@/lib/account/session";
+import { accountSettingKey, getUser, requireAesKey } from "@/lib/account/session";
 import { decryptField, encryptField, fieldAad, messageAad, type FieldKind } from "@/lib/account/crypto";
 import { parseMessageContent } from "@/lib/messages/vision";
 import {
@@ -8,7 +8,7 @@ import {
   organizeMemoryE2E,
   organizeProjectMemoryE2E,
   type MemoryOperation,
-} from "./helperPhases";
+} from "@/lib/chat/helperPhases";
 import { annotateMemoryWrites } from "@/lib/messages/memoryWrite";
 import { isUnverifiedAnswer } from "@/lib/messages/messageBlocks";
 import { apiJSON } from "@/lib/core/api";
@@ -70,12 +70,6 @@ export function setMemorySettings(patch: Partial<MemorySettings>): MemorySetting
     window.localStorage.setItem(accountSettingKey(SETTINGS_KEY), JSON.stringify(next));
   } catch {}
   return next;
-}
-
-async function requireAesKey(): Promise<CryptoKey> {
-  const key = await ensureAesKey();
-  if (!key) throw new Error("Encryption key unavailable — please sign in again.");
-  return key;
 }
 
 export interface MemoryFile {
@@ -161,13 +155,20 @@ export function getMemoryTree(): Promise<MemoryCategory[]> {
   return inFlightTree;
 }
 
-async function fetchMemoryTree(): Promise<MemoryCategory[]> {
+async function readMemoryTree(): Promise<MemoryCategory[]> {
   const key = await requireAesKey();
   const raw = await apiJSON<RawCategory[]>("/api/memory/tree", { method: "GET" });
-  const tree = await Promise.all(raw.map((c) => decryptCategory(key, c)));
-  // A category whose name doesn't open may be the old 'You'; with no readable 'You' left, start a fresh one.
-  const youLost = tree.some((c) => c.undecryptable) && !tree.some(isYou);
-  if (tree.length > 0 && !youLost) return tree;
+  return Promise.all(raw.map((c) => decryptCategory(key, c)));
+}
+
+// A category whose name doesn't open may be the old 'You'; with no readable 'You' left, a fresh one is started.
+function lacksYou(tree: MemoryCategory[]): boolean {
+  return tree.length === 0 || (tree.some((c) => c.undecryptable) && !tree.some(isYou));
+}
+
+async function fetchMemoryTree(): Promise<MemoryCategory[]> {
+  const tree = await readMemoryTree();
+  if (!lacksYou(tree)) return tree;
   const category = await createMemoryCategory("You");
   const file = await createMemoryFile(category.id, "Profile", "Who the user is", "");
   return [...tree, { ...category, files: [file] }];
@@ -276,11 +277,18 @@ export interface MemoryFileForChat {
   readOnly?: boolean;
 }
 
-// Every memory file (decrypted) as the index for the decision phase. Choosing which files reach the prompt happens in the enclave, so the backend never sees either.
-export async function getMemoryFilesForChat(): Promise<MemoryFileForChat[]> {
+/**
+ * Every memory file (decrypted) as the index for the decision phase. Choosing which files reach the prompt happens in the enclave, so the backend never sees either.
+ * Reading starts at once, but nothing is returned, and no default folder created, until `allowed` says the chat uses memory.
+ */
+export async function getMemoryFilesForChat(allowed: Promise<boolean>): Promise<MemoryFileForChat[]> {
   if (!getMemorySettings().enabled) return [];
+  const reading = readMemoryTree();
+  reading.catch(() => {});
   try {
-    const tree = await getMemoryTree();
+    if (!(await allowed)) return [];
+    const read = await reading;
+    const tree = lacksYou(read) ? await getMemoryTree() : read;
     return tree.flatMap((c) =>
       c.files.map((f) => ({ id: f.id, category: c.name, name: f.name, description: f.description, content: f.content, updatedAt: f.updatedAt }))
     );
@@ -354,6 +362,7 @@ export function stripAssistantBlocks(content: string): string {
     .replace(/<vision>[\s\S]*?(<\/vision>|$)/g, "")
     .replace(/<library>[\s\S]*?(<\/library>|$)/g, "")
     .replace(/<skills_used>[\s\S]*?(<\/skills_used>|$)/g, "")
+    .replace(/<artifacts_read>[\s\S]*?(<\/artifacts_read>|$)/g, "")
     .replace(/<helper_message>[\s\S]*?(<\/helper_message>|$)/g, "")
     .replace(/<skill\b[^>]*?name="([^"]*)"[^>]*>[\s\S]*?(<\/skill>|$)/g, "[Skill drafted: $1]")
     .trim();

@@ -44,10 +44,13 @@ export function contextBudget(
   return Math.max(0, budget - estimateTokens(systemPrompt));
 }
 
+/** A data: URL, or a function that loads one: only the images of the turns left after trimming are loaded. */
+export type ModelImage = string | (() => Promise<string>);
+
 export interface TrimmableTurn {
   role: string;
   content: string;
-  images?: string[];
+  images?: ModelImage[];
 }
 
 export function estimateTurnTokens(turn: TrimmableTurn): number {

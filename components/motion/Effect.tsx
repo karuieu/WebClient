@@ -3,9 +3,9 @@
 import * as React from "react";
 import { motion, useReducedMotion, type HTMLMotionProps, type Variant } from "motion/react";
 
-import { useIsInView, type UseIsInViewOptions } from "./useIsInView";
-import { Slot, type WithAsChild } from "./slot";
-import { REVEAL, STAGGER_MS } from "./config";
+import { useIsInView, type UseIsInViewOptions } from "@/components/motion/useIsInView";
+import { Slot, type WithAsChild } from "@/components/motion/slot";
+import { REVEAL, STAGGER_MS } from "@/components/motion/config";
 
 type SlideDirection = "up" | "down" | "left" | "right";
 
@@ -49,7 +49,7 @@ function Effect({
   zoom = false,
   asChild = false,
   ...props
-}: EffectProps) {
+}: EffectProps): React.JSX.Element {
   const reduce = useReducedMotion();
   const { ref: localRef, isInView } = useIsInView(ref as React.Ref<HTMLElement>, {
     inView,
@@ -136,7 +136,7 @@ function Reveal({
 }: Omit<EffectBaseProps, "slide" | "fade" | "zoom"> & {
   /** Animate the child directly; it must forward its ref to a DOM element for useInView. */
   asChild?: boolean;
-}) {
+}): React.JSX.Element {
   // The caller ensures asChild receives one element; ReactNode alone cannot express that constraint.
   const effectProps = {
     ...props,
@@ -163,7 +163,7 @@ function Stagger({
   holdDelay = STAGGER_MS,
   asChild = false,
   ...props
-}: StaggerProps) {
+}: StaggerProps): React.JSX.Element {
   const array = React.Children.toArray(children) as React.ReactElement[];
 
   return (

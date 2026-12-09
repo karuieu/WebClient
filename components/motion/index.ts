@@ -1,29 +1,29 @@
 
-export { Effect, Reveal, Stagger } from "./Effect";
-export type { EffectProps, StaggerProps, SlideDirection } from "./Effect";
+export { Effect, Reveal, Stagger } from "@/components/motion/Effect";
+export type { EffectProps, StaggerProps, SlideDirection } from "@/components/motion/Effect";
 
-export { Magnetic, Tilt, Shine } from "./effects";
-export type { MagneticProps, TiltProps } from "./effects";
+export { Magnetic, Tilt, Shine } from "@/components/motion/effects";
+export type { MagneticProps, TiltProps } from "@/components/motion/effects";
 
-export { RippleButton, SlidingIndicator, AutoHeight } from "./interactive";
-export type { RippleButtonProps, SlidingIndicatorProps } from "./interactive";
+export { RippleButton, SlidingIndicator, AutoHeight } from "@/components/motion/interactive";
+export type { RippleButtonProps, SlidingIndicatorProps } from "@/components/motion/interactive";
 
 export {
   CountingNumber,
   TypingText,
   GradientText,
   HighlightText,
-} from "./texts";
+} from "@/components/motion/texts";
 export type {
   CountingNumberProps,
   TypingTextProps,
   GradientTextProps,
   HighlightTextProps,
-} from "./texts";
+} from "@/components/motion/texts";
 
-export { MotionProvider } from "./MotionProvider";
-export { useIsInView } from "./useIsInView";
-export { Slot } from "./slot";
-export type { WithAsChild } from "./slot";
+export { MotionProvider } from "@/components/motion/MotionProvider";
+export { useIsInView } from "@/components/motion/useIsInView";
+export { Slot } from "@/components/motion/slot";
+export type { WithAsChild } from "@/components/motion/slot";
 
-export { REVEAL, RISE, SNAPPY, TAP, DIALOG, EXIT, STAGGER_MS, IN_VIEW_MARGIN } from "./config";
+export { REVEAL, RISE, SNAPPY, TAP, DIALOG, EXIT, STAGGER_MS, IN_VIEW_MARGIN } from "@/components/motion/config";

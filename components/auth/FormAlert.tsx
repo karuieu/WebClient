@@ -4,7 +4,7 @@ import * as React from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertCircle } from "@/components/kit/icons";
 
-export function FormAlert({ message }: { message?: string | null }) {
+export function FormAlert({ message }: { message?: string | null }): React.JSX.Element {
   const ref = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -32,7 +32,7 @@ export function FormAlert({ message }: { message?: string | null }) {
   );
 }
 
-export function PendingStatus({ text }: { text?: string | null }) {
+export function PendingStatus({ text }: { text?: string | null }): React.JSX.Element {
   return (
     <p aria-live="polite" className="flex min-h-5 items-center justify-center gap-2 font-mono text-xs text-muted">
       <AnimatePresence mode="wait" initial={false}>

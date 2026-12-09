@@ -1,15 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
 import { Enter, cascade } from "@/components/kit/Enter";
 import { FileBraces, FileText, Folder, Globe, Presentation } from "@/components/kit/icons";
 import { useNow } from "@/components/kit/useMounted";
 import { codeLanguageOf, slidesDocument, toDocument, type ArtifactType } from "@/lib/artifacts/artifacts";
 import { cx } from "@/lib/ui/cx";
-import { codeTheme } from "../chat/CodeBlock";
-import { SlideThumbnail } from "../chat/Slides";
-import { stamp } from "../ChatsView";
+import { HighlightedCode } from "@/components/app/chat/HighlightedCode";
+import { SlideThumbnail } from "@/components/app/chat/Slides";
+import { stamp } from "@/components/app/ChatsView";
 
 export const ARTIFACT_TYPES: readonly { id: ArtifactType; label: string }[] = [
   { id: "markdown", label: "Docs" },
@@ -126,9 +125,9 @@ function Thumb({ artifact }: { artifact: ArtifactItem }) {
       <span className={cx(frame, "bg-surface")}>
         <ScaledPage>
           <div className="px-7 py-6 font-mono text-[15px] leading-[1.65]">
-            <SyntaxHighlighter language={codeLanguageOf(artifact.path).prism} style={codeTheme} customStyle={{ overflow: "hidden" }} PreTag="div">
+            <HighlightedCode language={codeLanguageOf(artifact.path).prism} preStyle={{ overflow: "hidden" }}>
               {artifact.source.split("\n").slice(0, CODE_LINES).join("\n")}
-            </SyntaxHighlighter>
+            </HighlightedCode>
           </div>
         </ScaledPage>
         <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-surface to-transparent" />
@@ -196,7 +195,7 @@ function Tile({ artifact, onOpen, now, enterDelay }: { artifact: ArtifactItem; o
 }
 
 /** `cascadeFrom` staggers the tiles in from that position; leave it out once the page has shown. */
-export function ArtifactGallery({ artifacts, onOpen, cascadeFrom }: { artifacts: ArtifactItem[]; onOpen: OpenArtifact; cascadeFrom?: number }) {
+export function ArtifactGallery({ artifacts, onOpen, cascadeFrom }: { artifacts: ArtifactItem[]; onOpen: OpenArtifact; cascadeFrom?: number }): React.JSX.Element {
   const now = useNow();
   return (
     <div className="@container">

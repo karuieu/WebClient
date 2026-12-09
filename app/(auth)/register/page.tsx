@@ -10,7 +10,7 @@ import { RegisterView, type RegisterErrors, type RegisterValues } from "@/compon
 import { StatusView } from "@/components/auth/StatusView";
 import { useAuthControls } from "@/components/auth/useAuthControls";
 
-export default function RegisterPage() {
+export default function RegisterPage(): React.JSX.Element | null {
   const redirecting = useRedirectIfLoggedIn();
   const controls = useAuthControls();
   const [values, setValues] = useState<RegisterValues>({ email: "", password: "", confirm: "", terms: false });

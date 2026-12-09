@@ -34,14 +34,15 @@ import { useNarrow, useNow } from "@/components/kit/useMounted";
 import { Tooltip } from "@/components/kit/Tooltip";
 import { artifactTypeOf, codeLanguageOf, composeSite, pageNonce, siteFiles, toDocument } from "@/lib/artifacts/artifacts";
 import { cx } from "@/lib/ui/cx";
-import { exactStamp, groupOf, stamp } from "../ChatsView";
-import { DocumentPaper, RunningSite, SlideDeck } from "../chat/ArtifactPanel";
-import { ShellContext } from "../AppShell";
-import { DropOverlay } from "../DropOverlay";
-import { NumberedTextArea } from "../NumberedTextArea";
-import { VersionPaper, VersionPicker, versionMenuItems, type FileVersionsProps } from "./FileVersions";
-import { AddButtons, UsageMeter, formatBytes, type LibraryFile, type LibraryMemoryFile, type LibraryUsage } from "./Library";
-import type { YouMode } from "./ProjectSettings";
+import { formatBytes } from "@/lib/ui/formatBytes";
+import { exactStamp, groupOf, stamp } from "@/components/app/ChatsView";
+import { DocumentPaper, RunningSite, SlideDeck } from "@/components/app/chat/ArtifactPanel";
+import { ShellContext } from "@/components/app/AppShell";
+import { DropOverlay } from "@/components/app/DropOverlay";
+import { NumberedTextArea } from "@/components/app/NumberedTextArea";
+import { VersionPaper, VersionPicker, versionMenuItems, type FileVersionsProps } from "@/components/app/project/FileVersions";
+import { AddButtons, UsageMeter, type LibraryFile, type LibraryMemoryFile, type LibraryUsage } from "@/components/app/project/Library";
+import type { YouMode } from "@/components/app/project/ProjectSettings";
 
 export type PanelChat = { id: string; title: string; brief?: string; starred: boolean; updatedAt: string };
 export type PanelView = "chats" | "library";
@@ -884,7 +885,7 @@ function LibraryEditor({ item, p }: { item: OpenLibraryItem; p: Internal }) {
   );
 }
 
-export function ProjectPanel(p: Internal) {
+export function ProjectPanel(p: Internal): React.JSX.Element {
   const usage = p.library.usage;
   const editing = p.view === "library" && !p.error ? p.library.open : null;
   return (

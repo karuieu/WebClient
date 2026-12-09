@@ -1,6 +1,6 @@
 "use client";
 
-import { planOf } from "@/lib/account/plan";
+import { PLAN_PRICES, planOf } from "@/lib/account/plan";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/components/SessionProvider";
@@ -9,8 +9,6 @@ import { LANDING_URL, PRICING_URL } from "@/app/siteUrl";
 import { API_URL, JSON_HEADERS, apiFetch } from "@/lib/core/api";
 import { LOGIN_FOR_MAX_PATH, LOGIN_FOR_UPGRADE_PATH, MAX_UPGRADE_PATH, asksForMax } from "@/lib/account/afterLogin";
 import { UpgradeView } from "@/components/app/UpgradeView";
-
-const PRICES = { pro: "€18", max: "€50" };
 
 function Upgrade() {
   const { isInitialized, isLoggedIn, user, refreshUser } = useSession();
@@ -64,7 +62,7 @@ function Upgrade() {
   }, [checkout, current, plan]);
 
   const openCheckout = async () => {
-    const resp = await apiFetch(`${API_URL}/api/billing/checkout?plan=${plan}&start_now=true`, { headers: JSON_HEADERS });
+    const resp = await apiFetch(`${API_URL}/api/billing/checkout?plan=${plan}&start_now=true`);
     const data = (await resp.json().catch(() => ({}))) as { checkout_url?: unknown; error?: unknown };
     if (!resp.ok) {
       showError(typeof data.error === "string" ? data.error : "Couldn't start checkout. Please try again.");
@@ -111,7 +109,7 @@ function Upgrade() {
   return (
     <UpgradeView
       plan={plan}
-      price={PRICES[plan]}
+      price={PLAN_PRICES[plan]}
       period="per month + VAT"
       current={current}
       loading={loading}
@@ -131,7 +129,7 @@ function Upgrade() {
   );
 }
 
-export default function UpgradePage() {
+export default function UpgradePage(): React.JSX.Element {
   return (
     <Suspense fallback={null}>
       <Upgrade />

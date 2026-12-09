@@ -6,10 +6,11 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useModalFocus } from "@/components/kit/Dialog";
 import { ChevronLeft, ChevronRight, FileText, X } from "@/components/kit/icons";
 import { useMounted } from "@/components/kit/useMounted";
+import { usePhoto, type PhotoSource } from "@/components/app/chat/Photo";
 import { cx } from "@/lib/ui/cx";
 
 export type ViewerAttachment =
-  | { kind: "image"; name: string; src: string }
+  | ({ kind: "image" } & PhotoSource)
   | { kind: "file"; name: string; content: string; meta?: string };
 
 const PROSE_FILE = /\.(txt|md|markdown)$/i;
@@ -22,7 +23,7 @@ function lineCount(content: string): string {
   return n === 1 ? "1 line" : `${n} lines`;
 }
 
-export function FileTile({ name, content, meta, small }: { name: string; content: string; meta?: string; small?: boolean }) {
+export function FileTile({ name, content, meta, small }: { name: string; content: string; meta?: string; small?: boolean }): React.JSX.Element {
   const dot = name.lastIndexOf(".");
   const type = dot > 0 ? name.slice(dot + 1) : null;
   const base = type ? name.slice(0, dot) : name;
@@ -62,7 +63,7 @@ export function AttachmentViewer({
   index: number | null;
   onIndexChange: (index: number) => void;
   onClose: () => void;
-}) {
+}): React.ReactPortal | null {
   const mounted = useMounted();
   const reduce = useReducedMotion();
   const panelRef = React.useRef<HTMLDivElement>(null);
@@ -137,13 +138,14 @@ function ImageView({
   onNext,
   onClose,
 }: {
-  image: { name: string; src: string };
+  image: PhotoSource;
   imageKey: number;
   counter: { position: number; count: number } | null;
   onPrev?: () => void;
   onNext?: () => void;
   onClose: () => void;
 }) {
+  const { src, failed, retry } = usePhoto(image, true);
   return (
     <>
       <div className="pointer-events-auto flex items-center gap-3 pl-5 pr-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
@@ -153,15 +155,23 @@ function ImageView({
         </button>
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center px-4 py-3">
-        <motion.img
-          key={imageKey}
-          src={image.src}
-          alt={image.name}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.15 }}
-          className="pointer-events-auto max-h-full max-w-full rounded-xl object-contain"
-        />
+        {src ? (
+          <motion.img
+            key={imageKey}
+            src={src}
+            alt={image.name}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.15 }}
+            className="pointer-events-auto max-h-full max-w-full rounded-xl object-contain"
+          />
+        ) : failed ? (
+          <button type="button" onClick={retry} className="pointer-events-auto h-11 cursor-pointer rounded-full px-5 text-[14px] text-white transition-colors duration-150 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white">
+            Couldn&apos;t load this photo. Try again
+          </button>
+        ) : (
+          <p role="status" className="text-[14px] text-white/70">Loading…</p>
+        )}
       </div>
       <div className="flex h-16 shrink-0 items-start justify-center pb-[env(safe-area-inset-bottom)]">
         {counter && (

@@ -10,7 +10,7 @@ import { TwoFactorView, type TwoFactorMode } from "@/components/auth/TwoFactorVi
 import { StatusView } from "@/components/auth/StatusView";
 import { useAuthControls } from "@/components/auth/useAuthControls";
 
-export default function LoginPage() {
+export default function LoginPage(): React.JSX.Element | null {
   const redirecting = useRedirectIfLoggedIn();
   const { adoptSession } = useSession();
   const controls = useAuthControls();

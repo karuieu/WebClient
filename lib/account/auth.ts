@@ -12,8 +12,8 @@ import {
   importAESKey,
   unwrapRawAESKey,
   wrapRawAESKey,
-} from "./crypto";
-import { createRecoveryKit, openWithPhrase, type RecoveryKit } from "./recovery";
+} from "@/lib/account/crypto";
+import { createRecoveryKit, openWithPhrase, type RecoveryKit } from "@/lib/account/recovery";
 import {
   setSession,
   getUser,
@@ -25,9 +25,12 @@ import {
   isSignedIn,
   putPendingRecovery,
   type User,
-} from "./session";
-import { API_URL, apiFetch } from "@/lib/core/api";
-import { takeCaptchaToken } from "./captcha";
+} from "@/lib/account/session";
+import { forgetChats } from "@/lib/chat/openedChats";
+import { forgetPhotos } from "@/lib/chat/photos";
+import { apiJSON } from "@/lib/core/api";
+import { HttpError } from "@/lib/core/errors";
+import { takeCaptchaToken } from "@/lib/account/captcha";
 
 /** Match backend MaxNameChars so saved names stay within the API's rune limit. */
 export const NAME_MAX_CHARS = 32;
@@ -38,21 +41,6 @@ export function truncateName(name: string, maxChars: number): string {
   const trimmed = name.trim();
   if ([...trimmed].length <= maxChars) return trimmed;
   return [...trimmed].slice(0, maxChars).join("").trimEnd() + "…";
-}
-
-interface ApiError {
-  error: string;
-}
-
-/** Preserve HTTP status so callers distinguish confirmed token rejection from an unreachable backend. */
-export class ApiHttpError extends Error {
-  readonly status: number;
-
-  constructor(message: string, status: number) {
-    super(message);
-    this.name = "ApiHttpError";
-    this.status = status;
-  }
 }
 
 interface AuthResponse {
@@ -82,41 +70,6 @@ interface MeResponse {
   onboarding_completed: boolean;
 }
 
-async function apiCall<T>(
-  endpoint: string,
-  options: RequestInit
-): Promise<T> {
-  const url = `${API_URL}${endpoint}`;
-
-  try {
-    const response = await apiFetch(url, {
-      ...options,
-      headers: {
-        "Content-Type": "application/json",
-        ...options.headers,
-      },
-    });
-
-    if (!response.ok) {
-      const errorData: ApiError = await response.json().catch(() => ({
-        error: `HTTP error ${response.status} ${response.statusText}`,
-      }));
-      throw new ApiHttpError(errorData.error || `HTTP error ${response.status}`, response.status);
-    }
-
-    if (response.status === 204) {
-      return null as unknown as T;
-    }
-
-    return await response.json();
-  } catch (error) {
-    if (error instanceof Error) {
-      throw error;
-    }
-    throw new Error("Unknown error while calling the API");
-  }
-}
-
 export async function register(
   email: string,
   password: string
@@ -130,7 +83,7 @@ export async function register(
     ]);
 
     // Registration stores a pending request; email verification creates the account.
-    const data: RegisterApiResponse = await apiCall<RegisterApiResponse>("/api/auth/register", {
+    const data: RegisterApiResponse = await apiJSON<RegisterApiResponse>("/api/auth/register", {
       method: "POST",
       body: JSON.stringify({
         email,
@@ -153,7 +106,7 @@ export async function verifyEmail(
   token: string
 ): Promise<{ success: boolean; error?: string; email?: string }> {
   try {
-    const data: { email: string } = await apiCall("/api/auth/verify-email", {
+    const data: { email: string } = await apiJSON("/api/auth/verify-email", {
       method: "POST",
       body: JSON.stringify({ token }),
     });
@@ -172,7 +125,7 @@ export async function confirmAccountDeletion(
   token: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    await apiCall<void>("/api/auth/confirm-account-deletion", {
+    await apiJSON<void>("/api/auth/confirm-account-deletion", {
       method: "POST",
       body: JSON.stringify({ token }),
     });
@@ -187,7 +140,7 @@ export async function confirmAccountDeletion(
 
 export async function resendVerificationEmail(email: string): Promise<{ success: boolean; error?: string }> {
   try {
-    await apiCall("/api/auth/resend-verification", {
+    await apiJSON("/api/auth/resend-verification", {
       method: "POST",
       body: JSON.stringify({ email, captcha_token: await takeCaptchaToken() }),
     });
@@ -207,7 +160,7 @@ export async function login(
 ): Promise<LoginResult> {
   try {
     const authKey = await deriveAuthKey(email, password);
-    const data = await apiCall<AuthResponse>("/api/auth/login", {
+    const data = await apiJSON<AuthResponse>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify({
         email,
@@ -253,7 +206,7 @@ export async function loginWithCode(
   method: TwoFactorMethod
 ): Promise<LoginResult> {
   try {
-    const data = await apiCall<AuthResponse>("/api/auth/login/2fa", {
+    const data = await apiJSON<AuthResponse>("/api/auth/login/2fa", {
       method: "POST",
       body: JSON.stringify({ challenge, code, method }),
     });
@@ -262,20 +215,20 @@ export async function loginWithCode(
     return {
       success: false,
       error: error instanceof Error ? error.message : "Sign-in failed",
-      challengeExpired: error instanceof ApiHttpError && error.status === 410,
+      challengeExpired: error instanceof HttpError && error.status === 410,
     };
   }
 }
 
 export async function sendLoginEmailCode(challenge: string): Promise<{ success: boolean; error?: string; challengeExpired?: boolean }> {
   try {
-    await apiCall<void>("/api/auth/login/2fa/email", { method: "POST", body: JSON.stringify({ challenge }) });
+    await apiJSON<void>("/api/auth/login/2fa/email", { method: "POST", body: JSON.stringify({ challenge }) });
     return { success: true };
   } catch (error) {
     return {
       success: false,
       error: error instanceof Error ? error.message : "Couldn't send the code",
-      challengeExpired: error instanceof ApiHttpError && error.status === 410,
+      challengeExpired: error instanceof HttpError && error.status === 410,
     };
   }
 }
@@ -310,7 +263,7 @@ type PendingRecovery = RecoveryKit & { authKey: string };
  * sign-in). Kept sealed with the session key until the user confirms (session.ts).
  */
 async function prepareFirstRecovery(rawKey: Uint8Array, aesKey: CryptoKey, authKey: string): Promise<void> {
-  const status = await apiCall<RecoveryStatus>("/api/auth/recovery", { method: "GET" });
+  const status = await apiJSON<RecoveryStatus>("/api/auth/recovery", { method: "GET" });
   if (status.enabled) return;
   const pending: PendingRecovery = { ...(await createRecoveryKit(rawKey)), authKey };
   await putPendingRecovery(await encryptMessage(aesKey, JSON.stringify(pending)));
@@ -340,12 +293,12 @@ export async function saveFirstRecovery(): Promise<{ error?: string; gone?: bool
   const pending = await readPendingRecovery();
   if (!pending) return { error: "This phrase expired. You can make a new one in Settings.", gone: true };
   try {
-    await apiCall<void>("/api/auth/recovery", {
+    await apiJSON<void>("/api/auth/recovery", {
       method: "POST",
       body: JSON.stringify({ auth_key: pending.authKey, envelope: pending.envelope, recovery_key: pending.recoveryKey, replace: false }),
     });
   } catch (error) {
-    const gone = error instanceof ApiHttpError && error.status === 409;
+    const gone = error instanceof HttpError && error.status === 409;
     if (gone) await deletePendingRecovery();
     return { error: error instanceof Error ? error.message : "Couldn't save the phrase", gone };
   }
@@ -354,12 +307,12 @@ export async function saveFirstRecovery(): Promise<{ error?: string; gone?: bool
 }
 
 export async function getRecoveryStatus(): Promise<RecoveryStatus> {
-  return apiCall<RecoveryStatus>("/api/auth/recovery", { method: "GET" });
+  return apiJSON<RecoveryStatus>("/api/auth/recovery", { method: "GET" });
 }
 
 export async function createRecoveryPhrase(password: string, replace: boolean): Promise<string[]> {
   const authKey = await currentAuthKey(password);
-  const { encrypted_aes_key } = await apiCall<{ encrypted_aes_key: string }>("/api/auth/key-envelope", {
+  const { encrypted_aes_key } = await apiJSON<{ encrypted_aes_key: string }>("/api/auth/key-envelope", {
     method: "POST",
     body: JSON.stringify({ auth_key: authKey }),
   });
@@ -370,7 +323,7 @@ export async function createRecoveryPhrase(password: string, replace: boolean): 
   } finally {
     rawKey.fill(0);
   }
-  await apiCall<void>("/api/auth/recovery", {
+  await apiJSON<void>("/api/auth/recovery", {
     method: "POST",
     body: JSON.stringify({ auth_key: authKey, envelope: kit.envelope, recovery_key: kit.recoveryKey, replace }),
   });
@@ -389,12 +342,12 @@ export async function changePassword(
 
   let envelope: string;
   try {
-    ({ encrypted_aes_key: envelope } = await apiCall<{ encrypted_aes_key: string }>("/api/auth/key-envelope", {
+    ({ encrypted_aes_key: envelope } = await apiJSON<{ encrypted_aes_key: string }>("/api/auth/key-envelope", {
       method: "POST",
       body: JSON.stringify({ auth_key: authKey }),
     }));
   } catch (error) {
-    if (error instanceof ApiHttpError && error.status === 401) return { error: "That password isn't right.", field: "current" };
+    if (error instanceof HttpError && error.status === 401) return { error: "That password isn't right.", field: "current" };
     return { error: error instanceof Error ? error.message : "Couldn't change the password" };
   }
 
@@ -407,7 +360,7 @@ export async function changePassword(
   }
 
   try {
-    await apiCall<void>("/api/auth/change-password", {
+    await apiJSON<void>("/api/auth/change-password", {
       method: "POST",
       body: JSON.stringify({ auth_key: authKey, new_auth_key: newAuthKey, encrypted_aes_key: encryptedAESKey, ...code }),
     });
@@ -415,7 +368,7 @@ export async function changePassword(
   } catch (error) {
     const message = error instanceof Error ? error.message : "Couldn't change the password";
     // The password passed a moment ago, so a 401 or 429 here is about the code.
-    const aboutCode = error instanceof ApiHttpError && (error.status === 401 || error.status === 429) && !!code;
+    const aboutCode = error instanceof HttpError && (error.status === 401 || error.status === 429) && !!code;
     return { error: message, field: aboutCode ? "code" : undefined };
   }
 }
@@ -423,7 +376,7 @@ export async function changePassword(
 /** Emails a reset link. The answer is the same whether or not the address has an account. */
 export async function forgotPassword(email: string): Promise<{ success: boolean; error?: string }> {
   try {
-    await apiCall<void>("/api/auth/forgot-password", {
+    await apiJSON<void>("/api/auth/forgot-password", {
       method: "POST",
       body: JSON.stringify({ email, captcha_token: await takeCaptchaToken() }),
     });
@@ -436,7 +389,7 @@ export async function forgotPassword(email: string): Promise<{ success: boolean;
 export type PasswordResetStart = { email: string; recovery_envelope?: string };
 
 export async function startPasswordReset(token: string): Promise<PasswordResetStart> {
-  return apiCall<PasswordResetStart>("/api/auth/reset-password/start", { method: "POST", body: JSON.stringify({ token }) });
+  return apiJSON<PasswordResetStart>("/api/auth/reset-password/start", { method: "POST", body: JSON.stringify({ token }) });
 }
 
 // The recovery phrase re-wraps the same AES key under the new password, so chats survive.
@@ -451,7 +404,7 @@ export async function completePasswordReset(token: string, start: PasswordResetS
     opened.rawKey.fill(0);
   }
   const recoveryKey = opened.recoveryKey;
-  await apiCall<void>("/api/auth/reset-password/complete", {
+  await apiJSON<void>("/api/auth/reset-password/complete", {
     method: "POST",
     body: JSON.stringify({
       token,
@@ -472,16 +425,16 @@ export type TwoFactorStatus = {
 };
 
 export async function getTwoFactorStatus(): Promise<TwoFactorStatus> {
-  return apiCall<TwoFactorStatus>("/api/auth/2fa", { method: "GET" });
+  return apiJSON<TwoFactorStatus>("/api/auth/2fa", { method: "GET" });
 }
 
 export async function setupTwoFactor(password: string): Promise<{ secret: string; uri: string }> {
   const authKey = await currentAuthKey(password);
-  return apiCall("/api/auth/2fa/setup", { method: "POST", body: JSON.stringify({ auth_key: authKey }) });
+  return apiJSON("/api/auth/2fa/setup", { method: "POST", body: JSON.stringify({ auth_key: authKey }) });
 }
 
 export async function enableTwoFactor(code: string): Promise<string[]> {
-  const data = await apiCall<{ backup_codes: string[] }>("/api/auth/2fa/enable", {
+  const data = await apiJSON<{ backup_codes: string[] }>("/api/auth/2fa/enable", {
     method: "POST",
     body: JSON.stringify({ code }),
   });
@@ -489,18 +442,18 @@ export async function enableTwoFactor(code: string): Promise<string[]> {
 }
 
 export async function sendTwoFactorEmailCode(): Promise<void> {
-  await apiCall<void>("/api/auth/2fa/email", { method: "POST" });
+  await apiJSON<void>("/api/auth/2fa/email", { method: "POST" });
 }
 
 export async function disableTwoFactor(code: string, method: TwoFactorMethod): Promise<void> {
-  await apiCall<void>("/api/auth/2fa/disable", {
+  await apiJSON<void>("/api/auth/2fa/disable", {
     method: "POST",
     body: JSON.stringify({ code, method }),
   });
 }
 
 export async function regenerateBackupCodes(code: string, method: TwoFactorMethod): Promise<string[]> {
-  const data = await apiCall<{ backup_codes: string[] }>("/api/auth/2fa/backup-codes", {
+  const data = await apiJSON<{ backup_codes: string[] }>("/api/auth/2fa/backup-codes", {
     method: "POST",
     body: JSON.stringify({ code, method }),
   });
@@ -513,11 +466,11 @@ export type DeleteCheck = "none" | "password" | "two_factor";
 export type DeleteChecks = Record<DeleteAction, DeleteCheck>;
 
 export async function getDeleteChecks(): Promise<DeleteChecks> {
-  return apiCall<DeleteChecks>("/api/auth/delete-checks", { method: "GET" });
+  return apiJSON<DeleteChecks>("/api/auth/delete-checks", { method: "GET" });
 }
 
 export async function setDeleteChecks(checks: DeleteChecks): Promise<void> {
-  await apiCall<void>("/api/auth/delete-checks", { method: "PUT", body: JSON.stringify(checks) });
+  await apiJSON<void>("/api/auth/delete-checks", { method: "PUT", body: JSON.stringify(checks) });
 }
 
 /** Confirms with the password (sent as its auth key) or a two-factor code; the server then lets deletions through for 5 minutes. */
@@ -527,16 +480,16 @@ export async function confirmIdentity(check: "password" | "two_factor", secret: 
   const body =
     check === "password" ? { check, auth_key: await deriveAuthKey(email, secret) } : { check, code: secret.trim(), method };
   try {
-    await apiCall<void>("/api/auth/confirm", { method: "POST", body: JSON.stringify(body) });
+    await apiJSON<void>("/api/auth/confirm", { method: "POST", body: JSON.stringify(body) });
     return {};
   } catch (error) {
-    if (check === "password" && error instanceof ApiHttpError && error.status === 401) return { error: "That password isn't right." };
+    if (check === "password" && error instanceof HttpError && error.status === 401) return { error: "That password isn't right." };
     return { error: error instanceof Error ? error.message : "Couldn't confirm it's you" };
   }
 }
 
 async function getMeData(): Promise<User> {
-  const data: MeResponse = await apiCall<MeResponse>("/api/auth/me", { method: "GET" });
+  const data: MeResponse = await apiJSON<MeResponse>("/api/auth/me", { method: "GET" });
 
   return {
     id: data.id,
@@ -567,7 +520,7 @@ export type SessionCheck =
 export type AuthControls = { registration_enabled: boolean; login_enabled: boolean };
 
 export function getAuthControls(): Promise<AuthControls> {
-  return apiCall<AuthControls>("/api/auth/controls", { method: "GET" });
+  return apiJSON<AuthControls>("/api/auth/controls", { method: "GET" });
 }
 
 // getMe() maps every error to null, so it cannot tell a rejected token from a network failure. This verifies a stored session without signing out during outages.
@@ -577,7 +530,7 @@ export async function checkSession(): Promise<SessionCheck> {
   try {
     return { status: "ok", user: await getMeData() };
   } catch (error) {
-    if (error instanceof ApiHttpError) {
+    if (error instanceof HttpError) {
       if (error.status === 401) return { status: "rejected" };
       if (error.status === 503) return { status: "paused" };
       return { status: "unreachable" };
@@ -601,7 +554,7 @@ export async function updateProfile(displayName: string, fullName: string): Prom
   // still get a 400.
   const clamp = (v: string) => [...v.trim()].slice(0, NAME_MAX_CHARS).join("");
 
-  const data: MeResponse = await apiCall<MeResponse>("/api/auth/me", {
+  const data: MeResponse = await apiJSON<MeResponse>("/api/auth/me", {
     method: "PATCH",
     body: JSON.stringify({ display_name: clamp(displayName), full_name: clamp(fullName) }),
   });
@@ -619,22 +572,24 @@ export async function updateProfile(displayName: string, fullName: string): Prom
 
 // Deletes all data but keeps the account. Sends confirmation 'DELETE', which the backend requires; the UI makes the user type it first.
 export async function deleteAllData(password: string): Promise<void> {
-  await apiCall<void>("/api/auth/delete-data", {
+  await apiJSON<void>("/api/auth/delete-data", {
     method: "POST",
     body: JSON.stringify({ auth_key: await currentAuthKey(password), confirmation: "DELETE" }),
   });
+  forgetChats();
+  forgetPhotos();
 }
 
 // Only emails the confirmation link. The account is deleted when that link is opened (confirmAccountDeletion).
 export async function requestAccountDeletion(password: string): Promise<void> {
-  await apiCall<void>("/api/auth/request-account-deletion", {
+  await apiJSON<void>("/api/auth/request-account-deletion", {
     method: "POST",
     body: JSON.stringify({ auth_key: await currentAuthKey(password) }),
   });
 }
 
 export async function completeFirstRun(): Promise<User> {
-  const data: MeResponse = await apiCall<MeResponse>("/api/auth/complete-onboarding", { method: "POST" });
+  const data: MeResponse = await apiJSON<MeResponse>("/api/auth/complete-onboarding", { method: "POST" });
 
   return {
     id: data.id,

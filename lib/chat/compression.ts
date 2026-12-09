@@ -2,10 +2,11 @@
 
 import { encryptField, fieldAad } from "@/lib/account/crypto";
 import { estimateTokens } from "@/lib/messages/context";
-import { compressHistoryE2E, type CompressionTurn } from "./helperPhases";
+import { compressHistoryE2E, type CompressionTurn } from "@/lib/chat/helperPhases";
 import { getModelProvider, HELPER_PROVIDER } from "@/lib/models/providers";
-import { chatModelAsHelper } from "./inference";
+import { chatModelAsHelper } from "@/lib/chat/inference";
 import { API_URL, apiFetch } from "@/lib/core/api";
+import { HttpError } from "@/lib/core/errors";
 
 // PRO threshold: a fraction of the context budget, kept below it so the summary can finish before the trimmer drops messages.
 const COMPRESSION_THRESHOLD = 0.7;
@@ -101,12 +102,8 @@ export async function getCompressionQuota(): Promise<CompressionQuota> {
 const quotaCooldownUntil = new Map<string, number>();
 const QUOTA_COOLDOWN_MS = 15 * 60 * 1000;
 
-// Detected by status, falling back to the message text.
 function isQuotaExhausted(error: unknown): boolean {
-  if (typeof error === "object" && error !== null && "status" in error) {
-    if ((error as { status?: unknown }).status === 429) return true;
-  }
-  return error instanceof Error && error.message.includes("429");
+  return error instanceof HttpError && error.status === 429;
 }
 
 // Runs at the helper provider chosen in settings. The chat model may serve as a

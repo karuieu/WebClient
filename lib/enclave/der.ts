@@ -23,7 +23,7 @@ export const TAG = {
 } as const;
 
 // Context-specific tag [n] of a constructed value.
-export const context = (n: number) => 0xa0 | n;
+export const context = (n: number): number => 0xa0 | n;
 
 function readNode(bytes: Uint8Array, offset: number): { node: DerNode; end: number } {
   if (offset + 2 > bytes.length) throw new Error("DER value is cut short");

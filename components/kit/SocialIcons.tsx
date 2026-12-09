@@ -19,7 +19,7 @@ export const SOCIALS: { id: Social; label: string; href: string | null }[] = [
   { id: "linkedin", label: "LinkedIn", href: null },
 ];
 
-export function SocialIcon({ name, className }: { name: Social; className?: string }) {
+export function SocialIcon({ name, className }: { name: Social; className?: string }): React.JSX.Element {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className={cx("size-4", className)}>
       <path d={PATHS[name]} fill="currentColor" />
@@ -27,7 +27,7 @@ export function SocialIcon({ name, className }: { name: Social; className?: stri
   );
 }
 
-export function SocialLinks({ className }: { className?: string }) {
+export function SocialLinks({ className }: { className?: string }): React.JSX.Element {
   return (
     <ul aria-label="Karui on social media" className={cx("-ml-2.5 flex flex-wrap gap-1", className)}>
       {SOCIALS.map((s) => (

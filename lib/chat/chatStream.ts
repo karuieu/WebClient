@@ -1,21 +1,23 @@
 // Keep one stream per chat outside component lifetimes so navigation does not interrupt generation or persistence.
 
+import { onSessionCleared } from "@/lib/account/session";
 import {
   sendMessage,
   retryMessage,
   MessageSaveError,
   setChatBrief,
   type Message,
-  type ModelType,
-} from "./chat";
+} from "@/lib/chat/chat";
+import type { ModelType } from "@/lib/models/catalog";
 import { type HistoryMessage } from "@/lib/messages/conversation";
-import { maybeAutoMemory } from "./memory";
-import { type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
-import { applyChatTitle, fallbackTitleChat, getChatTitleMode } from "./chatTitle";
+import { maybeAutoMemory } from "@/lib/chat/memory";
+import { packMessageContent, type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
+import { applyChatTitle, fallbackTitleChat, getChatTitleMode } from "@/lib/chat/chatTitle";
 import { throwIfStopped } from "@/lib/core/errors";
 import { thinkingSince } from "@/lib/messages/streamTags";
-import { type AnswerActivity } from "./answerTools";
+import { type AnswerActivity } from "@/lib/chat/answerTools";
 import type { SkillReference } from "@/lib/messages/skillInvocation";
+import type { ArtifactReference } from "@/lib/messages/artifactReference";
 
 export type StreamPhase = "streaming" | "saving" | "done" | "error";
 
@@ -23,7 +25,7 @@ export interface ChatStreamState {
   phase: StreamPhase;
   kind: "send" | "retry";
   userMessage: Message | null;
-  request: { content: string; model: ModelType; images: ChatImage[]; files: ChatTextFile[]; skill?: SkillReference };
+  request: { content: string; model: ModelType; webSearch: boolean; images: ChatImage[]; files: ChatTextFile[]; skill?: SkillReference; artifacts?: ArtifactReference[] };
   content: string;
   activity: AnswerActivity | null;
   thinkingSince: number | null;
@@ -48,6 +50,14 @@ function startController(chatId: string): AbortSignal {
   return controller.signal;
 }
 const listeners = new Map<string, Set<() => void>>();
+
+// A stream holds the prompt, its attachments and the decrypted answer, so sign-out stops it and drops it.
+onSessionCleared(() => {
+  for (const controller of controllers.values()) controller.abort();
+  controllers.clear();
+  streams.clear();
+  listeners.clear();
+});
 
 function notify(chatId: string) {
   listeners.get(chatId)?.forEach((fn) => fn());
@@ -74,6 +84,23 @@ export function subscribeChatStream(chatId: string, fn: () => void): () => void 
   };
 }
 
+/** The user's message as the screen shows it until the server has saved it. */
+export function unsavedUserMessage(
+  chatId: string,
+  { content, model, images, files, skill, artifacts }: { content: string; model: ModelType; images: ChatImage[]; files: ChatTextFile[]; skill?: SkillReference; artifacts?: ArtifactReference[] },
+): Message {
+  return {
+    id: Date.now().toString(),
+    chat_id: chatId,
+    tokens: 0,
+    role: "user",
+    content: packMessageContent(content, images, files, skill, artifacts),
+    model,
+    created_at: new Date().toISOString(),
+    pinned: false,
+  };
+}
+
 export function startSendStream(opts: {
   chatId: string;
   content: string;
@@ -84,6 +111,7 @@ export function startSendStream(opts: {
   images?: ChatImage[];
   files?: ChatTextFile[];
   skill?: SkillReference;
+  artifacts?: ArtifactReference[];
   discard?: string[];
   ready?: Promise<void>;
 }): boolean {
@@ -93,7 +121,7 @@ export function startSendStream(opts: {
     phase: "streaming",
     kind: "send",
     userMessage: opts.userMessage,
-    request: { content: opts.content, model: opts.model, images: opts.images ?? [], files: opts.files ?? [], ...(opts.skill ? { skill: opts.skill } : {}) },
+    request: { content: opts.content, model: opts.model, webSearch: opts.webSearch, images: opts.images ?? [], files: opts.files ?? [], ...(opts.skill ? { skill: opts.skill } : {}), ...(opts.artifacts?.length ? { artifacts: opts.artifacts } : {}) },
     content: "",
     activity: null,
     thinkingSince: null,
@@ -144,6 +172,7 @@ export function startSendStream(opts: {
         signal,
         opts.discard ?? [],
         opts.skill,
+        opts.artifacts,
       );
       if (wantAiTitle && !titleCaptured) {
         void fallbackTitleChat(chatId, opts.content, imageNames);
@@ -178,7 +207,7 @@ export function startRetryStream(opts: {
     phase: "streaming",
     kind: "retry",
     userMessage: null,
-    request: { content: "", model: opts.model, images: [], files: [] },
+    request: { content: "", model: opts.model, webSearch: false, images: [], files: [] },
     content: "",
     activity: null,
     thinkingSince: null,

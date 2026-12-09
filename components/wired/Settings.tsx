@@ -1,13 +1,13 @@
 "use client";
 
-import { planOf } from "@/lib/account/plan";
+import { PLAN_PRICES, planOf } from "@/lib/account/plan";
 import { MAX_UPGRADE_PATH } from "@/lib/account/afterLogin";
 import * as React from "react";
 import { PRICING_URL } from "@/app/siteUrl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/components/SessionProvider";
 import { useToast } from "@/components/Toast";
-import { API_URL, JSON_HEADERS, NotConfirmedError, apiFetch } from "@/lib/core/api";
+import { NotConfirmedError, apiJSON } from "@/lib/core/api";
 import { updateUser } from "@/lib/account/session";
 import {
   changePassword,
@@ -30,11 +30,13 @@ import {
   type RecoveryStatus,
   type TwoFactorStatus,
 } from "@/lib/account/auth";
-import { getBillingStatus, type BillingStatus } from "@/lib/chat/chat";
+import { getBillingStatus, getModelRates, type BillingStatus, type ModelRate } from "@/lib/chat/chat";
+import { modelName } from "@/lib/messages/messageBlocks";
 import { getChatTitleMode, setChatTitleMode, type ChatTitleMode } from "@/lib/chat/chatTitle";
 import { getArtifactsEnabled, setArtifactsEnabled } from "@/lib/artifacts/artifacts";
 import { getTabNamesEnabled, setTabNamesEnabled } from "@/lib/ui/tabTitle";
 import { HELPER_PROVIDER, PROVIDERS, getProviderSettings, setProviderSettings, type ProviderSettings } from "@/lib/models/providers";
+import { HELPER_MODEL, modelFacts, TIER_NAMES } from "@/lib/models/catalog";
 import {
   getMemorySettings,
   getPendingMemoryChats,
@@ -47,7 +49,7 @@ import { closedSettingsHref, isSettingsTab, setSettingsUrl, settingsHref, SETTIN
 import { SettingsDialog, type SettingsTab } from "@/components/app/settings/SettingsDialog";
 import { workspaceHref } from "@/components/wired/Workspace";
 import { GeneralSettings } from "@/components/app/settings/General";
-import { UsageSettings } from "@/components/app/settings/Usage";
+import { UsageSettings, type RateRow, type RatesState } from "@/components/app/settings/Usage";
 import { MemorySettings } from "@/components/app/settings/Memory";
 import { ProvidersSettings } from "@/components/app/settings/Providers";
 import { BillingSettings } from "@/components/app/settings/Billing";
@@ -66,13 +68,6 @@ import {
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || undefined;
 const COMMIT = process.env.NEXT_PUBLIC_COMMIT;
 const BUILD_COMMIT = COMMIT ? { hash: COMMIT.slice(0, 7), url: `https://github.com/karuieu/WebClient/commit/${COMMIT}` } : undefined;
-
-async function billingCall<T>(path: string, method: "GET" | "POST" = "GET"): Promise<T> {
-  const resp = await apiFetch(`${API_URL}${path}`, { method, headers: JSON_HEADERS });
-  const data = await resp.json().catch(() => ({}));
-  if (!resp.ok) throw new Error(data.error || "Something went wrong. Please try again.");
-  return data as T;
-}
 
 function GeneralSection({ onOpenInstructions }: { onOpenInstructions: () => void }) {
   const { user } = useSession();
@@ -127,41 +122,101 @@ function GeneralSection({ onOpenInstructions }: { onOpenInstructions: () => void
   );
 }
 
+const CREDIT_AMOUNTS = [5, 10, 25, 50] as const;
+
+function rateRow({ model, provider, helper, rates }: ModelRate): RateRow {
+  const tier = modelFacts(model)?.tier;
+  const role = helper ? "Memory and summaries" : tier && tier !== "more" ? TIER_NAMES[tier] : undefined;
+  return {
+    key: `${helper ? "helper" : "chat"}:${model}:${provider}`,
+    name: modelName(model, provider),
+    meta: [role, PROVIDERS[provider].name].filter(Boolean).join(" · "),
+    input: rates.input,
+    cachedInput: rates.cached_input,
+    output: rates.output,
+  };
+}
+
 function UsageSection({ onUpgrade }: { onUpgrade: () => void }) {
-  const { user } = useSession();
-  const [billing, setBilling] = React.useState<BillingStatus | null>(null);
-  const [loading, setLoading] = React.useState(true);
+  const { showSuccess, showError } = useToast();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const [billing, setBilling] = React.useState<BillingStatus | null>();
+  const [rates, setRates] = React.useState<RatesState>({ state: "loading" });
+  const [buying, setBuying] = React.useState(false);
 
   React.useEffect(() => {
-    getBillingStatus()
-      .then(setBilling)
-      .catch(() => {})
-      .finally(() => setLoading(false));
+    if (params.get("credits") !== "paid") return;
+    showSuccess("Payment received. Your credits appear as soon as Polar confirms it.");
+    const rest = new URLSearchParams(params.toString());
+    rest.delete("credits");
+    setSettingsUrl(`${pathname}?${rest.toString()}`, "replace");
+  }, [params, pathname, showSuccess]);
+
+  const buyCredits = async (amountUSD: number) => {
+    setBuying(true);
+    try {
+      const { checkout_url } = await apiJSON<{ checkout_url?: string }>("/api/billing/credits/checkout", {
+        method: "POST",
+        body: JSON.stringify({ amount_usd: amountUSD, start_now: true }),
+      });
+      if (!checkout_url) throw new Error("Couldn't open the payment page. Please try again.");
+      window.location.href = checkout_url;
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "Couldn't open the payment page. Please try again.");
+      setBuying(false);
+    }
+  };
+
+  React.useEffect(() => {
+    const request = new AbortController();
+    void getBillingStatus(request.signal).then(
+      (status) => {
+        if (!request.signal.aborted) setBilling(status);
+      },
+      () => {
+        if (!request.signal.aborted) setBilling(null);
+      }
+    );
+    void getModelRates(request.signal).then(
+      (list) => {
+        if (!request.signal.aborted) setRates({ state: "ready", rows: list.map(rateRow) });
+      },
+      () => {
+        if (!request.signal.aborted) setRates({ state: "error" });
+      }
+    );
+    return () => request.abort();
   }, []);
 
-  const plan = planOf(user?.tier ?? billing?.tier);
-  const paid = plan !== "free";
+  if (!billing?.limit_usd_nanos) {
+    return (
+      <p className="text-[14px] text-muted" role="status">
+        {billing === undefined ? "Loading usage…" : "Usage is temporarily unavailable."}
+      </p>
+    );
+  }
+
+  const plan = planOf(billing.tier);
   return (
     <UsageSettings
       plan={plan}
       window={{
-        label: paid ? "This 5-hour window" : "Today",
-        used: billing?.tokens_used ?? 0,
-        limit: billing?.tokens_limit ?? (plan === "max" ? 2_400_000 : paid ? 800_000 : 10_000),
-        resetAt: billing?.window_reset_at ?? null,
+        label: plan === "free" ? "24-hour window" : "Current billing period",
+        used: billing.used_usd_nanos,
+        limit: billing.limit_usd_nanos,
+        resetAt: billing.window_reset_at,
       }}
-      week={
-        paid
-          ? {
-              label: "This week",
-              used: billing?.week_tokens_used ?? 0,
-              limit: billing?.week_tokens_limit ?? (plan === "max" ? 9_600_000 : 3_200_000),
-              resetAt: billing?.week_reset_at ?? null,
-            }
-          : undefined
-      }
-      loading={loading}
+      renewalPending={billing.renewal_pending}
       onUpgrade={onUpgrade}
+      maxHref={MAX_UPGRADE_PATH}
+      credits={billing.credits_usd_nanos}
+      creditAmounts={CREDIT_AMOUNTS}
+      creditRange={{ min: billing.credit_min_usd, max: billing.credit_max_usd }}
+      creditFee={{ percent: billing.credit_fee_percent, minCents: billing.credit_min_fee_cents }}
+      onBuyCredits={buyCredits}
+      buyingCredits={buying}
+      rates={rates}
     />
   );
 }
@@ -220,7 +275,7 @@ function MemorySection({ onOpenFiles }: { onOpenFiles: () => void }) {
   );
 }
 
-const HELPER = { name: PROVIDERS[HELPER_PROVIDER].name, model: "Gemma 4 31B", links: PROVIDERS[HELPER_PROVIDER].links };
+const HELPER = { name: PROVIDERS[HELPER_PROVIDER].name, model: HELPER_MODEL.name, links: PROVIDERS[HELPER_PROVIDER].links };
 
 function ProvidersSection() {
   const [settings, setSettings] = React.useState<ProviderSettings>(() => getProviderSettings());
@@ -246,7 +301,7 @@ function BillingSection() {
   const paid = plan !== "free";
 
   React.useEffect(() => {
-    billingCall<Subscription>("/api/billing/subscription")
+    apiJSON<Subscription>("/api/billing/subscription")
       .then(setSubscription)
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -255,7 +310,7 @@ function BillingSection() {
   const change = async (kind: "cancel" | "reactivate") => {
     setBusy(kind);
     try {
-      await billingCall(`/api/billing/${kind}`, "POST");
+      await apiJSON<void>(`/api/billing/${kind}`, { method: "POST" });
       showSuccess(kind === "cancel" ? "Plan cancelled. You keep it until the end of this billing period." : "Welcome back. Your plan will renew as usual.");
       await refreshUser().catch(() => {});
     } catch (error) {
@@ -268,7 +323,7 @@ function BillingSection() {
   return (
     <BillingSettings
       plan={plan}
-      price={plan === "max" ? "€50 / month" : plan === "pro" ? "€18 / month" : "€0 / month"}
+      price={`${PLAN_PRICES[plan]} / month`}
       maxHref={MAX_UPGRADE_PATH}
       startedAt={paid ? subscription?.started_at : null}
       renewsAt={paid ? subscription?.expires_at : null}
@@ -282,7 +337,7 @@ function BillingSection() {
         // Open the tab synchronously so popup blockers treat it as user-initiated.
         const tab = window.open("about:blank", "_blank");
         try {
-          const { portal_url } = await billingCall<{ portal_url?: string }>("/api/billing/portal");
+          const { portal_url } = await apiJSON<{ portal_url?: string }>("/api/billing/portal");
           if (!portal_url) throw new Error("Failed to open the billing portal");
           if (tab) {
             tab.opener = null;
@@ -547,7 +602,7 @@ function DangerSection() {
   );
 }
 
-export function SettingsOverlay() {
+export function SettingsOverlay(): React.JSX.Element {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();

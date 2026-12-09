@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { AnimatePresence, motion } from "motion/react";
+import Image from "next/image";
 import { Switch } from "@/components/kit/Controls";
 import { ArrowUp, BookOpen, Camera, ChevronRight, FileText, Folder, FolderInput, Globe, ImageIcon, Layers, Paperclip, Plus, X } from "@/components/kit/icons";
 import { Menu, type MenuItem } from "@/components/kit/Menu";
@@ -9,13 +10,15 @@ import { Sheet } from "@/components/kit/Sheet";
 import { Spinner } from "@/components/kit/Spinner";
 import { useMediaQuery } from "@/components/kit/useMounted";
 import { cx } from "@/lib/ui/cx";
-import { AttachmentViewer, FileTile, type ViewerAttachment } from "./chat/AttachmentViewer";
-import { ModelPicker } from "./ModelPicker";
-import { ComposerCommands, type ComposerCommand, type ComposerSkill, type ComposerSkills } from "./ComposerCommands";
+import { AttachmentViewer, FileTile, type ViewerAttachment } from "@/components/app/chat/AttachmentViewer";
+import { ModelPicker } from "@/components/app/ModelPicker";
+import { ARTIFACT_KINDS, artifactMentionKey, ComposerCommands, type ComposerArtifacts, type ComposerCommand, type ComposerSkill, type ComposerSkills } from "@/components/app/ComposerCommands";
 import { skillCommandName } from "@/lib/messages/skillInvocation";
-import { SkillComposerInput, type SkillComposerInputHandle } from "./SkillComposerInput";
+import { composerCodeBlocks, composerHasText } from "@/lib/ui/composerCode";
+import { ComposerInput, type ComposerInputHandle, type ComposerToken, type TokenItem } from "@/components/app/ComposerInput";
+import type { CopiedMention } from "@/components/app/mentionClipboard";
 
-export type ComposerAttachment = { id: string } & ViewerAttachment;
+export type ComposerAttachment = { id: string } & ({ kind: "image"; name: string; src: string } | Extract<ViewerAttachment, { kind: "file" }>);
 
 const spring = { type: "spring", bounce: 0, duration: 0.35 } as const;
 
@@ -85,6 +88,7 @@ export function Composer({
   onPaste,
   autoFocus,
   skills,
+  artifacts,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -111,9 +115,9 @@ export function Composer({
   onPaste?: (e: React.ClipboardEvent<HTMLElement>) => void;
   autoFocus?: boolean;
   skills?: ComposerSkills;
+  artifacts?: ComposerArtifacts;
 }): React.JSX.Element {
-  const textRef = React.useRef<HTMLTextAreaElement>(null);
-  const richTextRef = React.useRef<SkillComposerInputHandle>(null);
+  const inputRef = React.useRef<ComposerInputHandle>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
   const cameraRef = React.useRef<HTMLInputElement>(null);
   const photosRef = React.useRef<HTMLInputElement>(null);
@@ -125,50 +129,80 @@ export function Composer({
   const [caret, setCaret] = React.useState(value.length);
   const [commandDismissed, setCommandDismissed] = React.useState(false);
   const [fieldFocused, setFieldFocused] = React.useState(false);
-  const [commandNav, setCommandNav] = React.useState({ query: "", index: 0 });
-  const pendingCaret = React.useRef<number | null>(null);
+  const [commandNav, setCommandNav] = React.useState({ key: "", index: 0 });
+  const tokens: ComposerToken[] = [
+    ...(skills?.selected ? [{ kind: "skill" as const, ...skills.selected }] : []),
+    ...(artifacts?.selected.map((selected) => ({ kind: "artifact" as const, ...selected })) ?? []),
+  ].sort((a, b) => a.at - b.at);
   const focusInput = React.useCallback((at?: number) => {
-    if (richTextRef.current) richTextRef.current.focus(at);
-    else {
-      textRef.current?.focus();
-      if (at !== undefined) textRef.current?.setSelectionRange(at, at);
-    }
+    inputRef.current?.focus(at);
   }, []);
-  const command = value.slice(0, caret).match(/(?:^|\s)\/([^\n/]*)$/);
-  const rawQuery = command?.[1] ?? "";
+  const codeBlocks = composerCodeBlocks(value);
+  const caretInCode = codeBlocks.some(({ bodyStart, bodyEnd }) => caret >= bodyStart && caret <= bodyEnd);
+  const beforeCaret = value.slice(0, caret);
+  const triggers = caretInCode ? [] : [...beforeCaret.matchAll(/(?:^|\s)([\/@])/g)];
+  const trigger = triggers.findLast((match) => match[1] === "@" ? !!artifacts : !!(skills || onAttach));
+  const start = trigger ? trigger.index + trigger[0].length - 1 : caret;
+  const rawQuery = beforeCaret.slice(start + 1);
+  const isArtifact = trigger?.[1] === "@";
+  const command = trigger && !rawQuery.includes("\n") && (isArtifact || !rawQuery.includes("/"));
+  const commandKey = `${start}:${trigger?.[1] ?? ""}${rawQuery}`;
   const skillsOnly = /^skill(?:[ \t]|$)/i.test(rawQuery);
-  const commandQuery = skillsOnly ? rawQuery.replace(/^skill[ \t]*/i, "") : rawQuery;
-  const pendingCommand = !!(skills || onAttach) && !!command && !commandDismissed;
+  const commandQuery = !isArtifact && skillsOnly ? rawQuery.replace(/^skill[ \t]*/i, "") : rawQuery;
+  const pendingCommand = !!command && !commandDismissed;
   const commandOpen = pendingCommand && fieldFocused && !sending;
-  const moveCommand = (index: number) => setCommandNav({ query: rawQuery, index });
+  const catalog = isArtifact ? artifacts?.catalog : skills?.catalog;
+  const onOpenArtifacts = artifacts?.onOpen;
+  React.useEffect(() => {
+    if (commandOpen && isArtifact) onOpenArtifacts?.();
+  }, [commandOpen, isArtifact, onOpenArtifacts]);
+  const moveCommand = (index: number) => setCommandNav({ key: commandKey, index });
   const openSkills = () => {
-    richTextRef.current?.replaceText(value.length, value.length, value || skills?.selected ? "\n/skill " : "/skill ");
+    inputRef.current?.replaceText(value.length, value.length, value || skills?.selected ? "\n/skill " : "/skill ");
     setCommandDismissed(false);
     setAddOpen(false);
   };
   const consumeCommand = () => {
     if (!command) return;
-    const start = caret - command[0].length + (command[0].startsWith("/") ? 0 : 1);
-    if (skills) {
-      richTextRef.current?.replaceText(start, caret, "");
-      return;
-    }
-    pendingCaret.current = start;
-    setCaret(start);
-    onChange(value.slice(0, start) + value.slice(caret));
+    inputRef.current?.replaceText(start, caret, "");
   };
   const selectSkill = (skill: ComposerSkill) => {
     if (!command) return;
-    const start = caret - command[0].length + (command[0].startsWith("/") ? 0 : 1);
-    richTextRef.current?.insertSkill(skill, start, caret);
+    inputRef.current?.insertToken({ kind: "skill", skill }, start, caret);
   };
-  const retrySkills = () => {
-    if (skills?.catalog.status !== "error") return;
-    skills.catalog.onRetry();
+  const resolveMention = (mention: CopiedMention): TokenItem | null => {
+    if (mention.kind === "artifact") {
+      const { chatId, path, title, type } = mention;
+      return artifacts ? { kind: "artifact", artifact: { chatId, path, title, type } } : null;
+    }
+    const skill = skills?.catalog.status === "ready" ? skills.catalog.items.find((item) => item.id === mention.id && item.source === mention.source) : undefined;
+    return skill ? { kind: "skill", skill } : null;
+  };
+  const retryCommands = () => {
+    if (catalog?.status !== "error") return;
+    catalog.onRetry();
     focusInput();
   };
   const commands: ComposerCommand[] = [];
-  if (onAttach && !skillsOnly) commands.push({
+  if (isArtifact && artifacts?.catalog.status === "ready") {
+    const selected = new Set(artifacts.selected.map(({ artifact }) => artifactMentionKey(artifact)));
+    for (const artifact of artifacts.catalog.items) {
+      const id = artifactMentionKey(artifact);
+      const { icon: Icon, label, color } = ARTIFACT_KINDS[artifact.type];
+      commands.push({
+        id,
+        name: artifact.title,
+        description: [label, artifact.detail].filter(Boolean).join(" · "),
+        icon: <Icon className={color} />,
+        selected: selected.has(id),
+        onSelect: () => {
+          if (selected.has(id)) consumeCommand();
+          else if (command) inputRef.current?.insertToken({ kind: "artifact", artifact }, start, caret);
+        },
+      });
+    }
+  }
+  if (!isArtifact && onAttach && !skillsOnly) commands.push({
     id: "files",
     name: "Add files",
     description: "Attach files to this message.",
@@ -178,7 +212,7 @@ export function Composer({
       fileRef.current?.click();
     },
   });
-  if (skills?.catalog.status === "ready") commands.push(...skills.catalog.items.map((skill) => ({
+  if (!isArtifact && skills?.catalog.status === "ready") commands.push(...skills.catalog.items.map((skill) => ({
     id: `skill:${skill.id}`,
     name: skill.name,
     description: skill.description,
@@ -186,8 +220,9 @@ export function Composer({
     selected: skills.selected?.skill.id === skill.id,
     onSelect: () => selectSkill(skill),
   })));
-  const matchingCommands = commands.filter((command) => command.name.toLowerCase().includes(commandQuery.trim().toLowerCase()) || skillCommandName(command.name).slice(1).includes(commandQuery.trim().toLowerCase()));
-  const activeCommand = matchingCommands.length ? Math.min(commandNav.query === rawQuery ? commandNav.index : 0, matchingCommands.length - 1) : -1;
+  const query = commandQuery.trim().toLowerCase();
+  const matchingCommands = commands.filter((item) => item.name.toLowerCase().includes(query) || (!isArtifact && skillCommandName(item.name).slice(1).includes(query)));
+  const activeCommand = matchingCommands.length ? Math.min(commandNav.key === commandKey ? commandNav.index : 0, matchingCommands.length - 1) : -1;
 
   const projectLabel = project?.name && !project.onClear ? "Move to project" : "Add to project";
   const adds: MenuItem[] = [];
@@ -210,20 +245,7 @@ export function Composer({
     e.target.value = "";
     setAddOpen(false);
   };
-  const canSend = !sending && !pendingCommand && !skills?.error && (value.trim().length > 0 || !!skills?.selected || attachments.length > 0);
-
-  React.useLayoutEffect(() => {
-    const el = textRef.current;
-    if (el) {
-      if (document.activeElement === el) setFieldFocused(true);
-      el.style.height = "auto";
-      el.style.height = `${Math.min(el.scrollHeight, window.innerHeight * 0.4)}px`;
-    }
-    if (pendingCaret.current !== null) {
-      focusInput(pendingCaret.current);
-      pendingCaret.current = null;
-    }
-  }, [value, focusInput]);
+  const canSend = !sending && !pendingCommand && !skills?.error && (composerHasText(value, codeBlocks) || !!skills?.selected || attachments.length > 0 || !!artifacts?.selected.length);
 
   const submit = () => {
     if (canSend) onSubmit();
@@ -241,8 +263,13 @@ export function Composer({
         matchingCommands[activeCommand]?.onSelect();
         return;
       }
+      if (event.key === "Tab" && !event.shiftKey && activeCommand >= 0) {
+        event.preventDefault();
+        matchingCommands[activeCommand].onSelect();
+        return;
+      }
     }
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key === "Enter" && !event.shiftKey && !caretInCode) {
       event.preventDefault();
       submit();
     }
@@ -317,8 +344,7 @@ export function Composer({
                       className="block cursor-pointer rounded-xl transition-[filter] duration-150 hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
                     >
                       {a.kind === "image" ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={a.src} alt="" className="size-16 rounded-xl border border-line object-cover" />
+                        <Image unoptimized loading="eager" src={a.src} alt="" width={64} height={64} className="size-16 rounded-xl border border-line object-cover" />
                       ) : (
                         <FileTile name={a.name} content={a.content} small />
                       )}
@@ -359,66 +385,43 @@ export function Composer({
         {commandOpen && (
           <ComposerCommands
             id={commandListId}
-            catalog={skills?.catalog}
+            catalog={catalog}
             items={matchingCommands}
             query={commandQuery}
             active={activeCommand}
             onActive={moveCommand}
-            onRetry={retrySkills}
+            onRetry={retryCommands}
+            artifacts={isArtifact}
           />
         )}
         <label htmlFor="composer-input" className="sr-only">
           Message
         </label>
-        {skills ? (
-          <SkillComposerInput
-            ref={richTextRef}
-            value={value}
-            selected={skills.selected}
-            onChange={(text, selected) => {
-              setCommandDismissed(false);
-              onChange(text);
-              skills.onSelect(selected);
-            }}
-            onCaretChange={setCaret}
-            onFocus={() => setFieldFocused(true)}
-            onKeyDown={inputKeyDown}
-            onPaste={onPaste}
-            autoFocus={autoFocus}
-            placeholder={placeholder}
-            aria-label="Message"
-            aria-autocomplete="list"
-            aria-haspopup="listbox"
-            aria-controls={commandOpen ? commandListId : undefined}
-            aria-activedescendant={commandOpen && activeCommand >= 0 ? `${commandListId}-${activeCommand}` : undefined}
-            aria-describedby={skills.error ? `${commandListId}-error` : undefined}
-          />
-        ) : (
-        <textarea
-          data-focus="within"
-          id="composer-input"
-          ref={textRef}
-          rows={1}
+        <ComposerInput
+          ref={inputRef}
           value={value}
+          tokens={tokens}
+          onChange={(text, next) => {
+            setCommandDismissed(false);
+            onChange(text);
+            const skill = next.find((token) => token.kind === "skill");
+            skills?.onSelect(skill ? { skill: skill.skill, at: skill.at } : null);
+            artifacts?.onChange(next.flatMap((token) => (token.kind === "artifact" ? [{ artifact: token.artifact, at: token.at }] : [])));
+          }}
+          onCaretChange={setCaret}
+          onFocus={() => setFieldFocused(true)}
+          onKeyDown={inputKeyDown}
+          onPaste={onPaste}
+          resolveMention={resolveMention}
           autoFocus={autoFocus}
           placeholder={placeholder}
-          aria-autocomplete={onAttach ? "list" : undefined}
-          aria-haspopup={onAttach ? "listbox" : undefined}
+          aria-label="Message"
+          aria-autocomplete={onAttach || skills || artifacts ? "list" : undefined}
+          aria-haspopup={onAttach || skills || artifacts ? "listbox" : undefined}
           aria-controls={commandOpen ? commandListId : undefined}
           aria-activedescendant={commandOpen && activeCommand >= 0 ? `${commandListId}-${activeCommand}` : undefined}
-          onFocus={() => setFieldFocused(true)}
-          onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-          onKeyUp={(event) => setCaret(event.currentTarget.selectionStart)}
-          onChange={(event) => {
-            setCaret(event.target.selectionStart);
-            setCommandDismissed(false);
-            onChange(event.target.value);
-          }}
-          onPaste={onPaste}
-          onKeyDown={inputKeyDown}
-          className="block max-h-[40vh] min-h-[3.5rem] w-full resize-none bg-transparent px-5 pb-2 pt-4 text-[1.0625rem] leading-relaxed tracking-[-0.01em] text-fg outline-none placeholder:text-muted focus-visible:outline-none"
+          aria-describedby={skills?.error ? `${commandListId}-error` : undefined}
         />
-        )}
       </div>
 
       <div className="flex items-center gap-1 px-2.5 pb-2.5">

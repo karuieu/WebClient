@@ -158,6 +158,7 @@ async function importRawKeyNonExtractable(raw: Uint8Array): Promise<CryptoKey> {
 
 export type FieldKind =
   | "message"
+  | "message-photo"
   | "chat-title"
   | "chat-summary"
   | "chat-brief"
@@ -190,6 +191,11 @@ export function messageAad(chatId: string, messageId: string, role: string): str
   return fieldAad("message", chatId, messageId, role);
 }
 
+/** A photo is bound to its chat, its message and its own id, so the server can't put another one in its place. */
+export function photoAad(chatId: string, messageId: string, photoId: string): string {
+  return fieldAad("message-photo", chatId, messageId, photoId);
+}
+
 // Binds the ciphertext to its place (aad), so a server-side move, role flip or copy fails to decrypt. Data written before the binding existed no longer opens.
 export async function encryptField(key: CryptoKey, plaintext: string, aad: string): Promise<string> {
   return seal(key, plaintext, aad);
@@ -204,10 +210,21 @@ export async function encryptMessage(key: CryptoKey, plaintext: string): Promise
   return seal(key, plaintext);
 }
 
-async function seal(key: CryptoKey, plaintext: string, aad?: string): Promise<string> {
-  const nonce = window.crypto.getRandomValues(new Uint8Array(GCM_NONCE_SIZE));
-  const data = new TextEncoder().encode(plaintext);
+/** For files the server keeps as bytes; like encryptField, the result opens only with the same `aad`. */
+export function encryptBytes(key: CryptoKey, data: Uint8Array, aad: string): Promise<Uint8Array> {
+  return sealBytes(key, data, aad);
+}
 
+export function decryptBytes(key: CryptoKey, envelope: Uint8Array, aad: string): Promise<Uint8Array> {
+  return unsealBytes(key, envelope, aad);
+}
+
+async function seal(key: CryptoKey, plaintext: string, aad?: string): Promise<string> {
+  return bytesToBase64(await sealBytes(key, new TextEncoder().encode(plaintext), aad));
+}
+
+async function sealBytes(key: CryptoKey, data: Uint8Array, aad?: string): Promise<Uint8Array> {
+  const nonce = window.crypto.getRandomValues(new Uint8Array(GCM_NONCE_SIZE));
   const ciphertext = new Uint8Array(
     await window.crypto.subtle.encrypt(
       {
@@ -223,7 +240,7 @@ async function seal(key: CryptoKey, plaintext: string, aad?: string): Promise<st
   const envelope = new Uint8Array(nonce.length + ciphertext.length);
   envelope.set(nonce, 0);
   envelope.set(ciphertext, nonce.length);
-  return bytesToBase64(envelope);
+  return envelope;
 }
 
 export async function decryptMessage(key: CryptoKey, encryptedBase64: string): Promise<string> {
@@ -231,7 +248,10 @@ export async function decryptMessage(key: CryptoKey, encryptedBase64: string): P
 }
 
 async function unseal(key: CryptoKey, encryptedBase64: string, aad?: string): Promise<string> {
-  const raw = base64ToUint8Array(encryptedBase64);
+  return new TextDecoder().decode(await unsealBytes(key, base64ToUint8Array(encryptedBase64), aad));
+}
+
+async function unsealBytes(key: CryptoKey, raw: Uint8Array, aad?: string): Promise<Uint8Array> {
   if (raw.length <= GCM_NONCE_SIZE) {
     throw new Error("Invalid message ciphertext");
   }
@@ -247,5 +267,5 @@ async function unseal(key: CryptoKey, encryptedBase64: string, aad?: string): Pr
     key,
     ciphertext as unknown as BufferSource
   );
-  return new TextDecoder().decode(decrypted);
+  return new Uint8Array(decrypted);
 }

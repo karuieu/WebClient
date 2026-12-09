@@ -2,7 +2,7 @@
 
 import { motion, useReducedMotion } from "motion/react";
 
-export function Rise({ children, delay = 0, className }: { children: React.ReactNode; delay?: number; className?: string }) {
+export function Rise({ children, delay = 0, className }: { children: React.ReactNode; delay?: number; className?: string }): React.JSX.Element {
   const reduce = useReducedMotion();
   return (
     <motion.div

@@ -3,11 +3,12 @@
  * The AES key never reaches the server.
  */
 
-import { ensureAesKey, getUser } from "@/lib/account/session";
+import { getUser, requireAesKey } from "@/lib/account/session";
 import { decryptField, encryptField, fieldAad, messageAad } from "@/lib/account/crypto";
 import { getProject, listProjectFiles, listProjectMemory, readProjectFiles } from "@/lib/projects/projects";
 import { saveArtifactsToLibrary } from "@/lib/projects/projectFiles";
 import { chatFileIndex, collapseOldVersions, resolveChatArtifacts } from "@/lib/artifacts/chatFiles";
+import { readReferencedArtifacts, type ReferencedArtifact } from "@/lib/artifacts/referencedArtifacts";
 import {
   applyLiveMemoryEdit,
   applyProjectMemoryEdit,
@@ -16,16 +17,19 @@ import {
   getYouFilesForProject,
   type LiveMemoryEdit,
   type MemoryFileForChat,
-} from "./memory";
+} from "@/lib/chat/memory";
 import { stripMemoryWriteBlocks } from "@/lib/messages/memoryWrite";
 import { isUnverifiedAnswer, lastToolCallFailure, parseMessageBlocks, STOPPED_NOTICE, unverifiedAnswerContext } from "@/lib/messages/messageBlocks";
-import { getCustomInstructionsContext } from "./customInstructions";
-import { getSkillsForChat } from "./skills";
+import { getCustomInstructionsContext } from "@/lib/chat/customInstructions";
+import { chatChanged, refreshChat, type OpenedChat } from "@/lib/chat/openedChats";
+import { forgetPhotos, openPhoto, sealPhoto, type SealedPhoto } from "@/lib/chat/photos";
+import { getSkillsForChat } from "@/lib/chat/skills";
 import { BRIEF_CLOSE, BRIEF_OPEN, TITLE_CLOSE, TITLE_OPEN, createTagFilter, stripTitleBlock, stripToolCalls } from "@/lib/messages/streamTags";
 import { resolveReasoningEffort } from "@/lib/models/reasoning";
-import { streamE2EChat, contextBudgetFor, ensureModelAvailable, type E2EStreamOptions } from "./inference";
-import { type AnswerActivity } from "./answerTools";
-import { getModelProvider, type ProviderId } from "@/lib/models/providers";
+import { streamE2EChat, contextBudgetFor, availableModelInfo, type E2EStreamOptions } from "@/lib/chat/inference";
+import { type AnswerActivity } from "@/lib/chat/answerTools";
+import { HELPER_PROVIDER, getModelProvider, type ProviderId } from "@/lib/models/providers";
+import type { ModelType } from "@/lib/models/catalog";
 import {
   maybeCompressChat,
   clearChatSummary,
@@ -33,9 +37,9 @@ import {
   getCompressionQuota,
   type CompressionOutcome,
   type CompressionQuota,
-} from "./compression";
+} from "@/lib/chat/compression";
 import { afterSummary, type ChatTurn, type HistoryMessage } from "@/lib/messages/conversation";
-import { HttpError, RateLimitError } from "@/lib/core/errors";
+import { statusOf } from "@/lib/core/errors";
 import {
   type ChatImage,
   type ChatTextFile,
@@ -46,18 +50,13 @@ import {
   IMAGES_UNSUPPORTED_NOTE,
 } from "@/lib/messages/vision";
 import type { SkillReference } from "@/lib/messages/skillInvocation";
-import { API_URL, JSON_HEADERS, SESSION_EXPIRED_MESSAGE, apiFetch } from "@/lib/core/api";
+import type { ArtifactReference } from "@/lib/messages/artifactReference";
+import { apiJSON } from "@/lib/core/api";
 
 function requireProvider(modelId: string): ProviderId {
   const provider = getModelProvider(modelId);
   if (!provider) throw new Error(`Model "${modelId}" is not available from any provider`);
   return provider;
-}
-
-async function requireAesKey(): Promise<CryptoKey> {
-  const key = await ensureAesKey();
-  if (!key) throw new Error("Encryption key unavailable — please sign in again.");
-  return key;
 }
 
 export interface Chat {
@@ -74,12 +73,6 @@ export interface Chat {
   summary_up_to_message_id?: string;
   created_at: string;
   updated_at: string;
-}
-
-export interface CreateChatResponse {
-  id: string;
-  title: string;
-  created_at: string;
 }
 
 export interface Message {
@@ -115,6 +108,7 @@ export function stripNoticeBlocks(content: string): string {
     .replace(/<tool>[\s\S]*?<\/tool>/g, "")
     .replace(/<library>[\s\S]*?<\/library>/g, "")
     .replace(/<skills_used>[\s\S]*?<\/skills_used>/g, "")
+    .replace(/<artifacts_read>[\s\S]*?<\/artifacts_read>/g, "")
     .replace(/<memory_read>[\s\S]*?<\/memory_read>/g, "")
     .replace(/<helper_message>[\s\S]*?(?:<\/helper_message>|$)/g, "");
 }
@@ -144,10 +138,11 @@ function canBeSummarised(turn: ChatTurn): boolean {
 
 // A stopped answer stays a quote, never a verified assistant turn. Old file versions collapse before the hidden blocks go:
 // stripping drops the notice that marks an unverified answer, whose artifacts are no version.
-function turnsForAI(turns: ChatTurn[], readsImages: boolean) {
+function turnsForAI(chatId: string, turns: (ChatTurn & { id?: string })[], readsImages: boolean) {
   return collapseOldVersions(turns.filter((turn) => turn.content.trim() !== UNDECRYPTABLE_PLACEHOLDER))
     .map((turn) => {
-      const { content, images } = turnContentForAI(stripHiddenBlocks(turn.content, turn.role), readsImages);
+      const { id } = turn;
+      const { content, images } = turnContentForAI(stripHiddenBlocks(turn.content, turn.role), readsImages, id === undefined ? undefined : (photo) => openPhoto(chatId, id, photo));
       return {
         role: turn.role,
         content: turn.role === "assistant" && isUnverifiedAnswer(turn.content) ? unverifiedAnswerContext(content) : content,
@@ -201,50 +196,6 @@ interface RawMessage {
   pinned: boolean;
   tokens?: number;
   created_at: string;
-}
-
-interface ApiError {
-  error: string;
-  code?: string;
-  reset_at?: string;
-}
-
-export class NotFoundError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "NotFoundError";
-  }
-}
-
-export { RateLimitError };
-
-async function apiCall<T>(endpoint: string, options: RequestInit): Promise<T> {
-  const url = `${API_URL}${endpoint}`;
-
-  try {
-    const response = await apiFetch(url, {
-      ...options,
-      headers: { ...JSON_HEADERS, ...options.headers },
-    });
-
-    if (!response.ok) {
-      const errorData: ApiError = await response.json().catch(() => ({
-        error: `HTTP error ${response.status} ${response.statusText}`,
-      }));
-      const message = response.status === 401 ? SESSION_EXPIRED_MESSAGE : errorData.error || `HTTP error ${response.status}`;
-      if (errorData.reset_at || errorData.code) throw new RateLimitError(message, errorData.reset_at, errorData.code);
-      throw response.status === 404 ? new NotFoundError(message) : new HttpError(message, response.status);
-    }
-
-    if (response.status === 204) {
-      return null as unknown as T;
-    }
-
-    return await response.json();
-  } catch (error) {
-    if (error instanceof Error) throw error;
-    throw new Error("Cannot reach the server. Please try again in a moment.");
-  }
 }
 
 async function decryptChat(key: CryptoKey, raw: RawChat): Promise<Chat> {
@@ -315,68 +266,87 @@ async function decryptMessageRow(key: CryptoKey, raw: RawMessage): Promise<Messa
 
 export async function getChats(): Promise<Chat[]> {
   const key = await requireAesKey();
-  const raw = await apiCall<RawChat[]>("/api/chats", { method: "GET" });
+  const raw = await apiJSON<RawChat[]>("/api/chats", { method: "GET" });
   return Promise.all(raw.map((c) => decryptChat(key, c)));
 }
 
 export async function getChat(id: string): Promise<Chat> {
   const key = await requireAesKey();
-  const raw = await apiCall<RawChat>(`/api/chats/${id}`, { method: "GET" });
+  const raw = await apiJSON<RawChat>(`/api/chats/${id}`, { method: "GET" });
   return decryptChat(key, raw);
 }
 
-export async function createChat(title?: string, memoryEnabled = true): Promise<CreateChatResponse> {
+// The id comes from the browser, not the server: the title is bound to it.
+export async function createChat(id: string, memoryEnabled: boolean): Promise<Chat> {
   const key = await requireAesKey();
-  const plain = (title && title.trim()) || "New chat";
-  // The id comes from here, not the server: the title is bound to it.
-  const id = crypto.randomUUID();
-  const encrypted_title = await encryptField(key, plain, fieldAad("chat-title", id));
-  const raw = await apiCall<RawChat>("/api/chats", {
+  const encrypted_title = await encryptField(key, "New chat", fieldAad("chat-title", id));
+  const raw = await apiJSON<RawChat>("/api/chats", {
     method: "POST",
     body: JSON.stringify({ id, encrypted_title, memory_enabled: memoryEnabled }),
   });
-  return { id: raw.id, title: plain, created_at: raw.created_at };
+  return decryptChat(key, raw);
 }
 
 // Checked before createChat, so a model an admin turned off doesn't leave an empty chat behind.
 export async function ensureChatModelAvailable(model: ModelType): Promise<void> {
-  await ensureModelAvailable(model, requireProvider(model));
+  await availableModelInfo(model, requireProvider(model));
 }
 
 export async function starChat(id: string): Promise<{ starred: boolean }> {
-  return apiCall<{ starred: boolean }>(`/api/chats/${id}/star`, { method: "PATCH" });
+  return apiJSON<{ starred: boolean }>(`/api/chats/${id}/star`, { method: "PATCH" });
 }
 
 export async function setChatMemory(id: string, enabled: boolean): Promise<{ memory_enabled: boolean }> {
-  return apiCall<{ memory_enabled: boolean }>(`/api/chats/${id}/memory`, {
+  const saved = await apiJSON<{ memory_enabled: boolean }>(`/api/chats/${id}/memory`, {
     method: "PATCH",
     body: JSON.stringify({ memory_enabled: enabled }),
   });
+  chatChanged(id, (entry) => ({ ...entry, chat: { ...entry.chat, memory_enabled: enabled } }));
+  return saved;
 }
 
 export async function renameChat(id: string, title: string): Promise<Chat> {
   const key = await requireAesKey();
   const encrypted_title = await encryptField(key, title, fieldAad("chat-title", id));
-  const raw = await apiCall<RawChat>(`/api/chats/${id}`, {
+  const raw = await apiJSON<RawChat>(`/api/chats/${id}`, {
     method: "PATCH",
     body: JSON.stringify({ encrypted_title }),
   });
+  chatChanged(id, (entry) => ({ ...entry, chat: { ...entry.chat, title } }));
   return decryptChat(key, raw);
 }
 
 export async function setChatBrief(id: string, brief: string): Promise<void> {
   const key = await requireAesKey();
   const encrypted_brief = brief ? await encryptField(key, brief, fieldAad("chat-brief", id)) : "";
-  await apiCall<void>(`/api/chats/${id}/brief`, { method: "PATCH", body: JSON.stringify({ encrypted_brief }) });
+  await apiJSON<void>(`/api/chats/${id}/brief`, { method: "PATCH", body: JSON.stringify({ encrypted_brief }) });
 }
 
 export async function deleteChat(id: string): Promise<void> {
-  await apiCall<void>(`/api/chats/${id}`, { method: "DELETE" });
+  await apiJSON<void>(`/api/chats/${id}`, { method: "DELETE" });
+  chatChanged(id);
+  forgetPhotos(id);
+}
+
+/** The server's copy of a chat, kept in this tab's memory for the next time it opens. */
+export async function loadChat(id: string): Promise<OpenedChat> {
+  try {
+    return await refreshChat(id, async () => {
+      const [messages, chat] = await Promise.all([getMessages(id), getChat(id)]);
+      return { chat, messages };
+    });
+  } catch (error) {
+    if (statusOf(error) === 404) {
+      chatChanged(id);
+      forgetPhotos(id);
+    }
+    throw error;
+  }
 }
 
 export async function getMessages(chatId: string): Promise<Message[]> {
   const key = await requireAesKey();
-  const raw = await apiCall<RawMessage[]>(`/api/chats/${chatId}/messages`, { method: "GET" });
+  const raw = await apiJSON<RawMessage[]>(`/api/chats/${chatId}/messages`, { method: "GET" });
   return Promise.all(raw.map((m) => decryptMessageRow(key, m)));
 }
 
@@ -385,7 +355,7 @@ export async function readChatMessages(chatIds: string[]): Promise<Map<string, M
   const out = new Map<string, Message[]>();
   let pending = chatIds;
   while (pending.length) {
-    const res = await apiCall<{ chats: { chat_id: string; messages: RawMessage[] }[]; skipped: string[] }>("/api/chats/messages/read", {
+    const res = await apiJSON<{ chats: { chat_id: string; messages: RawMessage[] }[]; skipped: string[] }>("/api/chats/messages/read", {
       method: "POST",
       body: JSON.stringify({ chat_ids: pending }),
     });
@@ -398,7 +368,7 @@ export async function readChatMessages(chatIds: string[]): Promise<Map<string, M
 
 // Message positions without decrypting content, so long chats skip AES-GCM work. A retry variant takes its group's position.
 async function getMessagePositions(chatId: string): Promise<Map<string, number>> {
-  const raw = await apiCall<RawMessage[]>(`/api/chats/${chatId}/messages`, { method: "GET" });
+  const raw = await apiJSON<RawMessage[]>(`/api/chats/${chatId}/messages`, { method: "GET" });
   const groupStart = new Map<string, number>();
   const positions = new Map<string, number>();
   raw.forEach((m, i) => {
@@ -408,15 +378,6 @@ async function getMessagePositions(chatId: string): Promise<Map<string, number>>
   return positions;
 }
 
-// Logical model IDs. A model missing here gets a 400 on send. 'kimi-k2.6' stays for the model column of old messages.
-export type ModelType =
-  | "fast"
-  | "smart"
-  | "glm-5-3-flash"
-  | "gpt-oss-120b"
-  | "kimi-k2.6"
-  | "gemma4-31b";
-
 interface AppendMessageInput {
   role: "user" | "assistant";
   content: string;
@@ -424,6 +385,8 @@ interface AppendMessageInput {
   provider?: string;
   variant_group?: string;
   tokens?: number;
+  /** The photos `content` lists, as data: URLs. */
+  photos?: { id: string; data: string }[];
 }
 
 export class MessageSaveError extends Error {
@@ -439,9 +402,12 @@ async function appendMessages(
   inputs: AppendMessageInput[],
   discard: string[] = []
 ): Promise<Message[]> {
+  const sealedPhotos: SealedPhoto[] = [];
   const messages = await Promise.all(
     inputs.map(async (m) => {
       const id = crypto.randomUUID();
+      const photos = await Promise.all((m.photos ?? []).map((photo) => sealPhoto(key, chatId, id, photo.id, photo.data)));
+      sealedPhotos.push(...photos);
       return {
         id,
         role: m.role,
@@ -450,26 +416,37 @@ async function appendMessages(
         provider: m.provider,
         variant_group: m.variant_group,
         tokens: m.tokens,
+        ...(photos.length ? { photo_ids: photos.map((photo) => photo.id) } : {}),
       };
     })
   );
-  const persist = async (): Promise<Message[]> => {
-    const raw = await apiCall<RawMessage[]>(`/api/chats/${chatId}/messages/batch`, {
-      method: "POST",
-      body: JSON.stringify({ messages, ...(discard.length > 0 ? { discard } : {}) }),
-    });
-    return Promise.all(raw.map((r) => decryptMessageRow(key, r)));
+  const batch = JSON.stringify({ messages, ...(discard.length > 0 ? { discard } : {}) });
+  // In one request, so the server saves a message with its photos or not at all.
+  const requestBody = (): string | FormData => {
+    if (sealedPhotos.length === 0) return batch;
+    const form = new FormData();
+    form.append("batch", batch);
+    for (const { id, sealed } of sealedPhotos) form.append(id, new Blob([sealed as unknown as BlobPart]));
+    return form;
   };
-  const pending: Message[] = inputs.map((input, i) => ({
-    ...input, id: messages[i].id, chat_id: chatId, pinned: false,
-    tokens: input.tokens ?? 0, created_at: new Date().toISOString(),
+  const persist = async (): Promise<Message[]> => {
+    const raw = await apiJSON<RawMessage[]>(`/api/chats/${chatId}/messages/batch`, { method: "POST", body: requestBody() });
+    const saved = await Promise.all(raw.map((r) => decryptMessageRow(key, r)));
+    for (const photo of sealedPhotos) photo.remember();
+    chatChanged(chatId, (entry) => ({ ...entry, messages: [...entry.messages.filter((m) => !discard.includes(m.id)), ...saved] }));
+    return saved;
+  };
+  const pending: Message[] = inputs.map(({ role, content, model, provider, variant_group, tokens = 0 }, i) => ({
+    role, content, model, provider, variant_group, tokens,
+    id: messages[i].id, chat_id: chatId, pinned: false, created_at: new Date().toISOString(),
   }));
   const retry = async (): Promise<Message[]> => {
     // A lost HTTP response does not mean the transaction failed. Reconcile before reusing its IDs.
     const existing = await getMessages(chatId);
     const committed = pending.map((message) => existing.find((row) => row.id === message.id && row.role === message.role && row.content === message.content));
-    if (committed.every((message) => message !== undefined)) return committed as Message[];
-    return persist();
+    if (!committed.every((message) => message !== undefined)) return persist();
+    chatChanged(chatId);
+    return committed;
   };
   try {
     return await persist();
@@ -538,28 +515,52 @@ async function projectTurn(chat: Chat | null): Promise<ProjectTurn | null> {
 
 // A chat whose metadata didn't load counts as memory-off: the user may have
 // switched memory off for it, and we can't tell.
-async function memoryFilesFor(chat: Chat | null): ReturnType<typeof getMemoryFilesForChat> {
-  if (chat?.project_id || chat?.memory_enabled !== true) return [];
-  return getMemoryFilesForChat();
+function usesOwnMemory(chat: Chat | null): boolean {
+  return chat?.memory_enabled === true && !chat.project_id;
+}
+
+const artifactSources = {
+  messages: getMessages,
+  projectId: async (chatId: string) => (await getChat(chatId)).project_id,
+};
+
+export async function readReferencedArtifact(reference: ArtifactReference): Promise<ReferencedArtifact> {
+  const [artifact] = await readReferencedArtifacts([reference], artifactSources);
+  return artifact;
 }
 
 // Fetched at once: one after another they added ~0.3 s before every answer.
-async function loadTurnContext(key: CryptoKey, chatId: string, history: HistoryMessage[], forcedSkill?: SkillReference) {
+async function referencedArtifactsFor(history: HistoryMessage[], selected?: ArtifactReference[]): Promise<ReferencedArtifact[]> {
+  const earlier = selected ? undefined : history.findLast((message) => message.role === "user" && parseMessageContent(message.content).artifacts);
+  const artifacts = selected ?? (earlier && parseMessageContent(earlier.content).artifacts);
+  if (!artifacts?.length) return [];
+  const resolved = await readReferencedArtifacts(artifacts, artifactSources);
+  const missing = selected && resolved.find((artifact) => !artifact.current);
+  if (missing) throw new Error(`Couldn't load “${missing.reference.title}”. Try again or remove the artifact from your message.`);
+  return resolved;
+}
+
+// Every request starts at once; what the chat's details don't allow is dropped when they arrive.
+async function loadTurnContext(key: CryptoKey, chatId: string, model: ModelType, history: HistoryMessage[], forcedSkill?: SkillReference, selectedArtifacts?: ArtifactReference[]) {
+  const referencedArtifacts = referencedArtifactsFor(history, selectedArtifacts);
   const customInstructions = getCustomInstructionsContext();
-  const chatMeta = await (forcedSkill ? getChat(chatId) : getChat(chatId).catch(() => null));
-  const inProject = projectTurn(chatMeta);
-  const [since, project, memoryFiles, skills, instructions] = await Promise.all([
-    sinceSummary(key, chatId, chatMeta, history),
+  const chatMeta = forcedSkill ? getChat(chatId) : getChat(chatId).catch(() => null);
+  const inProject = chatMeta.then(projectTurn);
+  const [modelInfo, since, project, memoryFiles, skills, instructions, artifacts] = await Promise.all([
+    availableModelInfo(model, requireProvider(model)),
+    chatMeta.then((chat) => sinceSummary(key, chatId, chat, history)),
     inProject,
-    memoryFilesFor(chatMeta),
-    inProject.then((p) => getSkillsForChat(p?.skillIds, forcedSkill ? "required" : "optional")),
+    getMemoryFilesForChat(chatMeta.then(usesOwnMemory, () => false)),
+    getSkillsForChat(inProject.then((p) => p?.skillIds), forcedSkill ? "required" : "optional"),
     customInstructions,
+    referencedArtifacts,
   ]);
-  return { since, inProject: project, memoryFiles: project ? project.memoryFiles : memoryFiles, skills, customInstructions: instructions };
+  return { modelInfo, since, inProject: project, memoryFiles: project ? project.memoryFiles : memoryFiles, skills, customInstructions: instructions, artifacts };
 }
 
 type TurnContext = Pick<
   E2EStreamOptions,
+  | "modelInfo"
   | "displayName"
   | "projectContext"
   | "conversationSummary"
@@ -572,25 +573,24 @@ type TurnContext = Pick<
   | "signal"
   | "project"
   | "chatFiles"
+  | "referencedArtifacts"
   | "applyMemoryEdit"
 >;
 
 async function streamTurn(
+  chatId: string,
   content: string,
   model: ModelType,
-  history: ChatTurn[],
+  history: (ChatTurn & { id?: string })[],
   onToken: (token: string) => void,
   ctx: TurnContext,
   webSearch: boolean,
   onActivity: ((activity: AnswerActivity) => void) | undefined,
-  images: ChatImage[],
-  files: ChatTextFile[],
   onTitle: ((title: string) => void) | undefined,
   onBrief?: (brief: string) => void
 ) {
   const readsImages = modelSupportsImages(model);
-  if (images.length > 0 && !readsImages) throw new Error(IMAGES_UNSUPPORTED_NOTE);
-  const storedContent = packMessageContent(content, images, files, ctx.forcedSkill);
+  if (!readsImages && parseMessageContent(content).images.length > 0) throw new Error(IMAGES_UNSUPPORTED_NOTE);
 
   // The <chat_title> block is extracted from the stream and never shown. Filter order matters: the title filter runs before the project-brief filter.
   // Both are applied only once the answer is verified.
@@ -600,7 +600,7 @@ async function streamTurn(
   const titleFilter = onTitle ? createTagFilter(TITLE_OPEN, TITLE_CLOSE, afterTitle, (title) => (written.title = title)) : null;
   const emitToken = titleFilter ? titleFilter.push : afterTitle;
 
-  const turns: ChatTurn[] = [...history, { role: "user", content: storedContent }];
+  const turns: (ChatTurn & { id?: string })[] = [...history, { role: "user", content }];
   const reasoningEffort = resolveReasoningEffort(model);
 
   // E2E path: the browser composes and encrypts the request; the backend only proxies it. The only plaintext the backend sees here is the finished search query and the address of a page the model reads.
@@ -608,7 +608,7 @@ async function streamTurn(
     {
       provider: requireProvider(model),
       model,
-      turns: turnsForAI(turns, readsImages),
+      turns: turnsForAI(chatId, turns, readsImages),
       ...ctx,
       generateTitle: Boolean(onTitle),
       generateBrief: Boolean(onBrief),
@@ -630,7 +630,7 @@ async function streamTurn(
   }
 
   return {
-    userContent: storedContent,
+    userContent: content,
     // Exactly what was on screen, in order, or the Processing section vanishes when the streamed message is replaced by the saved one.
     assistantContent: cleanResponse,
     provider,
@@ -653,10 +653,12 @@ export async function sendMessage(
   signal?: AbortSignal,
   discard: string[] = [],
   forcedSkill?: SkillReference,
+  selectedArtifacts?: ArtifactReference[],
 ): Promise<Message[]> {
   const key = await requireAesKey();
-  const { since, inProject, memoryFiles, skills, customInstructions } = await loadTurnContext(key, chatId, history, forcedSkill);
+  const { modelInfo, since, inProject, memoryFiles, skills, customInstructions, artifacts } = await loadTurnContext(key, chatId, model, history, forcedSkill, selectedArtifacts);
   const ctx: TurnContext = {
+    modelInfo,
     displayName: getUser()?.display_name ?? "",
     projectContext: inProject?.context ?? "",
     conversationSummary: since.summary,
@@ -668,6 +670,7 @@ export async function sendMessage(
     applyMemoryEdit: inProject?.applyMemoryEdit,
     project: inProject?.project,
     chatFiles: inProject ? undefined : chatFileIndex(history),
+    ...(artifacts.length ? { referencedArtifacts: artifacts } : {}),
     connectors: true,
     signal,
   };
@@ -681,16 +684,24 @@ export async function sendMessage(
         }
       : undefined;
 
-  const turn = await streamTurn(content, model, since.history, onToken, ctx, webSearch, onActivity, images, files, onTitle, onBrief);
+  const packed = packMessageContent(content, images, files, forcedSkill, selectedArtifacts);
+  const turn = await streamTurn(chatId, packed, model, since.history, onToken, ctx, webSearch, onActivity, onTitle, onBrief);
   // A project saves the answer's notes to its Library, unless it is unverified; a normal chat keeps them in the message as file versions.
   const assistantContent = !inProject
     ? resolveChatArtifacts(turn.assistantContent, history)
     : isUnverifiedAnswer(turn.assistantContent) ? turn.assistantContent : await inProject.saveArtifacts(turn.assistantContent);
+  const photos = images.map(({ name, mime, data }) => ({ photo: { id: crypto.randomUUID(), name, mime }, data }));
   return appendMessages(
     chatId,
     key,
     [
-      { role: "user", content: turn.userContent, model, tokens: turn.inputTokens },
+      {
+        role: "user",
+        content: packMessageContent(content, photos.map(({ photo }) => photo), files, forcedSkill, selectedArtifacts),
+        photos: photos.map(({ photo, data }) => ({ id: photo.id, data })),
+        model,
+        tokens: turn.inputTokens,
+      },
       { role: "assistant", content: assistantContent, model, provider: turn.provider, tokens: turn.outputTokens },
     ],
     discard
@@ -725,7 +736,7 @@ export async function sendIncognitoMessage(
     chatFiles: chatFileIndex(history),
     connectors: false,
   };
-  const turn = await streamTurn(content, model, history, onToken, ctx, webSearch, onActivity, images, files, undefined);
+  const turn = await streamTurn(INCOGNITO_CHAT_ID, packMessageContent(content, images, files), model, history, onToken, ctx, webSearch, onActivity, undefined);
   const assistantContent = resolveChatArtifacts(turn.assistantContent, history);
   const base = { chat_id: INCOGNITO_CHAT_ID, model, pinned: false, created_at: new Date().toISOString() };
   return [
@@ -827,8 +838,8 @@ export async function retryMessage(
   // otherwise this turn would still go out with the old one.
   await invalidateSummaryIfCovered(key, chatId, origAssistantId);
 
-  const forcedSkill = parseMessageContent(history.findLast((message) => message.role === "user")?.content ?? "").skill;
-  const { since, inProject, memoryFiles, skills, customInstructions } = await loadTurnContext(key, chatId, history, forcedSkill);
+  const { skill: forcedSkill } = parseMessageContent(history.findLast((message) => message.role === "user")?.content ?? "");
+  const { modelInfo, since, inProject, memoryFiles, skills, customInstructions, artifacts } = await loadTurnContext(key, chatId, model, history, forcedSkill);
   const projectContext = inProject?.context ?? "";
   const reasoningEffort = resolveReasoningEffort(model);
   const variantGroup = origVariantGroup || crypto.randomUUID();
@@ -837,7 +848,8 @@ export async function retryMessage(
     {
       provider: requireProvider(model),
       model,
-      turns: turnsForAI(since.history, modelSupportsImages(model)),
+      modelInfo,
+      turns: turnsForAI(chatId, since.history, modelSupportsImages(model)),
       displayName: getUser()?.display_name ?? "",
       projectContext,
       conversationSummary: since.summary,
@@ -852,6 +864,7 @@ export async function retryMessage(
       connectors: false,
       project: inProject?.project,
       chatFiles: inProject ? undefined : chatFileIndex(history),
+      ...(artifacts.length ? { referencedArtifacts: artifacts } : {}),
       reasoningEffort,
       signal,
     },
@@ -863,10 +876,14 @@ export async function retryMessage(
   const saved = inProject ? response : resolveChatArtifacts(response, history);
 
   if (!origVariantGroup) {
-    await apiCall<void>(`/api/chats/${chatId}/messages/${origAssistantId}/variant`, {
+    await apiJSON<void>(`/api/chats/${chatId}/messages/${origAssistantId}/variant`, {
       method: "PATCH",
       body: JSON.stringify({ variant_group: variantGroup }),
     });
+    chatChanged(chatId, (entry) => ({
+      ...entry,
+      messages: entry.messages.map((m) => (m.id === origAssistantId ? { ...m, variant_group: variantGroup } : m)),
+    }));
   }
 
   // Return exactly what was saved: ChatWindow finds the new variant by matching m.content to retryResponse.
@@ -878,16 +895,48 @@ export async function retryMessage(
 }
 
 export interface BillingStatus {
-  tier: string;
-  tokens_used: number;
-  tokens_limit: number;
-  window_hours: number;
+  tier: "free" | "pro" | "max";
+  used_usd_nanos: number;
+  limit_usd_nanos: number;
   window_reset_at?: string;
-  week_tokens_used?: number;
-  week_tokens_limit?: number;
-  week_reset_at?: string;
+  renewal_pending?: boolean;
+  credits_usd_nanos: number;
+  credit_min_usd: number;
+  credit_max_usd: number;
+  credit_fee_percent: number;
+  credit_min_fee_cents: number;
 }
 
-export async function getBillingStatus(): Promise<BillingStatus> {
-  return apiCall<BillingStatus>("/api/billing/status", { method: "GET" });
+export async function getBillingStatus(signal?: AbortSignal): Promise<BillingStatus> {
+  return apiJSON<BillingStatus>("/api/billing/status", { method: "GET", signal });
+}
+
+/** USD nanos per token, which reads as thousandths of a dollar per 1M tokens. */
+export interface TokenRates {
+  input: number;
+  cached_input: number;
+  output: number;
+}
+
+export interface ModelRate {
+  model: string;
+  provider: ProviderId;
+  helper: boolean;
+  rates: TokenRates;
+}
+
+// The rates the backend charges for the chat models of the user's plan and for the helper that runs memory and summaries.
+export async function getModelRates(signal?: AbortSignal): Promise<ModelRate[]> {
+  const [catalog, helpers] = await Promise.all([
+    apiJSON<{ models: { id: string; provider_rates?: Partial<Record<ProviderId, TokenRates>> }[] }>("/api/ai/models", { method: "GET", signal }),
+    apiJSON<{ models: Partial<Record<ProviderId, { model: string; rates: TokenRates }>> }>("/api/ai/helper-models", { method: "GET", signal }),
+  ]);
+  const rates: ModelRate[] = catalog.models.flatMap((m) => {
+    const provider = getModelProvider(m.id);
+    const r = provider && m.provider_rates?.[provider];
+    return provider && r ? [{ model: m.id, provider, helper: false, rates: r }] : [];
+  });
+  const helper = helpers.models[HELPER_PROVIDER];
+  if (helper) rates.push({ model: helper.model, provider: HELPER_PROVIDER, helper: true, rates: helper.rates });
+  return rates;
 }

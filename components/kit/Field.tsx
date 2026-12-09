@@ -3,7 +3,7 @@
 import * as React from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { cx } from "@/lib/ui/cx";
-import { AlertCircle, Eye, EyeOff } from "./icons";
+import { AlertCircle, Eye, EyeOff } from "@/components/kit/icons";
 
 type FieldProps = Omit<React.ComponentProps<"input">, "id"> & {
   id: string;
@@ -13,7 +13,7 @@ type FieldProps = Omit<React.ComponentProps<"input">, "id"> & {
   labelAside?: React.ReactNode;
 };
 
-export function Field({ id, label, hint, error, labelAside, type = "text", className, ...props }: FieldProps) {
+export function Field({ id, label, hint, error, labelAside, type = "text", className, ...props }: FieldProps): React.JSX.Element {
   const [reveal, setReveal] = React.useState(false);
   const isPassword = type === "password";
   const hintId = hint && !error ? `${id}-hint` : undefined;
@@ -57,8 +57,8 @@ export function Field({ id, label, hint, error, labelAside, type = "text", class
         )}
       </div>
 
-      <AnimatePresence initial={false}>
-        {error && (
+      <AnimatePresence initial={false} mode="wait">
+        {error ? (
           <motion.p
             key="error"
             id={errorId}
@@ -72,14 +72,22 @@ export function Field({ id, label, hint, error, labelAside, type = "text", class
             <AlertCircle className="mt-px size-3.5" />
             {error}
           </motion.p>
+        ) : (
+          hintId && (
+            <motion.p
+              key="hint"
+              id={hintId}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, transition: { duration: 0.12 } }}
+              transition={{ duration: 0.2 }}
+              className="text-[0.8125rem] leading-snug text-muted"
+            >
+              {hint}
+            </motion.p>
+          )
         )}
       </AnimatePresence>
-
-      {hintId && (
-        <p id={hintId} className="text-[0.8125rem] leading-snug text-muted">
-          {hint}
-        </p>
-      )}
     </div>
   );
 }
@@ -89,14 +97,14 @@ export function Checkbox({
   children,
   className,
   ...props
-}: Omit<React.ComponentProps<"input">, "type" | "id"> & { id: string }) {
+}: Omit<React.ComponentProps<"input">, "type" | "id"> & { id: string }): React.JSX.Element {
   return (
     <label htmlFor={id} className={cx("flex cursor-pointer items-start gap-3 text-sm leading-relaxed text-muted", className)}>
       <span className="relative mt-[3px] grid size-[18px] shrink-0 place-items-center">
         <input
           id={id}
           type="checkbox"
-          className="peer absolute inset-0 cursor-pointer appearance-none rounded-[6px] border border-line-strong bg-bg transition-colors duration-150 checked:border-inverse checked:bg-inverse"
+          className="peer absolute inset-0 cursor-pointer appearance-none rounded-[6px] border border-line-strong bg-bg transition-colors duration-150 aria-[invalid=true]:border-danger checked:border-inverse checked:bg-inverse"
           {...props}
         />
         <svg
@@ -119,7 +127,7 @@ export function TextAreaField({
   className,
   rows = 4,
   ...props
-}: Omit<React.ComponentProps<"textarea">, "id"> & { id: string; label: string; hint?: React.ReactNode }) {
+}: Omit<React.ComponentProps<"textarea">, "id"> & { id: string; label: string; hint?: React.ReactNode }): React.JSX.Element {
   const hintId = hint ? `${id}-hint` : undefined;
   return (
     <div className={cx("flex flex-col gap-2", className)}>

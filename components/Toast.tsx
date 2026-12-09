@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { AlertCircle, Check, X } from "@/components/kit/icons";
+import { AlertCircle, Check, Info, X } from "@/components/kit/icons";
 
 interface Toast {
   id: string;
@@ -18,7 +18,7 @@ interface ToastContextType {
 
 const ToastContext = createContext<ToastContextType | null>(null);
 
-export function ToastProvider({ children }: { children: ReactNode }) {
+export function ToastProvider({ children }: { children: ReactNode }): React.JSX.Element {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const toastSeqRef = useRef(0);
@@ -61,10 +61,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <span
         aria-hidden
         className={`mt-px grid size-5 shrink-0 place-items-center rounded-full ${
-          toast.type === "error" ? "bg-danger text-on-danger" : toast.type === "success" ? "bg-inverse text-on-inverse" : "border border-line-strong text-muted"
+          toast.type === "error" ? "bg-danger text-on-danger" : "bg-inverse text-on-inverse"
         }`}
       >
-        {toast.type === "error" ? <AlertCircle className="size-3" /> : toast.type === "success" ? <Check className="size-3" /> : <span className="size-1 rounded-full bg-current" />}
+        {toast.type === "error" ? <AlertCircle className="size-3" /> : toast.type === "success" ? <Check className="size-3" /> : <Info className="size-3" />}
       </span>
       <span className="min-w-0 flex-1 text-pretty text-[13.5px] leading-snug">{toast.message}</span>
       <button

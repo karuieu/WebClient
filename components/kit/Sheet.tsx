@@ -3,8 +3,8 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useDragControls, useReducedMotion } from "motion/react";
-import { X } from "./icons";
-import { useMounted } from "./useMounted";
+import { X } from "@/components/kit/icons";
+import { useMounted } from "@/components/kit/useMounted";
 
 export function Sheet({
   open,
@@ -20,7 +20,7 @@ export function Sheet({
   id?: string;
   panelRef?: React.Ref<HTMLDivElement>;
   children: React.ReactNode;
-}) {
+}): React.ReactPortal | null {
   const reduce = useReducedMotion();
   const mounted = useMounted();
   const drag = useDragControls();

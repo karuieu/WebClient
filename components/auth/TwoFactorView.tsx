@@ -4,7 +4,7 @@ import { Button } from "@/components/kit/Button";
 import { Field } from "@/components/kit/Field";
 import { Label } from "@/components/kit/Frame";
 import { Rise } from "@/components/kit/Rise";
-import { FormAlert } from "./FormAlert";
+import { FormAlert } from "@/components/auth/FormAlert";
 
 export type TwoFactorMode = "app" | "backup" | "email";
 
@@ -37,7 +37,7 @@ export function TwoFactorView({
   onModeChange: (mode: TwoFactorMode) => void;
   onResendEmail?: () => void;
   onBack: () => void;
-}) {
+}): React.JSX.Element {
   const digits = mode !== "backup";
   const lead =
     mode === "app"

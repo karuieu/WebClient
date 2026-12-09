@@ -6,7 +6,7 @@ import { LibraryContext } from "@/components/wired/useLibrary";
 
 const PAGE = 30;
 
-export default function ChatsPage() {
+export default function ChatsPage(): React.JSX.Element {
   const { raw, loading, actions } = useContext(LibraryContext);
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(PAGE);

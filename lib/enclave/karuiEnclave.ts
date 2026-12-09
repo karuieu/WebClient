@@ -5,10 +5,10 @@
 
 import { onSessionCleared } from "@/lib/account/session";
 import { API_URL, IS_PRODUCTION_BUILD, JSON_HEADERS, apiFetch, apiJSON } from "@/lib/core/api";
-import { fromHex, toHex } from "./hex";
-import { verifyEvidence, type Evidence } from "./karuiAttestation";
-import { openReply, seal, type SealedReply } from "./karuiChannel";
-import { ACCEPTED_MEASUREMENTS, AMD_ROOTS } from "./karuiEnclaveTrust";
+import { fromHex, toHex } from "@/lib/enclave/hex";
+import { verifyEvidence, type Evidence } from "@/lib/enclave/karuiAttestation";
+import { openReply, seal, type SealedReply } from "@/lib/enclave/karuiChannel";
+import { ACCEPTED_MEASUREMENTS, AMD_ROOTS } from "@/lib/enclave/karuiEnclaveTrust";
 
 const NONCE_SIZE = 32;
 const VERIFIED_FOR_MS = 60 * 60 * 1000;
@@ -24,7 +24,8 @@ export type EnclaveMethod = keyof typeof ROUTES;
 
 type Call = { method: EnclaveMethod; session?: string; params?: unknown };
 type Result = { value?: unknown; error?: string };
-type Enclave = { key: Uint8Array; staleAfter: number; session: Promise<string> | null };
+// The measurement is null only for a development enclave, whose evidence nobody signed.
+type Enclave = { key: Uint8Array; measurement: Uint8Array | null; checkedAt: Date; staleAfter: number; session: Promise<string> | null };
 
 class EnclaveRestarted extends Error {}
 
@@ -68,7 +69,13 @@ async function verify(): Promise<Enclave> {
       now: new Date(),
       allowDev: !IS_PRODUCTION_BUILD,
     });
-    return { key: verified.publicKey, staleAfter: Date.now() + VERIFIED_FOR_MS, session: null };
+    return {
+      key: verified.publicKey,
+      measurement: verified.measurement,
+      checkedAt: new Date(),
+      staleAfter: Date.now() + VERIFIED_FOR_MS,
+      session: null,
+    };
   } catch (error) {
     console.warn("[karui] enclave attestation:", error);
     throw new Error("Karui's enclave didn't verify in your browser, so nothing was sent.");
@@ -86,6 +93,19 @@ function verifiedEnclave(): Promise<Enclave> {
     verifying = run;
   }
   return verifying;
+}
+
+export interface KaruiEnclaveVerification {
+  checkedAt: Date;
+  measurement: string;
+  encryptionKey: string;
+}
+
+/** What this browser checked about Karui's enclave, checking it now if it hasn't yet. */
+export async function karuiEnclaveVerification(): Promise<KaruiEnclaveVerification> {
+  const { key, measurement, checkedAt } = await verifiedEnclave();
+  if (!measurement) throw new Error("A development enclave has no attestation.");
+  return { checkedAt, measurement: toHex(measurement), encryptionKey: toHex(key) };
 }
 
 async function send(to: Enclave, call: Call): Promise<Result> {

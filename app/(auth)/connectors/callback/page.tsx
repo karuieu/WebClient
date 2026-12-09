@@ -8,7 +8,7 @@ type Status = "working" | "success" | "error";
 
 // The sign-in window lands here. The code goes to the tab that started the sign-in, the only one holding the PKCE
 // verifier, and the address is cleared so the code doesn't stay in history.
-export default function ConnectorCallbackPage() {
+export default function ConnectorCallbackPage(): React.JSX.Element {
   const [status, setStatus] = useState<Status>("working");
 
   useEffect(() => {

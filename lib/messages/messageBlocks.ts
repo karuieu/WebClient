@@ -1,7 +1,7 @@
-import { parseMemoryWriteBlock } from "./memoryWrite";
-import { parsePageCard, type PageCard } from "./pageCard";
-import { PROVIDERS, type ProviderId } from "@/lib/models/providers";
-import { REPETITION_NOTICE_KIND } from "./repetition";
+import { parseMemoryWriteBlock } from "@/lib/messages/memoryWrite";
+import { parsePageCard, type PageCard } from "@/lib/messages/pageCard";
+import { HELPER_MODEL, modelFacts, RETIRED_MODEL_NAMES, TIER_NAMES } from "@/lib/models/catalog";
+import { REPETITION_NOTICE_KIND } from "@/lib/messages/repetition";
 
 // Escapes '<' inside block JSON, so a title or tool name containing '</search>' cannot close the block early.
 export function blockJSON(value: unknown): string {
@@ -67,6 +67,7 @@ export type MessageStep =
   | { kind: "tool"; connector: string; tool: string; status: "ok" | "error" | "declined" }
   | { kind: "skills"; names: string[] }
   | { kind: "files"; paths: string[] }
+  | { kind: "artifacts"; titles: string[] }
   | { kind: "version"; path: string; status: "ok" | "error" };
 
 type Notice = { reason: string; providerName: string; e2e: boolean };
@@ -111,7 +112,7 @@ function thoughtOf(inner: string): { text: string; rest: string | null } {
 }
 
 const BLOCKS =
-  /<reasoning>([\s\S]*?)<\/reasoning>|<search>([\s\S]*?)<\/search>|<vision>([\s\S]*?)<\/vision>|<notice>([\s\S]*?)<\/notice>|<memory_write>([\s\S]*?)<\/memory_write>|<memory_read>([\s\S]*?)<\/memory_read>|<tool>([\s\S]*?)<\/tool>|<library>([\s\S]*?)<\/library>|<skills_used>([\s\S]*?)<\/skills_used>|<fetched_page>([\s\S]*?)<\/fetched_page>|<kept_version>([\s\S]*?)<\/kept_version>|<\/?keep_version\b[^>]*>/g;
+  /<reasoning>([\s\S]*?)<\/reasoning>|<search>([\s\S]*?)<\/search>|<vision>([\s\S]*?)<\/vision>|<notice>([\s\S]*?)<\/notice>|<memory_write>([\s\S]*?)<\/memory_write>|<memory_read>([\s\S]*?)<\/memory_read>|<tool>([\s\S]*?)<\/tool>|<library>([\s\S]*?)<\/library>|<skills_used>([\s\S]*?)<\/skills_used>|<fetched_page>([\s\S]*?)<\/fetched_page>|<kept_version>([\s\S]*?)<\/kept_version>|<artifacts_read>([\s\S]*?)<\/artifacts_read>|<\/?keep_version\b[^>]*>/g;
 
 function parseBlocks(content: string): { steps: MessageStep[]; answer: string } {
   const steps: MessageStep[] = [];
@@ -119,7 +120,7 @@ function parseBlocks(content: string): { steps: MessageStep[]; answer: string } 
   // writes it again correctly; the notices of those attempts are dropped once a call runs.
   let failedCalls: MessageStep[] = [];
 
-  let answer = content.replace(BLOCKS, (_, reasoning?: string, search?: string, vision?: string, notice?: string, memory?: string, memoryRead?: string, tool?: string, library?: string, skills?: string, page?: string, kept?: string) => {
+  let answer = content.replace(BLOCKS, (_, reasoning?: string, search?: string, vision?: string, notice?: string, memory?: string, memoryRead?: string, tool?: string, library?: string, skills?: string, page?: string, kept?: string, artifactsRead?: string) => {
     if (reasoning !== undefined) {
       const { text, rest } = thoughtOf(reasoning);
       if (text) steps.push({ kind: "thought", text });
@@ -210,6 +211,10 @@ function parseBlocks(content: string): { steps: MessageStep[]; answer: string } 
       } else if (kept !== undefined) {
         const d = JSON.parse(kept);
         if (d && typeof d.path === "string") steps.push({ kind: "version", path: d.path, status: d.status === "ok" ? "ok" : "error" });
+      } else if (artifactsRead !== undefined) {
+        const d = JSON.parse(artifactsRead);
+        const titles = Array.isArray(d?.titles) ? d.titles.filter((t: unknown): t is string => typeof t === "string") : [];
+        if (titles.length > 0) steps.push({ kind: "artifacts", titles });
       }
     } catch {
     }
@@ -294,30 +299,21 @@ export function toBlockquote(text: string): string {
     .join("\n");
 }
 
-const EXTRA_NAMES: Record<string, string> = {
-  "qwen3-8-27b": "Qwen 3.8 27B",
-  "glm-flash": "GLM 5.3 Flash",
-  "glm-uncensored": "GLM 5.3 Uncensored",
-  "deepseek-uncensored": "DeepSeek V4.1 Flash Uncensored",
-  "glm-5-3-flash": "GLM 5.3 Flash",
-  "glm-5-3": "GLM 5.3"
-};
-
 // Saved messages keep the provider that answered them, including ones no longer offered.
 const PROVIDER_NAMES: Record<string, string> = {
   nearai: "NEAR AI",
   phala: "Phala",
 };
 
+export function modelName(model: string, provider?: string): string {
+  const facts = modelFacts(model);
+  if (!facts) return model === HELPER_MODEL.id ? HELPER_MODEL.name : (RETIRED_MODEL_NAMES[model] ?? model);
+  return facts.tier === "more" || facts.provider === provider ? facts.name : TIER_NAMES[facts.tier];
+}
+
 export function modelLabel(model?: string, provider?: string): string | undefined {
   if (!model) return undefined;
-  let name = EXTRA_NAMES[model];
-  if (!name && (model === "fast" || model === "smart")) {
-    const tier = model === "fast" ? "light" : "heavy";
-    const info = provider ? PROVIDERS[provider as ProviderId] : undefined;
-    name = info?.models.find((m) => m.tier === tier)?.name ?? (tier === "light" ? "Light" : "Heavy");
-  }
-  name ??= model;
+  const name = modelName(model, provider);
   const p = provider ? (PROVIDER_NAMES[provider] ?? provider) : "";
   return p ? `${name} · ${p}` : name;
 }

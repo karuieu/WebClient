@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { INCOGNITO_CHAT_ID, sendIncognitoMessage, type Message, type ModelType } from "@/lib/chat/chat";
+import { INCOGNITO_CHAT_ID, sendIncognitoMessage, type Message } from "@/lib/chat/chat";
+import type { ModelType } from "@/lib/models/catalog";
+import { StoppedError } from "@/lib/core/errors";
 import type { FirstMessage } from "@/lib/ui/handoff";
 import { clearQuoted, markQuoted } from "@/lib/messages/quotedHighlight";
 import { packMessageContent, type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
@@ -12,9 +14,9 @@ import { useToast } from "@/components/Toast";
 import { ChatView } from "@/components/app/chat/ChatView";
 import { DropOverlay } from "@/components/app/DropOverlay";
 import type { Costume } from "@/components/kit/icons";
-import { useComposer } from "./useComposer";
-import { artifactPanelOf, enclaveFor, errorText, pendingQuestions, toViewData, useFollowNewVersions, type CardImages, type Streaming } from "./messageView";
-import { useCardImageLoader } from "./useCardImages";
+import { useComposer } from "@/components/wired/useComposer";
+import { artifactPanelOf, errorText, pendingQuestions, toViewData, useEnclave, useFollowNewVersions, type CardImages, type Streaming } from "@/components/wired/messageView";
+import { useCardImageLoader } from "@/components/wired/useCardImages";
 
 // Every version lives only in this tab's memory, so the panel lists the latest one and three before it.
 const INCOGNITO_VERSIONS_BACK = 3;
@@ -31,9 +33,9 @@ export function IncognitoChat({ first, halloween }: { first: FirstMessage; hallo
   const started = React.useRef(false);
 
   const composer = useComposer({ onSubmit: () => submit(), fixedModel: true });
-  const { setText: setComposerText, setWebSearch: setComposerWebSearch, setModel: setComposerModel } = composer;
+  const { restore: restoreComposer, setWebSearch: setComposerWebSearch, setModel: setComposerModel } = composer;
   const streaming = stream !== null;
-  const model = composer.model as ModelType;
+  const model = composer.model;
 
   React.useEffect(() => clearQuoted, []);
 
@@ -70,11 +72,11 @@ export function IncognitoChat({ first, halloween }: { first: FirstMessage; hallo
       .then((pair) => setMessages((prev) => [...prev.filter((m) => m.id !== pending.id), ...pair]))
       .catch((error: unknown) => {
         setMessages((prev) => prev.filter((m) => m.id !== pending.id));
-        setComposerText(content);
-        showError(errorText(error, "Failed to send message"));
+        restoreComposer(content, undefined, undefined, images, files);
+        if (!(error instanceof StoppedError)) showError(errorText(error, "Failed to send message"));
       })
       .finally(() => setStream(null));
-  }, [setComposerText, showError]);
+  }, [restoreComposer, showError]);
 
   // A ref, not state: Strict Mode runs this effect twice and the first message must go once.
   React.useEffect(() => {
@@ -101,6 +103,7 @@ export function IncognitoChat({ first, halloween }: { first: FirstMessage; hallo
   useCardImageLoader(imageAddresses, setCardImages);
   const current = openArtifact ? artifacts.get(openArtifact) : undefined;
   useFollowNewVersions(current, setOpenArtifact);
+  const enclave = useEnclave(model, streaming, { open: !!current, close: () => setOpenArtifact(null) });
   const [dismissedQuestions, setDismissedQuestions] = React.useState<string | null>(null);
   const asking = pendingQuestions(data, dismissedQuestions);
 
@@ -110,7 +113,7 @@ export function IncognitoChat({ first, halloween }: { first: FirstMessage; hallo
       <ChatView
         title="Incognito chat"
         halloween={halloween}
-        enclave={enclaveFor(model, streaming)}
+        enclave={enclave}
         messages={data}
         composer={{
           ...composer.props,

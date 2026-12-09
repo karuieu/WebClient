@@ -3,7 +3,7 @@
 import * as React from "react";
 import { cx } from "@/lib/ui/cx";
 
-export function InfoHint({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
+export function InfoHint({ label, children, className }: { label: string; children: React.ReactNode; className?: string }): React.JSX.Element {
   const root = React.useRef<HTMLDetailsElement>(null);
 
   React.useEffect(() => {

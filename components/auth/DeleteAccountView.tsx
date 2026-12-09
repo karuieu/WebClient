@@ -3,7 +3,7 @@
 import { Button, ButtonLink } from "@/components/kit/Button";
 import { Label } from "@/components/kit/Frame";
 import { Rise } from "@/components/kit/Rise";
-import { StatusView } from "./StatusView";
+import { StatusView } from "@/components/auth/StatusView";
 
 /** Require explicit confirmation; mail scanners opening the link must not delete the account. */
 export function DeleteAccountView({
@@ -16,7 +16,7 @@ export function DeleteAccountView({
   error?: string | null;
   deleting?: boolean;
   onConfirm: () => void;
-}) {
+}): React.JSX.Element {
   if (state === "success")
     return (
       <StatusView

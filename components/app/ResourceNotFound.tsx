@@ -1,5 +1,5 @@
 import type { NotFoundKind } from "@/lib/ui/notFoundTarget";
-import { SystemState } from "./SystemState";
+import { SystemState } from "@/components/app/SystemState";
 
 const COPY = {
   chat: {
@@ -26,7 +26,7 @@ const COPY = {
 } as const satisfies Record<NotFoundKind, unknown>;
 
 /** Shown inside the app shell when the id (or address) in the URL has nothing behind it on this account. */
-export function ResourceNotFound({ kind, value }: { kind: NotFoundKind; value: string }) {
+export function ResourceNotFound({ kind, value }: { kind: NotFoundKind; value: string }): React.JSX.Element {
   const { caption, ...copy } = COPY[kind];
   return (
     <div className="grid flex-1 place-items-center px-5 py-14">

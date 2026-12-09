@@ -1,6 +1,6 @@
 import type { AttestationBundle, AttestationDocument } from "@tinfoilsh/verifier";
 import { API_URL, apiFetch } from "@/lib/core/api";
-import { toHex } from "./hex";
+import { toHex } from "@/lib/enclave/hex";
 
 // Phala's gateway forwards Light, Heavy and the Gemma helper to Tinfoil's router. The browser checks that router
 // itself: AMD's report, measured against a Sigstore-signed release of this repo. The pieces come through /api/tinfoil
@@ -10,7 +10,13 @@ const SNP_FORMAT = "https://tinfoil.sh/predicate/sev-snp-guest/v2";
 const RELAY = `${API_URL}/api/tinfoil`;
 const VERIFIED_FOR_SECONDS = 3600;
 
-let verified: { fingerprint: string; staleAfter: number } | null = null;
+export interface TinfoilRouter {
+  // SHA-256 of its TLS key.
+  fingerprint: string;
+  release: string;
+}
+
+let verified: (TinfoilRouter & { staleAfter: number }) | null = null;
 let pending: Promise<string> | null = null;
 
 async function relay(path: string): Promise<Response> {
@@ -59,7 +65,7 @@ async function vcekBase64(attestationBody: string): Promise<string> {
   return btoa(String.fromCharCode(...new Uint8Array(vcek)));
 }
 
-async function assembleBundle(): Promise<AttestationBundle> {
+async function assembleBundle(): Promise<AttestationBundle & { releaseTag: string }> {
   const attestation = relay("/.well-known/tinfoil-attestation").then((r) => r.json() as Promise<{ format: string; body: string }>);
   const [document, enclaveCert, release, vcek] = await Promise.all([
     attestation,
@@ -82,9 +88,14 @@ async function assembleBundle(): Promise<AttestationBundle> {
 async function verifyTinfoil(): Promise<string> {
   try {
     const { Verifier } = await import("@tinfoilsh/verifier");
-    const result = await new Verifier({ configRepo: CONFIG_REPO }).verifyBundle(await assembleBundle());
+    const bundle = await assembleBundle();
+    const result = await new Verifier({ configRepo: CONFIG_REPO }).verifyBundle(bundle);
     if (!result.tlsPublicKeyFingerprint) throw new Error("no TLS key in the attestation");
-    verified = { fingerprint: result.tlsPublicKeyFingerprint.toLowerCase(), staleAfter: Date.now() / 1000 + VERIFIED_FOR_SECONDS };
+    verified = {
+      fingerprint: result.tlsPublicKeyFingerprint.toLowerCase(),
+      release: bundle.releaseTag,
+      staleAfter: Date.now() / 1000 + VERIFIED_FOR_SECONDS,
+    };
     return verified.fingerprint;
   } catch (error) {
     console.warn("[karui] Tinfoil attestation:", error);
@@ -103,4 +114,13 @@ export function tinfoilFingerprint(): Promise<string> {
     pending = run;
   }
   return pending;
+}
+
+/** The router behind the last sessions pinned. */
+export function verifiedTinfoilRouter(): TinfoilRouter | null {
+  return verified;
+}
+
+export function tinfoilReleaseUrl(release: string): string {
+  return `https://github.com/${CONFIG_REPO}/releases/tag/${release}`;
 }

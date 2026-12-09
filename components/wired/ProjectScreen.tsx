@@ -15,7 +15,6 @@ import {
   listFileVersions,
   listProjectFiles,
   listProjectMemory,
-  ProjectApiError,
   readFileVersion,
   readProjectFiles,
   unassignChatFromProject,
@@ -34,13 +33,14 @@ import { useToast } from "@/components/Toast";
 import type { HeaderProject } from "@/components/app/chat/ChatView";
 import { ConfirmDeleteDialog } from "@/components/app/Dialogs";
 import { deletionErrorText } from "@/lib/core/api";
+import { statusOf } from "@/lib/core/errors";
 import { AddChatsDialog } from "@/components/app/ProjectDialogs";
 import { AddToLibraryDialog, type ContextSelection, type LibraryFile } from "@/components/app/project/Library";
 import type { FileVersionItem, FileVersionsProps } from "@/components/app/project/FileVersions";
 import { artifactTypeOf } from "@/lib/artifacts/artifacts";
 import type { OpenLibraryItem, PanelChat, PanelView, ProjectPanelProps } from "@/components/app/project/ProjectPanel";
 import { ProjectWorkspace, useProjectPanel } from "@/components/app/project/ProjectWorkspace";
-import { LibraryContext } from "./useLibrary";
+import { LibraryContext } from "@/components/wired/useLibrary";
 
 export type ProjectLibrary = {
   /** null while the Library loads, so chat cards don't flash "not in the Library". */
@@ -53,14 +53,14 @@ export type ProjectFrame = {
   header: HeaderProject;
   libraryNote?: string;
   library: ProjectLibrary;
-  setDocumentOpen: (open: boolean) => void;
+  setSidePanelOpen: (open: boolean) => void;
   openSettings: () => void;
 };
 
 export const ProjectFrameContext = React.createContext<ProjectFrame | null>(null);
 
 const nextView = new Map<string, PanelView>();
-export function openProjectOn(projectId: string, view: PanelView) {
+export function openProjectOn(projectId: string, view: PanelView): void {
   nextView.set(projectId, view);
 }
 
@@ -74,7 +74,7 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-export function ProjectScreen({ projectId, children }: { projectId: string; children: React.ReactNode }) {
+export function ProjectScreen({ projectId, children }: { projectId: string; children: React.ReactNode }): React.JSX.Element {
   const router = useRouter();
   const pathname = usePathname();
   const { user } = useSession();
@@ -89,7 +89,7 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
   const [loadFailed, setLoadFailed] = React.useState(false);
   const [open, setOpen] = React.useState<OpenLibraryItem | null>(null);
   const [saving, setSaving] = React.useState(false);
-  const [documentOpen, setDocumentOpen] = React.useState(false);
+  const [sidePanelOpen, setSidePanelOpen] = React.useState(false);
   const [selection, setSelection] = React.useState<ContextSelection | null>(null);
   const prepared = React.useRef(new Map<string, PreparedFile[]>());
   const [progress, setProgress] = React.useState<{ done: number; total: number } | null>(null);
@@ -112,7 +112,7 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
         setLoadFailed(false);
       })
       .catch((error) => {
-        if (error instanceof ProjectApiError && error.status === 404) {
+        if (statusOf(error) === 404) {
           showError("This project doesn't exist anymore");
           router.replace("/projects");
         } else setLoadFailed(true);
@@ -226,7 +226,7 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
   const openMemory = (f: ProjectMemoryFile) =>
     setOpen({ kind: "memory", file: { id: f.id, name: f.name, description: f.description, content: f.content, fromYou: project?.settings.youCopyIds.includes(f.id) } });
 
-  const conflict = (error: unknown) => error instanceof ProjectApiError && error.status === 409;
+  const conflict = (error: unknown) => statusOf(error) === 409;
 
   // `restart` starts the editor afresh, for content replaced outside it (a restored version).
   const showSaved = (meta: LibraryFileMeta, content?: string, restart = false) => {
@@ -369,7 +369,7 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
   const header: HeaderProject = {
     name: project?.name ?? "",
     href: `/projects/${projectId}`,
-    panelOpen: !panel.hidden && !documentOpen,
+    panelOpen: !panel.hidden && !sidePanelOpen,
     onTogglePanel: panel.toggle,
     onOpenSettings: () => library.actions?.onOpenProjectSettings(projectId, "general"),
   };
@@ -387,7 +387,7 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
         openFile(meta.id);
       },
     },
-    setDocumentOpen,
+    setSidePanelOpen,
     openSettings: () => library.actions?.onOpenProjectSettings(projectId, "general"),
   };
 
@@ -397,7 +397,7 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
 
   return (
     <ProjectFrameContext.Provider value={frame}>
-      <ProjectWorkspace state={panel} panel={panelProps} suspended={documentOpen}>
+      <ProjectWorkspace state={panel} panel={panelProps} suspended={sidePanelOpen}>
         {children}
       </ProjectWorkspace>
 

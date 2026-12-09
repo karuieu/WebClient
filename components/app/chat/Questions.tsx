@@ -196,7 +196,7 @@ function StepFooter({
  * Takes the composer's place while Karui waits for an answer. A single question sends on the first pick;
  * several end on a review of all answers, where any of them can be changed before sending.
  */
-export function QuestionCard({ questions, onAnswer, onSkip }: Omit<QuestionsData, "id">) {
+export function QuestionCard({ questions, onAnswer, onSkip }: Omit<QuestionsData, "id">): React.JSX.Element {
   const reduce = useReducedMotion();
   const titleId = React.useId();
   const cardRef = React.useRef<HTMLDivElement>(null);

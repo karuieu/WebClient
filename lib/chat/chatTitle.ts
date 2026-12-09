@@ -1,6 +1,6 @@
 // Titles are encrypted in the browser before they are saved.
 
-import { getChat, renameChat } from "./chat";
+import { getChat, renameChat } from "@/lib/chat/chat";
 import { accountSettingKey } from "@/lib/account/session";
 
 export type ChatTitleMode = "ai" | "first-message";

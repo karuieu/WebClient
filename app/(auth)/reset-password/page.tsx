@@ -2,7 +2,8 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ApiHttpError, completePasswordReset, startPasswordReset, type PasswordResetStart } from "@/lib/account/auth";
+import { completePasswordReset, startPasswordReset, type PasswordResetStart } from "@/lib/account/auth";
+import { HttpError } from "@/lib/core/errors";
 import { takeLinkToken } from "@/lib/account/linkToken";
 import { StatusView } from "@/components/auth/StatusView";
 import { ResetPasswordView, type ResetErrors, type ResetMode, type ResetValues } from "@/components/auth/ResetPasswordView";
@@ -87,7 +88,7 @@ function ResetForm() {
       // Reload to clear revoked session caches and remove the spent reset token from browser history.
       window.location.replace("/reset-password?done=phrase");
     } catch (e) {
-      if (e instanceof ApiHttpError && e.status === 410) setLinkError(e.message);
+      if (e instanceof HttpError && e.status === 410) setLinkError(e.message);
       else setErrors({ form: e instanceof Error ? e.message : "Couldn't reset the password" });
       setLoading(false);
     }

@@ -11,7 +11,7 @@ import { cx } from "@/lib/ui/cx";
  * `form` is the narrow column for sign-in screens. `system` is the wide, centred
  * page for 404s: ciphertext backdrop and the full site footer.
  */
-export function AuthShell({ children, variant = "form" }: { children: React.ReactNode; variant?: "form" | "system" }) {
+export function AuthShell({ children, variant = "form" }: { children: React.ReactNode; variant?: "form" | "system" }): React.JSX.Element {
   const system = variant === "system";
   return (
     <div data-auth-shell className="flex min-h-dvh flex-col bg-bg text-fg">

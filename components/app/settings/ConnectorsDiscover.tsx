@@ -3,17 +3,24 @@
 import * as React from "react";
 import { Button } from "@/components/kit/Button";
 import { Dialog } from "@/components/kit/Dialog";
+import { Field } from "@/components/kit/Field";
 import { AlertCircle, ArrowUpRight, Check, ChevronDown, ChevronLeft, Plus, Search } from "@/components/kit/icons";
 import { Menu, type MenuItem } from "@/components/kit/Menu";
 import { Segmented } from "@/components/kit/Segmented";
 import { cx } from "@/lib/ui/cx";
-import { CONNECTOR_CATEGORIES, categoryLabel, defaultRoute, type ConnectorCategory, type ConnectorRoute } from "@/lib/connectors/connectors";
-import { Group, Row } from "./Layout";
-import { ConnectError, ConnectionControls, ConnectorRow, host, routeLabel, routeNote, routeOptions, Tile, type ConnectorItem } from "./ConnectorParts";
+import { CONNECTOR_CATEGORIES, categoryLabel, defaultRoute, type ConnectorCategory, type ConnectorRoute, type ConnectorSetup } from "@/lib/connectors/connectors";
+import { redirectUri } from "@/lib/connectors/mcpOAuth";
+import { Group, Row } from "@/components/app/settings/Layout";
+import { ConnectError, ConnectionControls, ConnectorRow, host, routeLabel, routeNote, routeOptions, Tile, type ConnectorItem } from "@/components/app/settings/ConnectorParts";
 
 type CategoryFilter = "all" | ConnectorCategory;
 
-export type ConnectHandler = (id: string, route: ConnectorRoute, signal: AbortSignal) => Promise<void>;
+export type ConnectHandler = (
+  id: string,
+  route: ConnectorRoute,
+  signal: AbortSignal,
+  setup?: ConnectorSetup,
+) => Promise<void>;
 
 function StatusMark({ connector: c }: { connector: ConnectorItem }) {
   if (c.status === "connected") {
@@ -63,7 +70,7 @@ export function ConnectorsDiscover({
   connectors: ConnectorItem[];
   onOpen: (id: string) => void;
   onAddOwn?: () => void;
-}) {
+}): React.JSX.Element {
   const [query, setQuery] = React.useState("");
   const [category, setCategory] = React.useState<CategoryFilter>("all");
   const [flat, setFlat] = React.useState(false);
@@ -202,6 +209,9 @@ function ConnectDialog({
 }) {
   const browser = c.browser;
   const expired = c.status === "expired";
+  const formId = React.useId();
+  const serverSetup = c.setup && "urlPlaceholder" in c.setup ? c.setup : undefined;
+  const oauthSetup = c.setup && "oauth" in c.setup;
   const [route, setRoute] = React.useState<ConnectorRoute>(defaultRoute({ browser }));
   const [waiting, setWaiting] = React.useState(false);
   const [error, setError] = React.useState<ConnectError | null>(null);
@@ -219,19 +229,24 @@ function ConnectDialog({
     onClose();
   };
 
-  const connect = async () => {
+  const connect = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (waiting) return;
+    const fields = new FormData(event.currentTarget);
     const controller = new AbortController();
     attempt.current = controller;
     setWaiting(true);
     setError(null);
     try {
-      await onConnect(c.id, route, controller.signal);
+      if (serverSetup) await onConnect(c.id, route, controller.signal, { address: String(fields.get("address") ?? ""), token: String(fields.get("token") ?? "") });
+      else if (oauthSetup) await onConnect(c.id, route, controller.signal, { clientId: String(fields.get("clientId") ?? ""), clientSecret: String(fields.get("clientSecret") ?? "") });
+      else await onConnect(c.id, route, controller.signal);
       if (!controller.signal.aborted) onClose();
     } catch (err) {
       if (controller.signal.aborted) return;
       setError(err instanceof ConnectError ? err : new ConnectError(err instanceof Error ? err.message : `Couldn't connect ${c.name}.`));
     } finally {
-      setWaiting(false);
+      if (attempt.current === controller) setWaiting(false);
     }
   };
 
@@ -239,10 +254,13 @@ function ConnectDialog({
     <Dialog
       open={open}
       onClose={cancel}
+      className={c.setup ? "max-h-[90dvh] overflow-y-auto" : undefined}
       title={expired ? `Sign in to ${c.name}` : `Connect ${c.name}`}
       description={
         waiting
-          ? `Finish signing in to ${c.name} in the window that opened.`
+          ? serverSetup
+            ? `Connecting to ${c.name}.`
+            : `Finish signing in to ${c.name} in the window that opened.`
           : c.browser
             ? "Choose how Karui reaches it. You can switch later."
             : undefined
@@ -252,41 +270,61 @@ function ConnectDialog({
           <Button variant="secondary" onClick={cancel}>
             Cancel
           </Button>
-          <Button data-autofocus loading={waiting} onClick={connect}>
+          <Button type="submit" form={formId} data-autofocus={!c.setup || undefined} loading={waiting}>
             {error ? "Try again" : expired ? "Sign in" : "Connect"}
           </Button>
         </>
       }
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <span className="text-sm font-medium tracking-[-0.01em]">Connection</span>
-        {c.browser ? (
-          <Segmented
-            id={`connect-route-${c.id}`}
-            label="Connection"
-            size="sm"
-            options={routeOptions(serverRoute)}
-            value={route}
-            onChange={setRoute}
-          />
-        ) : (
-          <span className="font-mono text-[11px] text-muted">{routeLabel("server")}</span>
+      <form id={formId} onSubmit={connect}>
+        {serverSetup && (
+          <div className="mb-4 space-y-4">
+            <Field id={`${formId}-address`} name="address" label="MCP server address" placeholder={serverSetup.urlPlaceholder}
+              defaultValue={expired ? c.url : ""} type="url" autoComplete="off" spellCheck={false}
+              required disabled={waiting} data-autofocus />
+            <Field id={`${formId}-token`} name="token" label={serverSetup.tokenLabel} type="password"
+              autoComplete="off" required disabled={waiting} />
+          </div>
         )}
-      </div>
-      <p className="mt-2 text-pretty text-[13px] leading-relaxed text-muted">{routeNote({ ...c, route })}</p>
-      {c.notice && (
-        <p className="mt-4 text-pretty rounded-2xl bg-surface px-4 py-3 text-[13px] leading-relaxed text-muted">
-          {c.notice.text} <ExternalLink href={c.notice.href}>How to allow it</ExternalLink>
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="mt-4 flex items-start gap-1.5 text-[0.8125rem] leading-snug text-danger">
-          <AlertCircle className="mt-px size-3.5 shrink-0" />
-          <span>
-            {error.message} {error.href && <ExternalLink href={error.href}>What to do</ExternalLink>}
-          </span>
-        </p>
-      )}
+        {oauthSetup && (
+          <div className="mb-4 space-y-4">
+            <Field id={`${formId}-client-id`} name="clientId" label="Client ID" autoComplete="off" spellCheck={false}
+              hint={open ? <>Register <span className="break-all">{redirectUri()}</span> as the redirect URL in Box.</> : undefined}
+              required disabled={waiting} data-autofocus />
+            <Field id={`${formId}-client-secret`} name="clientSecret" label="Client secret" type="password"
+              autoComplete="off" required disabled={waiting} />
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <span className="text-sm font-medium tracking-[-0.01em]">Connection</span>
+          {c.browser ? (
+            <Segmented
+              id={`connect-route-${c.id}`}
+              label="Connection"
+              size="sm"
+              options={routeOptions(serverRoute)}
+              value={route}
+              onChange={setRoute}
+            />
+          ) : (
+            <span className="font-mono text-[11px] text-muted">{routeLabel("server")}</span>
+          )}
+        </div>
+        <p className="mt-2 text-pretty text-[13px] leading-relaxed text-muted">{routeNote({ ...c, route })}</p>
+        {c.notice && (
+          <p className="mt-4 text-pretty rounded-2xl bg-surface px-4 py-3 text-[13px] leading-relaxed text-muted">
+            {c.notice.text} <ExternalLink href={c.notice.href}>{c.setup ? "Setup instructions" : "How to allow it"}</ExternalLink>
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="mt-4 flex items-start gap-1.5 text-[0.8125rem] leading-snug text-danger">
+            <AlertCircle className="mt-px size-3.5 shrink-0" />
+            <span>
+              {error.message} {error.href && <ExternalLink href={error.href}>What to do</ExternalLink>}
+            </span>
+          </p>
+        )}
+      </form>
     </Dialog>
   );
 }
@@ -324,7 +362,7 @@ export function ConnectorDetail({
   onConnect?: ConnectHandler;
   onRoute: (id: string, route: ConnectorRoute) => void;
   onDisconnect: (id: string) => void;
-}) {
+}): React.JSX.Element {
   const [choosing, setChoosing] = React.useState(false);
   const linked = c.status !== "available";
   return (
@@ -343,7 +381,7 @@ export function ConnectorDetail({
         <div className="min-w-0 flex-1">
           <h3 className="text-heading truncate">{c.name}</h3>
           <p className="mt-1 truncate font-mono text-[11px] text-muted">
-            {categoryLabel(c.category)} · {host(c.url)}
+            {categoryLabel(c.category)} · {c.setup && "urlPlaceholder" in c.setup && !linked ? "Your server" : host(c.url)}
           </p>
         </div>
         <ConnectButton connector={c} onConnect={onConnect} onChoose={() => setChoosing(true)} />

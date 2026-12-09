@@ -15,6 +15,7 @@ import { LibraryContext, useLibrary } from "@/components/wired/useLibrary";
 import { SettingsOverlay } from "@/components/wired/Settings";
 import { WORKSPACE_NAME, WORKSPACE_PATH } from "@/components/wired/Workspace";
 import { SearchHost } from "@/components/wired/SearchHost";
+import { GatewayConsentHost } from "@/components/app/GatewayConsentHost";
 import { ToolApprovalHost } from "@/components/app/ToolApprovalHost";
 import { ConfirmIdentityHost } from "@/components/wired/ConfirmIdentityHost";
 import { AuthShell } from "@/components/auth/AuthShell";
@@ -64,7 +65,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-export default function AppLayout({ children }: { children: React.ReactNode }) {
+export default function AppLayout({ children }: { children: React.ReactNode }): React.JSX.Element | null {
   const { isInitialized, isLoggedIn, sessionExpired, appPaused } = useSession();
   const router = useRouter();
   const { showError } = useToast();
@@ -97,6 +98,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         <SettingsOverlay />
       </Suspense>
       <ToolApprovalHost />
+      <GatewayConsentHost />
       <ConfirmIdentityHost />
     </>
   );
