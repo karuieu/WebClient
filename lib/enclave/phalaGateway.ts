@@ -6,7 +6,7 @@ import { toHex } from "@/lib/enclave/hex";
 // sending. Phala announces a release before it rolls out, so the next one can be listed beside the running one:
 // https://github.com/Dstack-TEE/private-ai-gateway/releases
 const REVIEWED_GATEWAY_RELEASES = [
-  "e9d893dc8e30a91fab7bda1563419301fe625b85309f34c1ee4363c100c99ace", // gateway-stable-2026-12-02-2
+  "86024c7ab23ad594a0dd03dbb89868e028b048f6819f6863c03c7f15acefacc1", // gateway-stable-2026-12-07
 ];
 
 const GATEWAY_REPO = "https://github.com/Dstack-TEE/private-ai-gateway";
