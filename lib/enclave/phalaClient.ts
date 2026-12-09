@@ -7,7 +7,7 @@ import { STOPPED_NOTICE } from "@/lib/messages/messageBlocks";
 import { toHex } from "@/lib/enclave/hex";
 import { parseToolResponse, withToolInstructions, type JsonTool, type ToolResponse } from "@/lib/enclave/jsonTools";
 import { confirmUnreviewedGateway } from "@/lib/enclave/gatewayConsent";
-import { concatBytes, PHALA_E2EE_ALGO, sealExchange, type SealedExchange } from "@/lib/enclave/phalaE2ee";
+import { concatBytes, PHALA_E2EE_ALGO, sealExchange, type PhalaMessage, type PhalaToolCall, type SealedExchange } from "@/lib/enclave/phalaE2ee";
 import { gatewayRelease, type GatewayRelease } from "@/lib/enclave/phalaGateway";
 import { enclaveMeasurement, isPhalaGateway } from "@/lib/enclave/phalaIdentity";
 import { forgetRoute, modelRoute } from "@/lib/enclave/phalaSessions";
@@ -165,11 +165,7 @@ async function verifyReceipt(response: Response, body: Uint8Array, sealed: Seale
   }
 }
 
-export interface PhalaTurn {
-  role: string;
-
-  content: unknown;
-}
+export type PhalaTurn = PhalaMessage;
 
 interface SealedRequest extends SealedExchange {
   gateway: GatewayKey;
@@ -246,11 +242,30 @@ export interface PhalaStreamResult {
   outputTokens: number;
   // False when the user stopped the answer before its receipt could be checked.
   verified: boolean;
+  toolCalls: PhalaToolCall[];
+}
+
+/**
+ * A function the model may call natively. Phala's E2EE leaves tool definitions and call names readable to everyone
+ * on the way (spec §10.8), so a definition must be the same for every user and say nothing about them.
+ */
+export interface PhalaFunctionTool {
+  type: "function";
+  function: { name: string; description: string; parameters: Record<string, unknown> };
+}
+
+interface ToolCallDelta {
+  index?: number;
+  id?: string;
+  function?: { name?: string; arguments?: string };
 }
 
 interface StreamChunk {
   id?: string;
-  choices?: Array<{ index?: number; delta?: { content?: string; reasoning?: string; reasoning_content?: string } }>;
+  choices?: Array<{
+    index?: number;
+    delta?: { content?: string; reasoning?: string; reasoning_content?: string; tool_calls?: ToolCallDelta[] };
+  }>;
   usage?: { prompt_tokens?: number; completion_tokens?: number };
 }
 
@@ -261,6 +276,7 @@ export async function streamPhalaChat(
     reasoningParams?: Record<string, unknown>;
     signal?: AbortSignal;
     stopAt?: StopAt;
+    tools?: PhalaFunctionTool[];
   },
   onToken: (token: string) => void
 ): Promise<PhalaStreamResult> {
@@ -271,6 +287,7 @@ export async function streamPhalaChat(
         stream: true,
         // Usage in every chunk lets our proxy bill a stopped answer for what was generated, not the whole hold.
         stream_options: { include_usage: true, continuous_usage_stats: true },
+        ...(opts.tools?.length ? { tools: opts.tools } : {}),
         ...(opts.reasoningParams ?? {}),
       }),
     (sealed) =>
@@ -298,6 +315,7 @@ export async function streamPhalaChat(
   const received: Uint8Array[] = [];
   let buffer = "";
   let text = "";
+  const toolCalls: PhalaToolCall[] = [];
   let inputTokens = 0;
   let outputTokens = 0;
   let inReasoning = false;
@@ -378,6 +396,16 @@ export async function streamPhalaChat(
         }
       }
 
+      for (const [position, part] of (delta.tool_calls ?? []).entries()) {
+        const t = part.index ?? position;
+        const call = (toolCalls[t] ??= { id: "", type: "function", function: { name: "", arguments: "" } });
+        if (part.id) call.id = part.id;
+        if (part.function?.name) call.function.name += part.function.name;
+        if (part.function?.arguments) {
+          call.function.arguments += await open(chunk, index, `tool_calls.${t}.function.arguments`, part.function.arguments);
+        }
+      }
+
       const cut = loopCut(text);
       if (cut !== -1) {
         text = text.slice(0, cut);
@@ -410,7 +438,7 @@ export async function streamPhalaChat(
     onToken(STOPPED_NOTICE);
   }
 
-  return { text, provider: "phala", inputTokens, outputTokens, verified };
+  return { text, provider: "phala", inputTokens, outputTokens, verified, toolCalls: toolCalls.filter(Boolean) };
 }
 
 export async function phalaCompletion(opts: {

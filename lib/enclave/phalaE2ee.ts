@@ -83,9 +83,22 @@ async function openSealed(recipient: CryptoKey, hex: string, aad: Uint8Array, sa
   return decoder.decode(opened);
 }
 
+export interface PhalaToolCall {
+  id: string;
+  type: "function";
+  function: { name: string; arguments: string };
+}
+
+export interface PhalaMessage {
+  role: string;
+  content: unknown;
+  tool_calls?: PhalaToolCall[];
+  tool_call_id?: string;
+}
+
 export interface PhalaRequest {
   model: string;
-  messages: { role: string; content: unknown }[];
+  messages: PhalaMessage[];
   [parameter: string]: unknown;
 }
 
@@ -110,10 +123,22 @@ export async function sealExchange(gatewayKey: string, request: PhalaRequest): P
   const aad = (purpose: string, bound: Record<string, string>): Uint8Array =>
     canonicalBytes({ purpose: `aci.e2ee.${purpose}.v2.1`, algo: PHALA_E2EE_ALGO, model, nonce, ts, ...bound });
 
+  const sealField = (plaintext: string, field: string): Promise<string> =>
+    seal(gateway, encoder.encode(plaintext), aad("request", { field }), secret, FIELD_INFO);
+  // A call's name and id stay readable (spec §10.8); its arguments are sealed as the string itself, under the call's position.
   const messages = await Promise.all(
-    request.messages.map(async ({ role, content }, m) => ({
+    request.messages.map(async ({ role, content, tool_calls, tool_call_id }, m) => ({
       role,
-      content: await seal(gateway, encoder.encode(JSON.stringify(content)), aad("request", { field: `messages.${m}.content` }), secret, FIELD_INFO),
+      content: await sealField(JSON.stringify(content), `messages.${m}.content`),
+      ...(tool_calls && {
+        tool_calls: await Promise.all(
+          tool_calls.map(async (call, t) => ({
+            ...call,
+            function: { ...call.function, arguments: await sealField(call.function.arguments, `messages.${m}.tool_calls.${t}.function.arguments`) },
+          }))
+        ),
+      }),
+      ...(tool_call_id !== undefined && { tool_call_id }),
     }))
   );
   const body = { ...request, messages };
