@@ -26,4 +26,4 @@ export { useIsInView } from "@/components/motion/useIsInView";
 export { Slot } from "@/components/motion/slot";
 export type { WithAsChild } from "@/components/motion/slot";
 
-export { REVEAL, RISE, SNAPPY, TAP, DIALOG, EXIT, STAGGER_MS, IN_VIEW_MARGIN } from "@/components/motion/config";
+export { REVEAL, RISE, SNAPPY, TAP, STAGGER_MS, IN_VIEW_MARGIN } from "@/components/motion/config";

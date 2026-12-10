@@ -34,10 +34,6 @@ function isPublicRoute(pathname: string): boolean {
   return publicRoutes.includes(pathname);
 }
 
-function isProtectedRoute(pathname: string): boolean {
-  return !isPublicRoute(pathname);
-}
-
 const IS_DEV = process.env.NODE_ENV !== "production";
 const RELAY_FILES = new Set(["/mcp-sandbox.html", "/mcp-sandbox.js"]);
 const RELAY_ORIGIN = new URL(
@@ -135,7 +131,7 @@ export function middleware(request: NextRequest): NextResponse<unknown> {
   if (pathname === "/") {
     // Someone without a session, search engines included, lands on the landing page rather than a sign-in form.
     response = NextResponse.redirect(isLoggedIn ? new URL("/new", REDIRECT_BASE || request.url) : LANDING_URL);
-  } else if (!isLoggedIn && isProtectedRoute(pathname)) {
+  } else if (!isLoggedIn && !isPublicRoute(pathname)) {
     response = NextResponse.redirect(new URL(loginPathFor(request), REDIRECT_BASE || request.url));
   } else {
     response = withContentSecurityPolicy(request);
