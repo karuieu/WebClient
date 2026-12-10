@@ -21,6 +21,8 @@ const publicRoutes = [
   CLI_AUTHORIZE_PATH,
   // MCP sign-in servers fetch this client description without cookies.
   "/oauth/client.json",
+  // The API's uptime check of Phala's gateway reads which releases this build accepts.
+  "/gateway-releases.json",
 ];
 const emailedLinkRoutes = new Set(["/verify-email", "/reset-password", "/delete-account"]);
 
