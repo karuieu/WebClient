@@ -241,7 +241,7 @@ function SelectionReply({ onReply }: { onReply: (text: string) => void }) {
       const text = sel?.toString().trim();
       if (!sel || !text || sel.rangeCount === 0) return setPos(null);
       const range = sel.getRangeAt(0);
-      const host = (range.commonAncestorContainer as Element).parentElement ?? (range.commonAncestorContainer as Element);
+      const host = range.commonAncestorContainer.parentElement ?? (range.commonAncestorContainer as Element);
       if (!host?.closest?.("[data-answer]")) return setPos(null);
       const r = range.getBoundingClientRect();
       setPos({ x: r.left + r.width / 2, y: r.top, text });

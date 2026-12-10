@@ -198,7 +198,7 @@ export function QuestionCard({ questions, onAnswer, onSkip }: Omit<QuestionsData
   const [step, setStep] = React.useState(0);
   const [picks, setPicks] = React.useState<string[][]>(() => questions.map(() => []));
   const single = questions.length === 1;
-  const current = questions[step] as QuestionData | undefined;
+  const current: QuestionData | undefined = questions[step];
   const chosen = picks[step] ?? [];
   const custom = chosen.find((p) => !current?.options.includes(p)) ?? "";
 

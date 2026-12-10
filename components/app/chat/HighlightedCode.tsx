@@ -95,7 +95,8 @@ export function HighlightedCode({
   codeStyle?: React.CSSProperties;
 }): React.JSX.Element {
   const Highlighter = useHighlighter();
-  const code = { className: language && `language-${language}`, style: { whiteSpace: "pre", ...(codeStyle ?? codeBox) } as React.CSSProperties };
+  const style: React.CSSProperties = { whiteSpace: "pre", ...(codeStyle ?? codeBox) };
+  const code = { className: language && `language-${language}`, style };
   if (!Highlighter) {
     return (
       <div style={{ ...preBox, ...preStyle }}>
