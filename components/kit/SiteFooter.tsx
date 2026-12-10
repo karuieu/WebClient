@@ -59,7 +59,7 @@ export function SiteFooter(): React.JSX.Element {
         ))}
       </div>
       <div className="flex flex-col gap-4 border-t border-line px-5 py-6 font-mono text-[11px] text-muted sm:flex-row sm:items-center sm:justify-between md:px-10">
-        <p>© 2026 Karui · Antoni Krzykowski · All rights reserved</p>
+        <p>© {new Date().getFullYear()} Karui · Antoni Krzykowski · All rights reserved</p>
         <ThemeToggle />
       </div>
     </footer>
