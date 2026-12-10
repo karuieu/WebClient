@@ -20,14 +20,3 @@ export function Label({ index, children, className }: { index?: string; children
     </p>
   );
 }
-
-export function Divider({ children, className }: { children?: React.ReactNode; className?: string }): React.JSX.Element {
-  if (!children) return <hr className={cx("border-line", className)} />;
-  return (
-    <div className={cx("flex items-center gap-3", className)} role="separator">
-      <span className="h-px flex-1 bg-line" />
-      <span className="text-label text-muted">{children}</span>
-      <span className="h-px flex-1 bg-line" />
-    </div>
-  );
-}

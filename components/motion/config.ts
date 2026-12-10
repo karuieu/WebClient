@@ -19,15 +19,6 @@ export const TAP: Transition = {
   damping: 30,
 };
 
-export const DIALOG: Transition = {
-  type: "spring",
-  stiffness: 260,
-  damping: 26,
-  mass: 0.8,
-};
-
-export const EXIT: Transition = { duration: 0.16, ease: [0.4, 0, 1, 1] };
-
 export const STAGGER_MS = 55;
 
 export const RISE: Transition = { type: "spring", bounce: 0, duration: 0.7 };
