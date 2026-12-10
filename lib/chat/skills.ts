@@ -1,4 +1,4 @@
-// Skills: This module must not import ./chat (chat.ts imports it).
+// This module must not import ./chat (chat.ts imports it).
 
 import { apiJSON } from "@/lib/core/api";
 import { tagAttr } from "@/lib/artifacts/artifacts";

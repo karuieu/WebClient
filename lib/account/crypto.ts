@@ -6,7 +6,7 @@ const USER_AES_KEY_SIZE = 32;
 const PBKDF2_ITERATIONS = 600000;
 const USER_KEY_ENVELOPE_VERSION = 1;
 
-export function base64ToUint8Array(base64: string): Uint8Array {
+export function base64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   const binaryString = atob(base64);
   const bytes = new Uint8Array(binaryString.length);
   for (let i = 0; i < binaryString.length; i++) {
@@ -17,7 +17,7 @@ export function base64ToUint8Array(base64: string): Uint8Array {
 
 export async function deriveKeyFromPassword(
   password: string,
-  salt: Uint8Array,
+  salt: Uint8Array<ArrayBuffer>,
   usages: KeyUsage[] = ["decrypt"]
 ): Promise<CryptoKey> {
 
@@ -35,7 +35,7 @@ export async function deriveKeyFromPassword(
   const derivedKey = await window.crypto.subtle.deriveKey(
     {
       name: "PBKDF2",
-      salt: salt as unknown as BufferSource,
+      salt: salt,
       iterations: PBKDF2_ITERATIONS,
       hash: "SHA-256",
     },
@@ -52,8 +52,7 @@ export async function deriveKeyFromPassword(
 }
 
 /**
- * Converts a Uint8Array to base64, safely for large inputs — in chunks, to avoid
- * blowing the stack in String.fromCharCode.
+ * Chunked, so a large input does not blow the stack in String.fromCharCode.
  */
 export function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
@@ -86,7 +85,7 @@ export async function decryptAESKey(
 }
 
 // Returns the raw AES key bytes, only for re-wrapping the same key. Hold them as briefly as possible and never store them.
-export async function unwrapRawAESKey(password: string, encryptedAESKeyBase64: string): Promise<Uint8Array> {
+export async function unwrapRawAESKey(password: string, encryptedAESKeyBase64: string): Promise<Uint8Array<ArrayBuffer>> {
   const encryptedData = base64ToUint8Array(encryptedAESKeyBase64);
 
   const minSize = 1 + PBKDF2_SALT_SIZE + GCM_NONCE_SIZE + 16 + USER_AES_KEY_SIZE;
@@ -109,15 +108,15 @@ export async function unwrapRawAESKey(password: string, encryptedAESKeyBase64: s
   }
 }
 
-export async function wrapRawAESKey(rawKey: Uint8Array, password: string): Promise<string> {
+export async function wrapRawAESKey(rawKey: Uint8Array<ArrayBuffer>, password: string): Promise<string> {
   const salt = window.crypto.getRandomValues(new Uint8Array(PBKDF2_SALT_SIZE));
   const nonce = window.crypto.getRandomValues(new Uint8Array(GCM_NONCE_SIZE));
   const wrappingKey = await deriveKeyFromPassword(password, salt, ["encrypt"]);
   const ciphertext = new Uint8Array(
     await window.crypto.subtle.encrypt(
-      { name: "AES-GCM", iv: nonce as unknown as BufferSource },
+      { name: "AES-GCM", iv: nonce },
       wrappingKey,
-      rawKey as unknown as BufferSource
+      rawKey
     )
   );
   const envelope = new Uint8Array(1 + salt.length + nonce.length + ciphertext.length);
@@ -128,7 +127,7 @@ export async function wrapRawAESKey(rawKey: Uint8Array, password: string): Promi
   return bytesToBase64(envelope);
 }
 
-export function importAESKey(rawKey: Uint8Array): Promise<CryptoKey> {
+export function importAESKey(rawKey: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
   return importRawKeyNonExtractable(rawKey);
 }
 
@@ -146,10 +145,10 @@ export async function generateEncryptedAESKey(
   }
 }
 
-async function importRawKeyNonExtractable(raw: Uint8Array): Promise<CryptoKey> {
+async function importRawKeyNonExtractable(raw: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
   return window.crypto.subtle.importKey(
     "raw",
-    raw as unknown as BufferSource,
+    raw,
     { name: "AES-GCM", length: 256 },
     false,
     ["encrypt", "decrypt"]
@@ -211,11 +210,11 @@ export async function encryptMessage(key: CryptoKey, plaintext: string): Promise
 }
 
 /** For files the server keeps as bytes; like encryptField, the result opens only with the same `aad`. */
-export function encryptBytes(key: CryptoKey, data: Uint8Array, aad: string): Promise<Uint8Array> {
+export function encryptBytes(key: CryptoKey, data: Uint8Array<ArrayBuffer>, aad: string): Promise<Uint8Array<ArrayBuffer>> {
   return sealBytes(key, data, aad);
 }
 
-export function decryptBytes(key: CryptoKey, envelope: Uint8Array, aad: string): Promise<Uint8Array> {
+export function decryptBytes(key: CryptoKey, envelope: Uint8Array<ArrayBuffer>, aad: string): Promise<Uint8Array<ArrayBuffer>> {
   return unsealBytes(key, envelope, aad);
 }
 
@@ -223,17 +222,17 @@ async function seal(key: CryptoKey, plaintext: string, aad?: string): Promise<st
   return bytesToBase64(await sealBytes(key, new TextEncoder().encode(plaintext), aad));
 }
 
-async function sealBytes(key: CryptoKey, data: Uint8Array, aad?: string): Promise<Uint8Array> {
+async function sealBytes(key: CryptoKey, data: Uint8Array<ArrayBuffer>, aad?: string): Promise<Uint8Array<ArrayBuffer>> {
   const nonce = window.crypto.getRandomValues(new Uint8Array(GCM_NONCE_SIZE));
   const ciphertext = new Uint8Array(
     await window.crypto.subtle.encrypt(
       {
         name: "AES-GCM",
-        iv: nonce as unknown as BufferSource,
-        ...(aad !== undefined ? { additionalData: new TextEncoder().encode(aad) as unknown as BufferSource } : {}),
+        iv: nonce,
+        ...(aad !== undefined ? { additionalData: new TextEncoder().encode(aad) } : {}),
       },
       key,
-      data as unknown as BufferSource
+      data
     )
   );
 
@@ -251,7 +250,7 @@ async function unseal(key: CryptoKey, encryptedBase64: string, aad?: string): Pr
   return new TextDecoder().decode(await unsealBytes(key, base64ToUint8Array(encryptedBase64), aad));
 }
 
-async function unsealBytes(key: CryptoKey, raw: Uint8Array, aad?: string): Promise<Uint8Array> {
+async function unsealBytes(key: CryptoKey, raw: Uint8Array<ArrayBuffer>, aad?: string): Promise<Uint8Array<ArrayBuffer>> {
   if (raw.length <= GCM_NONCE_SIZE) {
     throw new Error("Invalid message ciphertext");
   }
@@ -261,11 +260,11 @@ async function unsealBytes(key: CryptoKey, raw: Uint8Array, aad?: string): Promi
   const decrypted = await window.crypto.subtle.decrypt(
     {
       name: "AES-GCM",
-      iv: nonce as unknown as BufferSource,
-      ...(aad !== undefined ? { additionalData: new TextEncoder().encode(aad) as unknown as BufferSource } : {}),
+      iv: nonce,
+      ...(aad !== undefined ? { additionalData: new TextEncoder().encode(aad) } : {}),
     },
     key,
-    ciphertext as unknown as BufferSource
+    ciphertext
   );
   return new Uint8Array(decrypted);
 }

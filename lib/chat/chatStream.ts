@@ -19,9 +19,9 @@ import { type AnswerActivity } from "@/lib/chat/answerTools";
 import type { SkillReference } from "@/lib/messages/skillInvocation";
 import type { ArtifactReference } from "@/lib/messages/artifactReference";
 
-export type StreamPhase = "streaming" | "saving" | "done" | "error";
+type StreamPhase = "streaming" | "saving" | "done" | "error";
 
-export interface ChatStreamState {
+interface ChatStreamState {
   phase: StreamPhase;
   kind: "send" | "retry";
   userMessage: Message | null;

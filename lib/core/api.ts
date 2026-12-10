@@ -119,7 +119,7 @@ export function isLoopbackAPIURL(): boolean {
   return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
 }
 
-export function isSecureAPIURL(): boolean {
+function isSecureAPIURL(): boolean {
   return API_URL.startsWith("https://");
 }
 
@@ -142,7 +142,7 @@ export const JSON_HEADERS: HeadersInit = { "Content-Type": "application/json" };
  * A GET goes without Content-Type: the header makes the browser ask the API for permission first, one more round trip.
  * A form gets its own from the browser.
  */
-export function jsonHeaders({ method = "GET", headers, body }: RequestInit): HeadersInit {
+function jsonHeaders({ method = "GET", headers, body }: RequestInit): HeadersInit {
   return { ...(method === "GET" || body instanceof FormData ? {} : JSON_HEADERS), ...headers };
 }
 
@@ -169,14 +169,14 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
 
 export const SESSION_EXPIRED_MESSAGE = "Your session has expired. Please sign in again.";
 
-/** A failed API response as an HttpError: the server's own text, or the expired-session text when the session ended. */
+/** The server's own text, or the expired-session text when the session ended. */
 async function responseError(url: URL, response: Response): Promise<HttpError> {
   const data = (await response.json().catch(() => ({}))) as { error?: string; code?: string; reset_at?: string };
   const message = sessionEnded(url, response) ? SESSION_EXPIRED_MESSAGE : data.error || "Something went wrong. Please try again.";
   return new HttpError(message, response.status, { code: data.code, resetAt: data.reset_at });
 }
 
-/** A JSON call to our API that throws an HttpError with the server's message. */
+/** Throws an HttpError carrying the server's message. */
 export async function apiJSON<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${API_URL}${endpoint}`;
   const response = await apiFetch(url, {

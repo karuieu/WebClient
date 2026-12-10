@@ -9,9 +9,9 @@ import { loadConnectors, saveGoogleDocument, serverFor, type GoogleDocument } fr
 type DocumentBody = { content?: { endIndex?: number }[] };
 type DocumentTab = { documentTab?: { body?: DocumentBody }; childTabs?: DocumentTab[] };
 type DocumentState = { documentId?: string; revisionId?: string; body?: DocumentBody; tabs?: DocumentTab[] };
-export type GoogleDocSave = { url: string; updated: boolean };
+type GoogleDocSave = { url: string; updated: boolean };
 
-export function googleDocumentUrl(id: string): string {
+function googleDocumentUrl(id: string): string {
   return `https://docs.google.com/document/d/${googleId(id)}/edit`;
 }
 

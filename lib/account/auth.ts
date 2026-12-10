@@ -1,7 +1,6 @@
 /**
- * Derive auth keys and unwrap AES keys in the browser; the raw password never leaves it.
- * Registration creates the account on email confirmation; two-factor login returns the envelope only after
- * its second step.
+ * The raw password never leaves the browser. Registration creates the account on email confirmation;
+ * two-factor login returns the envelope only after its second step.
  */
 
 import {
@@ -32,7 +31,7 @@ import { apiJSON } from "@/lib/core/api";
 import { HttpError } from "@/lib/core/errors";
 import { takeCaptchaToken } from "@/lib/account/captcha";
 
-/** Match backend MaxNameChars so saved names stay within the API's rune limit. */
+/** Counted in runes, as the API counts them, so saved names stay within its limit. */
 export const NAME_MAX_CHARS = 32;
 
 export const GREETING_NAME_MAX_CHARS = 16;
@@ -49,7 +48,7 @@ interface AuthResponse {
   challenge?: string;
 }
 
-export type LoginResult = {
+type LoginResult = {
   success: boolean;
   error?: string;
   twoFactorChallenge?: string;
@@ -75,7 +74,6 @@ export async function register(
   password: string
 ): Promise<{ success: boolean; error?: string; email?: string }> {
   try {
-    // Wrap the generated AES key in the browser; send only its sealed envelope.
     const [{ encryptedAESKey }, authKey, captchaToken] = await Promise.all([
       generateEncryptedAESKey(password),
       deriveAuthKey(email, password),
@@ -189,7 +187,7 @@ async function currentAuthKey(password: string): Promise<string> {
 }
 
 /** Where a second-factor code comes from. Six digits could be "app" or "email", so it's always sent. */
-export type TwoFactorMethod = "app" | "backup" | "email";
+type TwoFactorMethod = "app" | "backup" | "email";
 
 export function maskEmail(email: string): string {
   const [name, domain] = email.trim().split("@");
@@ -262,7 +260,7 @@ type PendingRecovery = RecoveryKit & { authKey: string };
  * Makes the phrase the welcome dialog will show, while the raw key is at hand (only at
  * sign-in). Kept sealed with the session key until the user confirms (session.ts).
  */
-async function prepareFirstRecovery(rawKey: Uint8Array, aesKey: CryptoKey, authKey: string): Promise<void> {
+async function prepareFirstRecovery(rawKey: Uint8Array<ArrayBuffer>, aesKey: CryptoKey, authKey: string): Promise<void> {
   const status = await apiJSON<RecoveryStatus>("/api/auth/recovery", { method: "GET" });
   if (status.enabled) return;
   const pending: PendingRecovery = { ...(await createRecoveryKit(rawKey)), authKey };
@@ -373,7 +371,7 @@ export async function changePassword(
   }
 }
 
-/** Emails a reset link. The answer is the same whether or not the address has an account. */
+/** The answer is the same whether or not the address has an account. */
 export async function forgotPassword(email: string): Promise<{ success: boolean; error?: string }> {
   try {
     await apiJSON<void>("/api/auth/forgot-password", {
@@ -473,7 +471,7 @@ export async function setDeleteChecks(checks: DeleteChecks): Promise<void> {
   await apiJSON<void>("/api/auth/delete-checks", { method: "PUT", body: JSON.stringify(checks) });
 }
 
-/** Confirms with the password (sent as its auth key) or a two-factor code; the server then lets deletions through for 5 minutes. */
+/** A password goes as its auth key. The server then lets deletions through for 5 minutes. */
 export async function confirmIdentity(check: "password" | "two_factor", secret: string, method: "app" | "backup"): Promise<{ error?: string }> {
   const email = getUser()?.email;
   if (!email) return { error: "Not authenticated" };
@@ -511,7 +509,7 @@ export async function getMe(): Promise<User | null> {
 }
 
 // Three states: 'rejected' (the backend answered 401) is the only case that may sign the user out. 'unreachable' means nothing is known about the token, so cached data is kept.
-export type SessionCheck =
+type SessionCheck =
   | { status: "ok"; user: User }
   | { status: "rejected" }
   | { status: "paused" }
@@ -570,7 +568,7 @@ export async function updateProfile(displayName: string, fullName: string): Prom
   };
 }
 
-// Deletes all data but keeps the account. Sends confirmation 'DELETE', which the backend requires; the UI makes the user type it first.
+// The backend requires this word; the UI makes the user type it first.
 export async function deleteAllData(password: string): Promise<void> {
   await apiJSON<void>("/api/auth/delete-data", {
     method: "POST",

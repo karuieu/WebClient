@@ -1,7 +1,7 @@
 import { toDocument, type Artifact } from "@/lib/artifacts/artifacts";
 
 type DocRequest = Record<string, unknown>;
-export type GoogleDocContent = { text: string; formatting: DocRequest[] };
+type GoogleDocContent = { text: string; formatting: DocRequest[] };
 
 const BLOCKS = new Set(["P", "DIV", "SECTION", "ARTICLE", "HEADER", "FOOTER", "BLOCKQUOTE", "PRE", "UL", "OL", "LI", "TR", "H1", "H2", "H3", "H4", "H5", "H6"]);
 const SKIP = new Set(["HEAD", "TITLE", "SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "IMG", "SVG", "VIDEO", "AUDIO", "CANVAS", "TEMPLATE", "NOSCRIPT"]);

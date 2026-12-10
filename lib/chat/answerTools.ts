@@ -1,6 +1,3 @@
-// What the answering model can do while it writes: load context from the indexes (<read>), search the web (<search_query>),
-// read a web page (<fetch_url>), call the user's connectors (<connector_call>) and leave a memory note. The browser runs each call and the model
-// continues with the result.
 
 import { isPaidTier } from "@/lib/account/plan";
 import { getUser } from "@/lib/account/session";
@@ -27,7 +24,7 @@ const MAX_CONNECTOR_TOOLS = 40;
 const MAX_TOOL_RESULT_CHARS = 12000;
 const MAX_SKILLS_PER_TURN = 3;
 
-export interface SkillIndexEntry {
+interface SkillIndexEntry {
   id: string;
   name: string;
   description: string;
@@ -51,7 +48,7 @@ const ALIAS_PREFIX: Record<ContextKind, string> = { memory: "m", library: "f", s
 const aliasOf = (kind: ContextKind, i: number): string => `${ALIAS_PREFIX[kind]}${i + 1}`;
 
 // Short aliases instead of UUIDs save tokens in every prompt. They map back to real ids only here, so an invented id never reaches the app.
-export type ContextAliases = Map<string, { kind: ContextKind; id: string; label?: string }>;
+type ContextAliases = Map<string, { kind: ContextKind; id: string; label?: string }>;
 
 export function contextAliases(index: ContextIndex): ContextAliases {
   const lists: Array<[ContextKind, { id: string }[]]> = [["memory", index.memory], ["library", index.library], ["skill", index.skills], ["chat", index.chat], ["artifactVersion", index.artifactVersions ?? []]];
@@ -231,7 +228,6 @@ export function answerToolsBlock(index: ContextIndex, connectorTools: Map<string
   return `\n\n<answer_tools>\n${parts.join("\n\n")}\n</answer_tools>`;
 }
 
-// The answer between its rounds.
 export interface AnswerRound {
   selection: ContextSelection;
   loaded: string[];
@@ -248,7 +244,6 @@ export interface AnswerRound {
   finalAnswer: boolean;
 }
 
-// What the answer is waiting on, for the live status.
 export type AnswerActivity = { kind: "search"; query: string } | { kind: "fetch"; url: string };
 
 export interface AnswerCallContext {

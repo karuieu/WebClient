@@ -1,4 +1,4 @@
-// Recovery phrase: 12 BIP39 words (128 random bits plus a checksum). Two keys are derived with HKDF: one wraps the AES key, the other is sent at reset so the server can check the phrase. The words never leave the browser. No PBKDF2: the input is already random.
+// The words never leave the browser. No PBKDF2: the input is already random.
 
 import { base64ToUint8Array, bytesToBase64 } from "@/lib/account/crypto";
 import { RECOVERY_WORDS } from "@/lib/account/recoveryWords";
@@ -27,8 +27,8 @@ export type RecoveryKit = {
 
 let wordIndex: Map<string, number> | null = null;
 
-async function checksumBits(entropy: Uint8Array): Promise<string> {
-  const hash = new Uint8Array(await window.crypto.subtle.digest("SHA-256", entropy as unknown as BufferSource));
+async function checksumBits(entropy: Uint8Array<ArrayBuffer>): Promise<string> {
+  const hash = new Uint8Array(await window.crypto.subtle.digest("SHA-256", entropy));
   return hash[0].toString(2).padStart(8, "0").slice(0, (ENTROPY_BYTES * 8) / 32);
 }
 
@@ -36,7 +36,7 @@ function bitsOf(bytes: Uint8Array): string {
   return Array.from(bytes, (b) => b.toString(2).padStart(8, "0")).join("");
 }
 
-export async function parseRecoveryPhrase(input: string): Promise<Uint8Array> {
+export async function parseRecoveryPhrase(input: string): Promise<Uint8Array<ArrayBuffer>> {
   let words = input.toLowerCase().split(/[^a-z]+/).filter(Boolean);
   const heading = PHRASE_FILE_HEADING.toLowerCase().split(" ");
   if (words.length > PHRASE_WORDS && heading.every((w, i) => words[i] === w)) words = words.slice(heading.length);
@@ -59,8 +59,8 @@ export async function parseRecoveryPhrase(input: string): Promise<Uint8Array> {
   return entropy;
 }
 
-async function phraseKeys(entropy: Uint8Array): Promise<{ wrapKey: CryptoKey; recoveryKey: string }> {
-  const base = await window.crypto.subtle.importKey("raw", entropy as unknown as BufferSource, "HKDF", false, [
+async function phraseKeys(entropy: Uint8Array<ArrayBuffer>): Promise<{ wrapKey: CryptoKey; recoveryKey: string }> {
+  const base = await window.crypto.subtle.importKey("raw", entropy, "HKDF", false, [
     "deriveKey",
     "deriveBits",
   ]);
@@ -73,7 +73,7 @@ async function phraseKeys(entropy: Uint8Array): Promise<{ wrapKey: CryptoKey; re
   return { wrapKey, recoveryKey: bytesToBase64(new Uint8Array(verify)) };
 }
 
-export async function createRecoveryKit(rawKey: Uint8Array): Promise<RecoveryKit> {
+export async function createRecoveryKit(rawKey: Uint8Array<ArrayBuffer>): Promise<RecoveryKit> {
   const entropy = window.crypto.getRandomValues(new Uint8Array(ENTROPY_BYTES));
   const bits = bitsOf(entropy) + (await checksumBits(entropy));
   const words = Array.from({ length: PHRASE_WORDS }, (_, i) => RECOVERY_WORDS[parseInt(bits.slice(i * 11, i * 11 + 11), 2)]);
@@ -81,7 +81,7 @@ export async function createRecoveryKit(rawKey: Uint8Array): Promise<RecoveryKit
   const { wrapKey, recoveryKey } = await phraseKeys(entropy);
   const nonce = window.crypto.getRandomValues(new Uint8Array(NONCE_SIZE));
   const ciphertext = new Uint8Array(
-    await window.crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, wrapKey, rawKey as unknown as BufferSource)
+    await window.crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, wrapKey, rawKey)
   );
   const envelope = new Uint8Array(1 + NONCE_SIZE + ciphertext.length);
   envelope[0] = ENVELOPE_VERSION;
@@ -90,7 +90,7 @@ export async function createRecoveryKit(rawKey: Uint8Array): Promise<RecoveryKit
   return { words, envelope: bytesToBase64(envelope), recoveryKey };
 }
 
-export async function openWithPhrase(input: string, envelopeB64: string): Promise<{ rawKey: Uint8Array; recoveryKey: string }> {
+export async function openWithPhrase(input: string, envelopeB64: string): Promise<{ rawKey: Uint8Array<ArrayBuffer>; recoveryKey: string }> {
   const entropy = await parseRecoveryPhrase(input);
   const envelope = base64ToUint8Array(envelopeB64);
   if (envelope[0] !== ENVELOPE_VERSION || envelope.length <= 1 + NONCE_SIZE) {

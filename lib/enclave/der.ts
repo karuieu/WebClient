@@ -1,11 +1,10 @@
-// Reads the DER structures the verifier of Karui's enclave needs: AMD's X.509 certificates and revocation list.
 // Strict on purpose: anything it does not expect is an error, never a guess.
 
 export type DerNode = {
   tag: number;
-  value: Uint8Array;
+  value: Uint8Array<ArrayBuffer>;
   // The node with its tag and length, as signed or compared.
-  raw: Uint8Array;
+  raw: Uint8Array<ArrayBuffer>;
 };
 
 export const TAG = {
@@ -25,7 +24,7 @@ export const TAG = {
 // Context-specific tag [n] of a constructed value.
 export const context = (n: number): number => 0xa0 | n;
 
-function readNode(bytes: Uint8Array, offset: number): { node: DerNode; end: number } {
+function readNode(bytes: Uint8Array<ArrayBuffer>, offset: number): { node: DerNode; end: number } {
   if (offset + 2 > bytes.length) throw new Error("DER value is cut short");
   const tag = bytes[offset];
   if ((tag & 0x1f) === 0x1f) throw new Error("DER tag is not supported");
@@ -43,7 +42,7 @@ function readNode(bytes: Uint8Array, offset: number): { node: DerNode; end: numb
   return { node: { tag, value: bytes.subarray(start, end), raw: bytes.subarray(offset, end) }, end };
 }
 
-function readAll(bytes: Uint8Array): DerNode[] {
+function readAll(bytes: Uint8Array<ArrayBuffer>): DerNode[] {
   const nodes: DerNode[] = [];
   for (let offset = 0; offset < bytes.length; ) {
     const { node, end } = readNode(bytes, offset);
@@ -53,8 +52,8 @@ function readAll(bytes: Uint8Array): DerNode[] {
   return nodes;
 }
 
-// parseDer reads one value that fills the bytes exactly.
-export function parseDer(bytes: Uint8Array): DerNode {
+// The value must fill the bytes exactly.
+export function parseDer(bytes: Uint8Array<ArrayBuffer>): DerNode {
   const { node, end } = readNode(bytes, 0);
   if (end !== bytes.length) throw new Error("DER value has bytes after it");
   return node;
@@ -100,7 +99,7 @@ export function smallInteger(node: DerNode | undefined): number {
   return bytes.reduce((number, byte) => number * 256 + byte, 0);
 }
 
-export function bitString(node: DerNode | undefined): Uint8Array {
+export function bitString(node: DerNode | undefined): Uint8Array<ArrayBuffer> {
   const { value } = expectTag(node, TAG.bitString);
   if (value.length === 0 || value[0] !== 0) throw new Error("DER bit string has unused bits");
   return value.subarray(1);

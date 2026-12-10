@@ -1,9 +1,9 @@
-// The chat models the client offers. The backend keeps its own catalogue: an id missing there gets a 400 on send, and
+// The backend keeps its own catalogue: an id missing there gets a 400 on send, and
 // a provider that differs sends the model somewhere that does not serve it.
 
 import type { ProviderId } from "@/lib/models/providers";
 
-export type ModelTier = "light" | "heavy" | "more";
+type ModelTier = "light" | "heavy" | "more";
 
 // Each family accepts its own reasoning levels; lib/models/reasoning.ts holds them.
 export type ReasoningFamily = "deepseek" | "glm";

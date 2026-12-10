@@ -27,8 +27,8 @@ export const LIBRARY_LIMITS = {
   pro: { bytes: 250 * MB, files: 2000 },
 } as const;
 
-export const MAX_TEXT_FILE_BYTES = 2 * MB;
-export const MAX_PDF_BYTES = 50 * MB;
+const MAX_TEXT_FILE_BYTES = 2 * MB;
+const MAX_PDF_BYTES = 50 * MB;
 
 const IGNORED_DIRS = new Set([
   "node_modules", ".git", ".next", "dist", "build", "out", "target", "vendor",
@@ -62,7 +62,7 @@ export interface PreparedFile {
   preview: string;
 }
 
-export interface PreparedSelection {
+interface PreparedSelection {
   items: PickedItem[];
   skipped: SkippedItem[];
 
@@ -80,7 +80,7 @@ export type PickedItem =
 export type SkipReason = "folder" | "binary" | "secret" | "too-big" | "lockfile" | "unreadable";
 export type SkippedItem = { path: string; reason: SkipReason };
 
-export type PathCheck = { skip: SkipReason; at: string } | { skip: null; pdf: boolean };
+type PathCheck = { skip: SkipReason; at: string } | { skip: null; pdf: boolean };
 
 export function checkPath(path: string, size: number, mime = ""): PathCheck {
   const parts = path.split("/");

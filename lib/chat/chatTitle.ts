@@ -1,4 +1,3 @@
-// Titles are encrypted in the browser before they are saved.
 
 import { getChat, renameChat } from "@/lib/chat/chat";
 import { accountSettingKey } from "@/lib/account/session";

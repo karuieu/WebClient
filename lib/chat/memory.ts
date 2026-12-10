@@ -1,4 +1,4 @@
-// Advanced Memory System: memory is organised into categories and files, all encrypted in the browser. The server holds ciphertext and cursors for processed chats. This module must not import ./chat (chat.ts imports it), so it has its own HTTP helpers.
+// This module must not import ./chat (chat.ts imports it), so it has its own HTTP helpers.
 
 import { accountSettingKey, getUser, requireAesKey } from "@/lib/account/session";
 import { decryptField, encryptField, fieldAad, messageAad, type FieldKind } from "@/lib/account/crypto";
@@ -72,7 +72,7 @@ export function setMemorySettings(patch: Partial<MemorySettings>): MemorySetting
   return next;
 }
 
-export interface MemoryFile {
+interface MemoryFile {
   id: string;
   categoryId: string;
   name: string;
@@ -254,7 +254,7 @@ export async function deleteMemoryFile(fileId: string): Promise<void> {
   window.dispatchEvent(new CustomEvent("karui-memory-updated"));
 }
 
-export interface PendingMemoryChat {
+interface PendingMemoryChat {
   chat_id: string;
   in_project: boolean;
   project_id?: string;
@@ -326,7 +326,7 @@ export async function copyYouIntoProject(projectId: string, settings: ProjectSet
   return { youCopyIds: copies.map((c) => c.id), youCopiedAt: new Date().toISOString() };
 }
 
-export interface MemoryRefreshProgress {
+interface MemoryRefreshProgress {
   batch: number;
   totalBatches: number;
 }

@@ -1,4 +1,4 @@
-// The conversation as the model sees it. Sending, retrying and compression all build history here, so they cannot disagree.
+// Sending, retrying and compression all build history here, so they cannot disagree.
 
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
@@ -29,7 +29,7 @@ export function visibleMessages<T extends { variant_group?: string }>(
   return out;
 }
 
-// Messages after the summary boundary. If the boundary is missing, the summary describes a conversation not on screen: valid is false and the caller must drop it.
+// If the boundary is missing, the summary describes a conversation not on screen: valid is false and the caller must drop it.
 export function afterSummary<T extends { id: string }>(
   messages: T[],
   boundaryId: string | undefined
