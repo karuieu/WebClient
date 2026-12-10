@@ -40,7 +40,6 @@ function orientationOf(exif: Uint8Array): number {
   return 1;
 }
 
-/** An Exif block that holds nothing but the orientation. */
 function exifWith(orientation: number): number[] {
   return [
     ...bytesOf("MM"), ...writeNumber(42, 2), ...writeNumber(8, 4),

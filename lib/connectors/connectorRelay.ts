@@ -21,8 +21,7 @@ export async function connectorFetch(route: ConnectorRoute, request: RelayReques
   return fromEnclave(await enclaveCall<EnclaveReply>("relay", request));
 }
 
-// Trades a sign-in code or a refresh token for the tokens of an app Karui registered. The enclave adds the app's client
-// secret, so the tokens reach only this browser.
+// The enclave adds the app's client secret, so the tokens reach only this browser.
 export async function appTokenFetch(app: string, params: Record<string, string>): Promise<RelayResponse> {
   return fromEnclave(await enclaveCall<EnclaveReply>("token", { app, ...params }));
 }

@@ -45,7 +45,6 @@ export interface Artifact {
   /** Written into the tag when a project chat's answer is saved to the Library, like the three below. */
   path?: string;
   saved?: SavedAs;
-  /** Why a change to a Library file didn't happen. */
   reason?: string;
   changes?: number;
   streaming?: boolean;
@@ -565,7 +564,6 @@ export function slideCount(content: string): number {
   return parsedSlides(content).slides.length;
 }
 
-/** The height of a deck's stacked slides, gaps between them included. */
 export function slidesHeight(count: number): number {
   return Math.max(count, 1) * (SLIDE_HEIGHT + SLIDE_GAP) - SLIDE_GAP;
 }
@@ -651,7 +649,6 @@ function extensionFor(artifact: Pick<Artifact, "type">, name: string | undefined
 // Characters file systems refuse, so a downloaded Library keeps its names.
 const UNSAFE_PATH_CHARS = /[\\:*?"<>|]/g;
 
-// The model's path cleaned up, with the extension of the artifact's type; the title when it gave none.
 function requestedPath(artifact: Pick<Artifact, "title" | "type" | "path">): { base: string; ext: string } {
   const raw = artifact.path ?? "";
   const parts = raw
@@ -663,7 +660,6 @@ function requestedPath(artifact: Pick<Artifact, "title" | "type" | "path">): { b
   return { base: [...parts, name].join("/"), ext: extensionFor(artifact, last) };
 }
 
-/** Where the artifact asks to be: its cleaned-up `path`, or its title. */
 export function artifactPath(artifact: Pick<Artifact, "title" | "type" | "path">): string {
   const { base, ext } = requestedPath(artifact);
   return `${base}.${ext}`;

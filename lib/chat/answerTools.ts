@@ -228,7 +228,6 @@ export function answerToolsBlock(index: ContextIndex, connectorTools: Map<string
   return `\n\n<answer_tools>\n${parts.join("\n\n")}\n</answer_tools>`;
 }
 
-// The answer between its rounds.
 export interface AnswerRound {
   selection: ContextSelection;
   loaded: string[];
@@ -245,7 +244,6 @@ export interface AnswerRound {
   finalAnswer: boolean;
 }
 
-// What the answer is waiting on, for the live status.
 export type AnswerActivity = { kind: "search"; query: string } | { kind: "fetch"; url: string };
 
 export interface AnswerCallContext {

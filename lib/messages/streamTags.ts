@@ -109,7 +109,6 @@ export function stripMemoryNotes(text: string): string {
 
 export type CallTag = "search_query" | "fetch_url" | "read" | "connector_call";
 
-// Why a connector call was rejected before it could be read.
 export type CallProblem = "not_json" | "unfinished" | "too_long";
 
 export interface AnswerCall {
