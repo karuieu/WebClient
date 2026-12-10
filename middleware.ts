@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { LANDING_URL, PRICING_URL } from "@/app/siteUrl";
-import { LOGIN_FOR_MAX_PATH, LOGIN_FOR_UPGRADE_PATH, MAX_UPGRADE_PATH, asksForMax } from "@/lib/account/afterLogin";
+import { CLI_AUTHORIZE_PATH, LOGIN_FOR_MAX_PATH, LOGIN_FOR_UPGRADE_PATH, MAX_UPGRADE_PATH, asksForMax } from "@/lib/account/afterLogin";
 import { API_URL } from "@/lib/core/api";
 
 /**
@@ -18,6 +18,7 @@ const publicRoutes = [
   "/forgot-password",
   "/reset-password",
   "/delete-account",
+  CLI_AUTHORIZE_PATH,
   // MCP sign-in servers fetch this client description without cookies.
   "/oauth/client.json",
 ];
