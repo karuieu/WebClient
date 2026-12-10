@@ -52,7 +52,7 @@ function readAll(bytes: Uint8Array<ArrayBuffer>): DerNode[] {
   return nodes;
 }
 
-// parseDer reads one value that fills the bytes exactly.
+// The value must fill the bytes exactly.
 export function parseDer(bytes: Uint8Array<ArrayBuffer>): DerNode {
   const { node, end } = readNode(bytes, 0);
   if (end !== bytes.length) throw new Error("DER value has bytes after it");
