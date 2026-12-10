@@ -1,6 +1,5 @@
-// Nothing on the way, our own server included, can read the request or the reply. HPKE (RFC 9180) in base mode with DHKEM(X25519, HKDF-SHA256), HKDF-SHA256 and
-// AES-256-GCM; the reply key is exported from the same key exchange. The enclave's side is internal/channel in
-// its repo, and both test the same fixed vector.
+// Nothing on the way, our own server included, can read the request or the reply.
+// The enclave's side is internal/channel in its repo, and both test the same fixed vector.
 
 import { base64ToUint8Array, bytesToBase64 } from "@/lib/account/crypto";
 
