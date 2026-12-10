@@ -10,7 +10,7 @@ import { HttpError } from "@/lib/core/errors";
 // PRO threshold: a fraction of the context budget, kept below it so the summary can finish before the trimmer drops messages.
 const COMPRESSION_THRESHOLD = 0.7;
 
-// Absolute, not a fraction: Free's budget is far smaller. Keep this below the compression pool (billing.CompressionTokenLimit); above it the 429 arrives before compression can finish, switching it off on Free.
+// Absolute, not a fraction: Free's budget is far smaller. Keep this below the compression pool; above it the 429 arrives before compression can finish, switching it off on Free.
 const FREE_COMPRESSION_THRESHOLD_TOKENS = 55_000;
 
 // The most recent turns are never summarised: the model needs the last exchange verbatim.
