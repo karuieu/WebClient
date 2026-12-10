@@ -20,7 +20,7 @@ export type OAuthGrant = {
 };
 
 export const SIGN_IN_CHANNEL = "karui-connector-sign-in";
-export const CALLBACK_PATH = "/connectors/callback";
+const CALLBACK_PATH = "/connectors/callback";
 const CLIENT_METADATA_URL = "https://karui.eu/oauth/client.json";
 const SIGN_IN_TIMEOUT_MS = 10 * 60_000;
 const REFRESH_MARGIN_MS = 60_000;
