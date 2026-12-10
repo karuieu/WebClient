@@ -35,7 +35,7 @@ export async function deriveKeyFromPassword(
   const derivedKey = await window.crypto.subtle.deriveKey(
     {
       name: "PBKDF2",
-      salt,
+      salt: salt,
       iterations: PBKDF2_ITERATIONS,
       hash: "SHA-256",
     },

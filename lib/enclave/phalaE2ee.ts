@@ -49,7 +49,7 @@ const exportPublicKey = async (key: CryptoKey): Promise<Uint8Array> => new Uint8
 
 async function hkdf(secret: BufferSource, salt: Uint8Array<ArrayBuffer>, info: string, key: AesKeyGenParams | HmacKeyGenParams, usage: KeyUsage): Promise<CryptoKey> {
   const material = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info: encoder.encode(info) }, material, key, false, [usage]);
+  return crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: salt, info: encoder.encode(info) }, material, key, false, [usage]);
 }
 
 // deriveBits fails on a low-order public key, whose shared secret everyone knows.
@@ -63,7 +63,7 @@ async function seal(recipient: CryptoKey, plaintext: Uint8Array<ArrayBuffer>, aa
   const key = await sharedKey(ephemeral.privateKey, recipient, salt, info, "encrypt");
   const iv = randomBytes(IV_BYTES);
   const sealed = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv, additionalData: aad },
+    { name: "AES-GCM", iv: iv, additionalData: aad },
     key,
     plaintext
   );
@@ -76,7 +76,7 @@ async function openSealed(recipient: CryptoKey, hex: string, aad: Uint8Array<Arr
   const key = await sharedKey(recipient, await importPublicKey(wire.subarray(0, KEY_BYTES)), salt, FIELD_INFO, "decrypt");
   const iv = wire.subarray(KEY_BYTES, KEY_BYTES + IV_BYTES);
   const opened = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv, additionalData: aad },
+    { name: "AES-GCM", iv: iv, additionalData: aad },
     key,
     wire.subarray(KEY_BYTES + IV_BYTES)
   );
