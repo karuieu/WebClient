@@ -12,8 +12,8 @@ export type Evidence = { platform: string; document: string };
 
 export type AmdRoots = {
   // AMD's root and intermediate certificates (DER) for one processor generation.
-  ark: Uint8Array;
-  ask: Uint8Array;
+  ark: Uint8Array<ArrayBuffer>;
+  ask: Uint8Array<ArrayBuffer>;
   // The oldest firmware accepted: the eight bytes of a TCB version, bootloader first, microcode last.
   minimumFirmware: Uint8Array;
 };
@@ -25,13 +25,13 @@ export type AttestationPolicy = {
   // By processor generation ("Milan"). A generation without an entry is refused.
   roots: Record<string, AmdRoots>;
   // AMD's revocation list for the generation (DER). AMD signs it, so whoever relays it cannot forge it.
-  revocationList: (generation: string) => Promise<Uint8Array>;
+  revocationList: (generation: string) => Promise<Uint8Array<ArrayBuffer>>;
   now: Date;
   // Accepts unsigned evidence of an enclave run outside a confidential VM. Development only.
   allowDev?: boolean;
 };
 
-export type Verified = { publicKey: Uint8Array; measurement: Uint8Array | null };
+export type Verified = { publicKey: Uint8Array<ArrayBuffer>; measurement: Uint8Array | null };
 
 const REPORT_DATA_DOMAIN = "karui-enclave-attestation-v1\0";
 const NONCE_SIZE = 32;
@@ -78,21 +78,21 @@ function allZero(bytes: Uint8Array): boolean {
 }
 
 type Certificate = {
-  signed: Uint8Array;
+  signed: Uint8Array<ArrayBuffer>;
   version: number;
   serial: Uint8Array;
   signatureAlgorithm: DerNode;
-  signature: Uint8Array;
+  signature: Uint8Array<ArrayBuffer>;
   issuer: DerNode;
   subject: DerNode;
   notBefore: Date;
   notAfter: Date;
-  publicKey: Uint8Array;
-  extensions: Map<string, Uint8Array>;
+  publicKey: Uint8Array<ArrayBuffer>;
+  extensions: Map<string, Uint8Array<ArrayBuffer>>;
 };
 
-function parseExtensions(node: DerNode | undefined): Map<string, Uint8Array> {
-  const extensions = new Map<string, Uint8Array>();
+function parseExtensions(node: DerNode | undefined): Map<string, Uint8Array<ArrayBuffer>> {
+  const extensions = new Map<string, Uint8Array<ArrayBuffer>>();
   if (!node) return extensions;
   for (const extension of children(children(node, context(3))[0])) {
     const fields = children(extension);
@@ -101,7 +101,7 @@ function parseExtensions(node: DerNode | undefined): Map<string, Uint8Array> {
   return extensions;
 }
 
-function parseCertificate(der: Uint8Array): Certificate {
+function parseCertificate(der: Uint8Array<ArrayBuffer>): Certificate {
   const [body, signatureAlgorithm, signature] = children(parseDer(der));
   const fields = children(body);
   if (fields[0]?.tag !== context(0)) fail("a certificate has no version");
@@ -160,10 +160,10 @@ function pssSaltLength(algorithm: DerNode): number {
   return smallInteger(salt);
 }
 
-async function assertSignedBy(signer: Certificate, algorithm: DerNode, signature: Uint8Array, signed: Uint8Array, what: string): Promise<void> {
+async function assertSignedBy(signer: Certificate, algorithm: DerNode, signature: Uint8Array<ArrayBuffer>, signed: Uint8Array<ArrayBuffer>, what: string): Promise<void> {
   const saltLength = pssSaltLength(algorithm);
-  const key = await crypto.subtle.importKey("spki", signer.publicKey as BufferSource, { name: "RSA-PSS", hash: "SHA-384" }, false, ["verify"]).catch(() => fail(`the key that signed ${what} is not an RSA key`));
-  const valid = await crypto.subtle.verify({ name: "RSA-PSS", saltLength }, key, signature as BufferSource, signed as BufferSource);
+  const key = await crypto.subtle.importKey("spki", signer.publicKey, { name: "RSA-PSS", hash: "SHA-384" }, false, ["verify"]).catch(() => fail(`the key that signed ${what} is not an RSA key`));
+  const valid = await crypto.subtle.verify({ name: "RSA-PSS", saltLength }, key, signature, signed);
   if (!valid) fail(`${what} is not signed by AMD's key`);
 }
 
@@ -173,7 +173,7 @@ type ChipCertificate = { certificate: Certificate; generation: string; firmware:
 // extension .3 but byte 6: the four reserved levels (.4 to .7) come before it.
 const FIRMWARE_LEVEL_EXTENSIONS = [1, 2, 4, 5, 6, 7, 3, 8];
 
-function chipFirmware(extensions: Map<string, Uint8Array>): Uint8Array {
+function chipFirmware(extensions: Map<string, Uint8Array<ArrayBuffer>>): Uint8Array {
   return Uint8Array.from(FIRMWARE_LEVEL_EXTENSIONS, (extension) => {
     const level = extensions.get(`${OID.amdFirmwareLevel}${extension}`);
     if (!level) fail("the chip certificate lacks a firmware level");
@@ -184,7 +184,7 @@ function chipFirmware(extensions: Map<string, Uint8Array>): Uint8Array {
 }
 
 // AMD's server leaves the type tag off the chip ID; a certificate that has it is read too.
-function chipIdOf(extensions: Map<string, Uint8Array>): Uint8Array {
+function chipIdOf(extensions: Map<string, Uint8Array<ArrayBuffer>>): Uint8Array {
   const value = extensions.get(OID.amdChipId);
   if (!value) fail("the chip certificate names no chip");
   const chipId = value.length === 64 ? value : expectTag(parseDer(value), TAG.octetString).value;
@@ -192,7 +192,7 @@ function chipIdOf(extensions: Map<string, Uint8Array>): Uint8Array {
   return chipId;
 }
 
-function parseChipCertificate(der: Uint8Array): ChipCertificate {
+function parseChipCertificate(der: Uint8Array<ArrayBuffer>): ChipCertificate {
   const certificate = parseCertificate(der);
   if (certificate.version !== 3) fail("the chip certificate is not version 3");
   assertAmdName(certificate.subject, "SEV-VCEK", "the chip certificate");
@@ -225,7 +225,7 @@ async function assertChain(chip: ChipCertificate, generation: string, roots: Amd
 
 // The list is AMD's word on which intermediate keys it has withdrawn. A list past its next update is refused:
 // whoever relays it could otherwise keep serving one from before a key was withdrawn.
-async function assertNotRevoked(der: Uint8Array, roots: AmdRoots, ark: Certificate, now: Date): Promise<void> {
+async function assertNotRevoked(der: Uint8Array<ArrayBuffer>, roots: AmdRoots, ark: Certificate, now: Date): Promise<void> {
   const [body, algorithm, signature] = children(parseDer(der));
   await assertSignedBy(ark, algorithm, bitString(signature), body.raw, "the revocation list");
   const fields = children(body);
@@ -242,7 +242,7 @@ async function assertNotRevoked(der: Uint8Array, roots: AmdRoots, ark: Certifica
 }
 
 type Report = {
-  bytes: Uint8Array;
+  bytes: Uint8Array<ArrayBuffer>;
   version: number;
   policy: bigint;
   generation: string | null;
@@ -261,7 +261,7 @@ function generationOf(family: number, model: number): string {
   return "Unknown";
 }
 
-function parseReport(bytes: Uint8Array): Report {
+function parseReport(bytes: Uint8Array<ArrayBuffer>): Report {
   if (bytes.length !== REPORT_SIZE) fail("the report has the wrong size");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const zero = (from: number, to: number) => allZero(bytes.subarray(from, to)) || fail("the report has data in a reserved field");
@@ -296,7 +296,7 @@ function parseReport(bytes: Uint8Array): Report {
 }
 
 // The report holds r and s as 72 little-endian bytes each; WebCrypto takes 48 big-endian bytes each.
-function signatureOf(report: Uint8Array): Uint8Array {
+function signatureOf(report: Uint8Array): Uint8Array<ArrayBuffer> {
   const part = (offset: number) => {
     const bigEndian = report.slice(offset, offset + SIGNATURE_PART_SIZE).reverse();
     if (!allZero(bigEndian.subarray(0, SIGNATURE_PART_SIZE - P384_SIZE))) fail("the report's signature is malformed");
@@ -306,9 +306,9 @@ function signatureOf(report: Uint8Array): Uint8Array {
 }
 
 async function assertSignedByChip(report: Report, chip: Certificate): Promise<void> {
-  const key = await crypto.subtle.importKey("spki", chip.publicKey as BufferSource, { name: "ECDSA", namedCurve: "P-384" }, false, ["verify"]).catch(() => fail("the chip's key is not on curve P-384"));
+  const key = await crypto.subtle.importKey("spki", chip.publicKey, { name: "ECDSA", namedCurve: "P-384" }, false, ["verify"]).catch(() => fail("the chip's key is not on curve P-384"));
   const signed = report.bytes.subarray(0, SIGNATURE_OFFSET);
-  const valid = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-384" }, key, signatureOf(report.bytes) as BufferSource, signed as BufferSource);
+  const valid = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-384" }, key, signatureOf(report.bytes), signed);
   if (!valid) fail("the report is not signed by the chip");
 }
 
@@ -338,7 +338,7 @@ function assertGuestPolicy(policy: bigint): void {
 
 async function reportDataFor(nonce: Uint8Array, publicKey: Uint8Array): Promise<Uint8Array> {
   const committed = Uint8Array.from([...new TextEncoder().encode(REPORT_DATA_DOMAIN), ...nonce, ...publicKey]);
-  return new Uint8Array(await crypto.subtle.digest("SHA-512", committed as BufferSource));
+  return new Uint8Array(await crypto.subtle.digest("SHA-512", committed));
 }
 
 type SnpDocument = { report?: string; public_key?: string; chip_cert?: string };

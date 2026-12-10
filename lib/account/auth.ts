@@ -262,7 +262,7 @@ type PendingRecovery = RecoveryKit & { authKey: string };
  * Makes the phrase the welcome dialog will show, while the raw key is at hand (only at
  * sign-in). Kept sealed with the session key until the user confirms (session.ts).
  */
-async function prepareFirstRecovery(rawKey: Uint8Array, aesKey: CryptoKey, authKey: string): Promise<void> {
+async function prepareFirstRecovery(rawKey: Uint8Array<ArrayBuffer>, aesKey: CryptoKey, authKey: string): Promise<void> {
   const status = await apiJSON<RecoveryStatus>("/api/auth/recovery", { method: "GET" });
   if (status.enabled) return;
   const pending: PendingRecovery = { ...(await createRecoveryKit(rawKey)), authKey };

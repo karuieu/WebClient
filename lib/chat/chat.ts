@@ -426,7 +426,7 @@ async function appendMessages(
     if (sealedPhotos.length === 0) return batch;
     const form = new FormData();
     form.append("batch", batch);
-    for (const { id, sealed } of sealedPhotos) form.append(id, new Blob([sealed as unknown as BlobPart]));
+    for (const { id, sealed } of sealedPhotos) form.append(id, new Blob([sealed]));
     return form;
   };
   const persist = async (): Promise<Message[]> => {

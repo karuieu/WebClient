@@ -48,7 +48,7 @@ export function openedPhoto(id: string): string | undefined {
 
 export type SealedPhoto = {
   id: string;
-  sealed: Uint8Array;
+  sealed: Uint8Array<ArrayBuffer>;
   /** Once it is saved: the photo stays in memory, so the screen doesn't load what was just sent. */
   remember: () => void;
 };
@@ -67,7 +67,7 @@ export async function sealPhoto(key: CryptoKey, chatId: string, messageId: strin
 
 async function loadPhoto(chatId: string, messageId: string, photo: StoredPhoto): Promise<string> {
   const key = await requireAesKey();
-  let sealed: Uint8Array;
+  let sealed: Uint8Array<ArrayBuffer>;
   try {
     const response = await apiFetch(`${API_URL}/api/chats/${chatId}/messages/${messageId}/photos/${photo.id}`, { signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) });
     if (!response.ok) throw new HttpError(`HTTP error ${response.status}`, response.status);

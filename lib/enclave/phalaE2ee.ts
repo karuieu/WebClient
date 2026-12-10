@@ -17,9 +17,9 @@ const TAG_BYTES = 16;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
-const randomBytes = (length: number): Uint8Array => crypto.getRandomValues(new Uint8Array(length));
+const randomBytes = (length: number): Uint8Array<ArrayBuffer> => crypto.getRandomValues(new Uint8Array(length));
 
-export function concatBytes(parts: Uint8Array[]): Uint8Array {
+export function concatBytes(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
   let offset = 0;
   for (const part of parts) {
@@ -39,46 +39,46 @@ export function canonicalJson(value: unknown): string {
   return `{${members.map(([name, member]) => `${JSON.stringify(name)}:${canonicalJson(member)}`).join(",")}}`;
 }
 
-const canonicalBytes = (value: unknown): Uint8Array => encoder.encode(canonicalJson(value));
+const canonicalBytes = (value: unknown): Uint8Array<ArrayBuffer> => encoder.encode(canonicalJson(value));
 
 const newKeyPair = (): Promise<CryptoKeyPair> => crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"]) as Promise<CryptoKeyPair>;
 
-const importPublicKey = (raw: Uint8Array): Promise<CryptoKey> => crypto.subtle.importKey("raw", raw as BufferSource, { name: "X25519" }, true, []);
+const importPublicKey = (raw: Uint8Array<ArrayBuffer>): Promise<CryptoKey> => crypto.subtle.importKey("raw", raw, { name: "X25519" }, true, []);
 
 const exportPublicKey = async (key: CryptoKey): Promise<Uint8Array> => new Uint8Array(await crypto.subtle.exportKey("raw", key));
 
-async function hkdf(secret: BufferSource, salt: Uint8Array, info: string, key: AesKeyGenParams | HmacKeyGenParams, usage: KeyUsage): Promise<CryptoKey> {
+async function hkdf(secret: BufferSource, salt: Uint8Array<ArrayBuffer>, info: string, key: AesKeyGenParams | HmacKeyGenParams, usage: KeyUsage): Promise<CryptoKey> {
   const material = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: salt as BufferSource, info: encoder.encode(info) }, material, key, false, [usage]);
+  return crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt, info: encoder.encode(info) }, material, key, false, [usage]);
 }
 
 // deriveBits fails on a low-order public key, whose shared secret everyone knows.
-async function sharedKey(own: CryptoKey, other: CryptoKey, salt: Uint8Array, info: string, usage: "encrypt" | "decrypt"): Promise<CryptoKey> {
+async function sharedKey(own: CryptoKey, other: CryptoKey, salt: Uint8Array<ArrayBuffer>, info: string, usage: "encrypt" | "decrypt"): Promise<CryptoKey> {
   const shared = await crypto.subtle.deriveBits({ name: "X25519", public: other }, own, 256);
   return hkdf(shared, salt, info, { name: "AES-GCM", length: 256 }, usage);
 }
 
-async function seal(recipient: CryptoKey, plaintext: Uint8Array, aad: Uint8Array, salt: Uint8Array, info: string): Promise<string> {
+async function seal(recipient: CryptoKey, plaintext: Uint8Array<ArrayBuffer>, aad: Uint8Array<ArrayBuffer>, salt: Uint8Array<ArrayBuffer>, info: string): Promise<string> {
   const ephemeral = await newKeyPair();
   const key = await sharedKey(ephemeral.privateKey, recipient, salt, info, "encrypt");
   const iv = randomBytes(IV_BYTES);
   const sealed = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv: iv as BufferSource, additionalData: aad as BufferSource },
+    { name: "AES-GCM", iv, additionalData: aad },
     key,
-    plaintext as BufferSource
+    plaintext
   );
   return toHex(concatBytes([await exportPublicKey(ephemeral.publicKey), iv, new Uint8Array(sealed)]));
 }
 
-async function openSealed(recipient: CryptoKey, hex: string, aad: Uint8Array, salt: Uint8Array): Promise<string> {
+async function openSealed(recipient: CryptoKey, hex: string, aad: Uint8Array<ArrayBuffer>, salt: Uint8Array<ArrayBuffer>): Promise<string> {
   const wire = fromHex(hex);
   if (wire.length < KEY_BYTES + IV_BYTES + TAG_BYTES) throw new Error("Ciphertext too short");
   const key = await sharedKey(recipient, await importPublicKey(wire.subarray(0, KEY_BYTES)), salt, FIELD_INFO, "decrypt");
   const iv = wire.subarray(KEY_BYTES, KEY_BYTES + IV_BYTES);
   const opened = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: iv as BufferSource, additionalData: aad as BufferSource },
+    { name: "AES-GCM", iv, additionalData: aad },
     key,
-    wire.subarray(KEY_BYTES + IV_BYTES) as BufferSource
+    wire.subarray(KEY_BYTES + IV_BYTES)
   );
   return decoder.decode(opened);
 }
@@ -120,7 +120,7 @@ export async function sealExchange(gatewayKey: string, request: PhalaRequest): P
   const secret = randomBytes(KEY_BYTES);
   const nonce = toHex(randomBytes(32));
   const ts = Math.floor(Date.now() / 1000);
-  const aad = (purpose: string, bound: Record<string, string>): Uint8Array =>
+  const aad = (purpose: string, bound: Record<string, string>): Uint8Array<ArrayBuffer> =>
     canonicalBytes({ purpose: `aci.e2ee.${purpose}.v2.1`, algo: PHALA_E2EE_ALGO, model, nonce, ts, ...bound });
 
   const sealField = (plaintext: string, field: string): Promise<string> =>
@@ -142,9 +142,9 @@ export async function sealExchange(gatewayKey: string, request: PhalaRequest): P
     }))
   );
   const body = { ...request, messages };
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", canonicalBytes(body) as BufferSource));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", canonicalBytes(body)));
   const requestKey = await seal(gateway, concatBytes([secret, digest]), aad("request-key", { client_pub_key: clientKey }), NO_SALT, REQUEST_KEY_INFO);
-  const macKey = await hkdf(secret as BufferSource, NO_SALT, MAC_INFO, { name: "HMAC", hash: "SHA-256", length: 256 }, "verify");
+  const macKey = await hkdf(secret, NO_SALT, MAC_INFO, { name: "HMAC", hash: "SHA-256", length: 256 }, "verify");
 
   let answerId: { value: unknown } | null = null;
   return {
@@ -160,7 +160,7 @@ export async function sealExchange(gatewayKey: string, request: PhalaRequest): P
     readObject: async <T extends { id?: string }>(text: string): Promise<T | null> => {
       try {
         const { e2ee_mac: mac, ...object } = JSON.parse(text) as Record<string, unknown>;
-        if (!(await crypto.subtle.verify("HMAC", macKey, fromHex(String(mac)) as BufferSource, canonicalBytes(object) as BufferSource))) return null;
+        if (!(await crypto.subtle.verify("HMAC", macKey, fromHex(String(mac)), canonicalBytes(object)))) return null;
         answerId ??= { value: object.id };
         return answerId.value === object.id ? (object as T) : null;
       } catch {

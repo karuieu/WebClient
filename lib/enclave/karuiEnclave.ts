@@ -25,7 +25,7 @@ export type EnclaveMethod = keyof typeof ROUTES;
 type Call = { method: EnclaveMethod; session?: string; params?: unknown };
 type Result = { value?: unknown; error?: string };
 // The measurement is null only for a development enclave, whose evidence nobody signed.
-type Enclave = { key: Uint8Array; measurement: Uint8Array | null; checkedAt: Date; staleAfter: number; session: Promise<string> | null };
+type Enclave = { key: Uint8Array<ArrayBuffer>; measurement: Uint8Array | null; checkedAt: Date; staleAfter: number; session: Promise<string> | null };
 
 class EnclaveRestarted extends Error {}
 
@@ -50,7 +50,7 @@ onSessionCleared(() => {
   verifying = null;
 });
 
-async function revocationList(generation: string): Promise<Uint8Array> {
+async function revocationList(generation: string): Promise<Uint8Array<ArrayBuffer>> {
   const response = await apiFetch(`${API_URL}/api/enclave/revocations/${encodeURIComponent(generation)}`);
   if (!response.ok) throw new Error(`AMD's revocation list answered ${response.status}`);
   return new Uint8Array(await response.arrayBuffer());
