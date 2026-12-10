@@ -77,8 +77,6 @@ function allZero(bytes: Uint8Array): boolean {
   return bytes.every((byte) => byte === 0);
 }
 
-// ---- X.509 ----
-
 type Certificate = {
   signed: Uint8Array;
   version: number;
@@ -169,8 +167,6 @@ async function assertSignedBy(signer: Certificate, algorithm: DerNode, signature
   if (!valid) fail(`${what} is not signed by AMD's key`);
 }
 
-// ---- AMD's chain: root (ARK) → intermediate (ASK) → chip (VCEK) ----
-
 type ChipCertificate = { certificate: Certificate; generation: string; firmware: Uint8Array; chipId: Uint8Array };
 
 // The extension that holds each byte of a TCB version, bootloader first and microcode last. The SNP level is
@@ -244,8 +240,6 @@ async function assertNotRevoked(der: Uint8Array, roots: AmdRoots, ark: Certifica
   const intermediate = parseCertificate(roots.ask).serial;
   if (revoked.some((entry) => sameBytes(unsignedInteger(children(entry)[0]), intermediate))) fail("AMD has revoked its intermediate key");
 }
-
-// ---- The report ----
 
 type Report = {
   bytes: Uint8Array;
@@ -346,8 +340,6 @@ async function reportDataFor(nonce: Uint8Array, publicKey: Uint8Array): Promise<
   const committed = Uint8Array.from([...new TextEncoder().encode(REPORT_DATA_DOMAIN), ...nonce, ...publicKey]);
   return new Uint8Array(await crypto.subtle.digest("SHA-512", committed as BufferSource));
 }
-
-// ---- Evidence ----
 
 type SnpDocument = { report?: string; public_key?: string; chip_cert?: string };
 type DevDocument = { nonce?: string; public_key?: string };
