@@ -195,7 +195,7 @@ export function getUser(): User | null {
   }
 }
 
-// Registry of in-memory caches tied to one session (Phala keys, model catalogue, system prompt). They are cleared on sign-out so the next account never reuses them. Kept here rather than imported by those modules, to avoid a dependency cycle.
+// Caches registered here are cleared on sign-out so the next account never reuses them. Kept here rather than imported by those modules, to avoid a dependency cycle.
 type SessionResetHandler = () => void;
 const sessionResetHandlers = new Set<SessionResetHandler>();
 

@@ -568,7 +568,7 @@ export async function updateProfile(displayName: string, fullName: string): Prom
   };
 }
 
-// Sends confirmation 'DELETE', which the backend requires; the UI makes the user type it first.
+// The backend requires this word; the UI makes the user type it first.
 export async function deleteAllData(password: string): Promise<void> {
   await apiJSON<void>("/api/auth/delete-data", {
     method: "POST",
