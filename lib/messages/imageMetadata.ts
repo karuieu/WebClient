@@ -1,7 +1,4 @@
-// Cuts out of an image file what a camera or an editor wrote next to the picture: the place, the date, the device, the
-// author, comments, small previews, and whatever follows the picture, such as the video of a motion photo. The picture's
-// own data is copied as it is, so the quality stays the same. Only parts known to be needed to show the picture are kept.
-
+// The picture's own data is copied as it is, so the quality stays the same.
 function readNumber(file: Uint8Array, at: number, length: number, littleEndian = false): number {
   let value = 0;
   for (let i = 0; i < length; i++) value = value * 256 + (file[littleEndian ? at + length - 1 - i : at + i] ?? NaN);

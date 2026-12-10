@@ -1,5 +1,4 @@
-// Connectors and their OAuth grants stay on this device, encrypted with the account's AES key. They are never synced to the backend.
-
+// Connectors and their OAuth grants are never synced to the backend.
 import { encryptMessage, decryptMessage } from "@/lib/account/crypto";
 import { getUser, onSessionCleared, requireAesKey } from "@/lib/account/session";
 import { listTools, forgetServer, type McpServer, type McpTool } from "@/lib/connectors/mcpClient";

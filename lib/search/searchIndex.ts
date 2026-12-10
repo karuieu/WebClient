@@ -1,4 +1,4 @@
-// Search index of message text, plus the latest version of each chat file for the Artifacts page. Plaintext lives in memory
+// Plaintext lives in memory
 // only; IndexedDB holds the same data sealed with the user's AES key. Signing out deletes the database.
 
 import { readChatMessages, type Chat, type Message } from "@/lib/chat/chat";

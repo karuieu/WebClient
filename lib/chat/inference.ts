@@ -1,6 +1,4 @@
-// Inference for the E2E path. The browser builds the whole request (prompt, memory, search results) and encrypts messages to the attested enclave of the turn's provider; the backend only proxies ciphertext.
-// The chat's own model answers and calls tools itself (answerTools.ts); the smaller helper model only merges memory notes (helperPhases.ts).
-
+// The backend only proxies ciphertext: the browser encrypts each message to the attested enclave of the turn's provider.
 import { getUser, onSessionCleared } from "@/lib/account/session";
 import { getArtifactsEnabled } from "@/lib/artifacts/artifacts";
 import { referencedArtifactContext, type ReferencedArtifact } from "@/lib/artifacts/referencedArtifacts";

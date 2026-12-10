@@ -1,5 +1,4 @@
-// A normal chat's notes and documents live in its messages: every answer that writes one is a new version of that file.
-// Nothing here is stored separately, so the files follow retries, deleted chats and incognito for free.
+// Nothing is stored apart from the messages, so the files follow retries, deleted chats and incognito for free.
 
 import { artifactPath, libraryPath, parseArtifacts, planWrites, replaceArtifactBlocks, setArtifactAttrs, type Artifact, type ArtifactType } from "@/lib/artifacts/artifacts";
 import { byteSize, type LibraryIndexEntry } from "@/lib/projects/projectFiles";

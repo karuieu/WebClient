@@ -1,5 +1,4 @@
-// Compresses older history into an encrypted summary in the browser; the backend cannot read the content and only keeps the pool counter.
-
+// The backend cannot read the summary and only keeps the pool counter.
 import { encryptField, fieldAad } from "@/lib/account/crypto";
 import { estimateTokens } from "@/lib/messages/context";
 import { compressHistoryE2E, type CompressionTurn } from "@/lib/chat/helperPhases";

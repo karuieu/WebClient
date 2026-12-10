@@ -1,6 +1,4 @@
-// The card the enclave sends with a fetched page. The <fetched_page> block keeps it in the enclave's shape, and a
-// saved message can hold anything, including a block the model wrote itself, so every field is checked here before
-// the UI sees it.
+// A saved message can hold anything, including a block the model wrote itself, so every field is checked here before the UI sees it.
 
 const WEATHER_ICONS = ["clear", "clear-night", "partly-cloudy", "cloudy", "fog", "rain", "showers", "sleet", "snow", "thunder"] as const;
 type WeatherIcon = (typeof WEATHER_ICONS)[number];

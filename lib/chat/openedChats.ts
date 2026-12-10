@@ -1,5 +1,4 @@
-// The chats opened in this tab, so going back to one shows it at once. Decrypted text in memory only, never on disk, and
-// gone on sign-out. A copy from here is only for the screen: ChatScreen asks the server before it sends or saves anything.
+// Decrypted text stays in memory only and is gone on sign-out. A copy from here is only for the screen: ChatScreen asks the server before it sends or saves anything.
 
 import type { Chat, Message } from "@/lib/chat/chat";
 import { getUser, onSessionCleared } from "@/lib/account/session";

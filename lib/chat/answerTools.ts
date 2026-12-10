@@ -1,6 +1,3 @@
-// What the answering model can do while it writes: load context from the indexes (<read>), search the web (<search_query>),
-// read a web page (<fetch_url>), call the user's connectors (<connector_call>) and leave a memory note. The browser runs each call and the model
-// continues with the result.
 
 import { isPaidTier } from "@/lib/account/plan";
 import { getUser } from "@/lib/account/session";

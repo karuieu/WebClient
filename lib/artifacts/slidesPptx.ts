@@ -1,9 +1,4 @@
-/**
- * PowerPoint from the deck as the browser lays it out. Each text block becomes a text box where it sits, with its
- * colours, size and font, so the slides stay editable; boxes with a fill or border become shapes. It all runs in the
- * browser: the deck is rendered in a hidden frame without scripts, and nothing is sent anywhere.
- */
-
+// The deck is rendered in a hidden frame without scripts, and nothing is sent anywhere.
 import { SLIDE_WIDTH, downloadBlob, fileName, slidesDocument, slidesHeight, slideCount } from "@/lib/artifacts/artifacts";
 import { waitForSlideLayout } from "@/lib/artifacts/slideLayout";
 

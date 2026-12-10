@@ -1,5 +1,3 @@
-// Sends one connector request the way the user chose: from the browser through the relay frame, or from Karui's
-// enclave for MCP servers that don't accept browser calls. Both answer in the same shape.
 
 import { enclaveCall } from "@/lib/enclave/karuiEnclave";
 import type { ConnectorRoute } from "@/lib/connectors/connectors";

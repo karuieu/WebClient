@@ -1,5 +1,5 @@
 /**
- * Text matching for the search palette. Everything runs on decrypted text in
+ * Everything runs on decrypted text in
  * memory; nothing here touches the network or storage.
  */
 

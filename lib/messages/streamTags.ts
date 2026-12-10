@@ -1,5 +1,4 @@
 
-// Pulls tags out of the stream as soon as they close: the title and brief of a first answer, the answer's memory note, and its calls.
 // Tokens that may be the start of a tag are held back until resolved.
 
 export const TITLE_OPEN = "<chat_title>";

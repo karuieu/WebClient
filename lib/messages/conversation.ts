@@ -1,4 +1,4 @@
-// The conversation as the model sees it. Sending, retrying and compression all build history here, so they cannot disagree.
+// Sending, retrying and compression all build history here, so they cannot disagree.
 
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 

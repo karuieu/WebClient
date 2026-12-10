@@ -1,6 +1,4 @@
-// OAuth sign-in for MCP connectors, following the MCP authorization spec: protected resource metadata, PKCE, and a
-// client registered on the fly (DCR) or described by our client metadata document. Every request goes through the
-// connector's route, so the app's connect-src stays locked to our API. Apps that need Karui's client secret ('app')
+// Every request goes through the connector's route, so the app's connect-src stays locked to our API. Apps that need Karui's client secret ('app')
 // exchange codes where the secret is: in Karui's enclave (connectorRelay.ts).
 
 import { apiJSON } from "@/lib/core/api";

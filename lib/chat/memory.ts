@@ -1,4 +1,4 @@
-// Advanced Memory System: memory is organised into categories and files, all encrypted in the browser. The server holds ciphertext and cursors for processed chats. This module must not import ./chat (chat.ts imports it), so it has its own HTTP helpers.
+// This module must not import ./chat (chat.ts imports it), so it has its own HTTP helpers.
 
 import { accountSettingKey, getUser, requireAesKey } from "@/lib/account/session";
 import { decryptField, encryptField, fieldAad, messageAad, type FieldKind } from "@/lib/account/crypto";

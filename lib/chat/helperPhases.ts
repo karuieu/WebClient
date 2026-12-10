@@ -1,5 +1,3 @@
-// Helper phases run at the provider selected in settings. The chat model answers
-// at its own provider and can replace a failed helper only when both match.
 
 import { phalaCompletion } from "@/lib/enclave/phalaClient";
 import { type ProviderId } from "@/lib/models/providers";

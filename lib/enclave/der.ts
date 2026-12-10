@@ -1,4 +1,3 @@
-// Reads the DER structures the verifier of Karui's enclave needs: AMD's X.509 certificates and revocation list.
 // Strict on purpose: anything it does not expect is an error, never a guess.
 
 export type DerNode = {

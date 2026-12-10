@@ -1,4 +1,3 @@
-// A message's photos, kept apart from it: each is its own ciphertext, and the message's lists them (lib/messages/vision.ts).
 // A photo becomes a data: URL, for the screen and for the model, and lives only in memory. Blob URLs would need freeing,
 // and the browser may move large blobs to disk.
 

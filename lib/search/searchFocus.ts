@@ -1,5 +1,5 @@
 /**
- * Hands a search hit from the palette, or an artifact from the Artifacts page, to the chat it opens. Kept in memory and
+ * Kept in memory and
  * never in the URL: on a reload the address reaches our server and its logs,
  * and the search terms are the user's plaintext.
  */
