@@ -346,7 +346,6 @@ export async function streamPhalaChat(
 
     for (const line of lines) {
       const event = line.trim();
-      // A line starting with ":" is a comment that keeps the connection open.
       if (!event || event.startsWith(":") || event === STREAM_END) continue;
       const chunk = event.startsWith("data:") ? await sealed.readObject<StreamChunk>(event.slice("data:".length)) : null;
       if (!chunk) return refuse();

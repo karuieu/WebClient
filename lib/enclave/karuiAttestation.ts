@@ -145,7 +145,6 @@ function assertValidAt(certificate: Certificate, now: Date, what: string): void 
   if (now < certificate.notBefore || now > certificate.notAfter) fail(`${what} is not valid today`);
 }
 
-// AMD signs with RSASSA-PSS over SHA-384; the salt length comes with the algorithm.
 function pssSaltLength(algorithm: DerNode): number {
   const [name, parameters] = children(algorithm);
   if (oid(name) !== OID.rsaPss) fail("a signature is not RSASSA-PSS");
@@ -310,7 +309,6 @@ async function assertSignedByChip(report: Report, chip: Certificate): Promise<vo
   if (!valid) fail("the report is not signed by the chip");
 }
 
-// Every level of a is at most the same level of b.
 function notNewer(a: Uint8Array, b: Uint8Array): boolean {
   return a.every((level, i) => level <= b[i]);
 }

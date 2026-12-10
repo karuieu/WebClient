@@ -74,7 +74,6 @@ export async function register(
   password: string
 ): Promise<{ success: boolean; error?: string; email?: string }> {
   try {
-    // Wrap the generated AES key in the browser; send only its sealed envelope.
     const [{ encryptedAESKey }, authKey, captchaToken] = await Promise.all([
       generateEncryptedAESKey(password),
       deriveAuthKey(email, password),
@@ -569,7 +568,7 @@ export async function updateProfile(displayName: string, fullName: string): Prom
   };
 }
 
-// Deletes all data but keeps the account. Sends confirmation 'DELETE', which the backend requires; the UI makes the user type it first.
+// Sends confirmation 'DELETE', which the backend requires; the UI makes the user type it first.
 export async function deleteAllData(password: string): Promise<void> {
   await apiJSON<void>("/api/auth/delete-data", {
     method: "POST",
