@@ -1,5 +1,4 @@
-// Seals a request to the attested key of Karui's enclave and opens the enclave's reply, so nothing on the way, our
-// own server included, reads either. HPKE (RFC 9180) in base mode with DHKEM(X25519, HKDF-SHA256), HKDF-SHA256 and
+// Nothing on the way, our own server included, can read the request or the reply. HPKE (RFC 9180) in base mode with DHKEM(X25519, HKDF-SHA256), HKDF-SHA256 and
 // AES-256-GCM; the reply key is exported from the same key exchange. The enclave's side is internal/channel in
 // its repo, and both test the same fixed vector.
 

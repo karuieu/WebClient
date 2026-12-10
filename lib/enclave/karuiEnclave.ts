@@ -1,5 +1,5 @@
-// Calls Karui's own enclave. Before anything is sent the browser verifies the enclave's attestation (karuiAttestation.ts)
-// and from then on encrypts every call to the attested key (karuiChannel.ts). Our server passes the calls on and signs
+// The browser verifies the enclave's attestation (karuiAttestation.ts) before anything is sent, and encrypts every call
+// to the attested key (karuiChannel.ts). Our server passes the calls on and signs
 // which account is asking and what kind of call it allowed; it cannot read a call or its answer, and the enclave answers
 // each one once.
 

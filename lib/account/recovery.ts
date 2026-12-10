@@ -1,4 +1,4 @@
-// Recovery phrase: 12 BIP39 words (128 random bits plus a checksum). Two keys are derived with HKDF: one wraps the AES key, the other is sent at reset so the server can check the phrase. The words never leave the browser. No PBKDF2: the input is already random.
+// The words never leave the browser. No PBKDF2: the input is already random.
 
 import { base64ToUint8Array, bytesToBase64 } from "@/lib/account/crypto";
 import { RECOVERY_WORDS } from "@/lib/account/recoveryWords";

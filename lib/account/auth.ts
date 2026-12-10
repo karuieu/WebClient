@@ -1,7 +1,6 @@
 /**
- * Derive auth keys and unwrap AES keys in the browser; the raw password never leaves it.
- * Registration creates the account on email confirmation; two-factor login returns the envelope only after
- * its second step.
+ * The raw password never leaves the browser. Registration creates the account on email confirmation;
+ * two-factor login returns the envelope only after its second step.
  */
 
 import {

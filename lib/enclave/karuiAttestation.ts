@@ -1,6 +1,6 @@
-// Verifies the attestation evidence of Karui's enclave (AMD SEV-SNP) in the browser, so the app encrypts only to a
-// key that the measured, published enclave code holds. Our own server relays the evidence and cannot forge it: AMD's
-// chip signs the report, AMD's keys certify the chip, and the roots are in the caller's policy.
+// The app encrypts only to a key that the measured, published enclave code holds, so it checks the evidence first.
+// Our own server relays the evidence and cannot forge it: AMD's chip signs the report, AMD's keys certify the chip,
+// and the roots are in the caller's policy.
 //
 // The checks are the ones the enclave repo's Go verifier makes (internal/attest, on Google's go-sev-guest). Both are
 // held to the same vectors (internal/attest/testdata/vectors.json), so the two cannot come to disagree.
