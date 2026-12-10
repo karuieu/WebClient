@@ -22,7 +22,7 @@ const COMPRESSION_TARGET = 0.4;
 
 export type CompressionOutcome = "done" | "nothing" | "quota" | "unavailable";
 
-export interface CompressionCandidate {
+interface CompressionCandidate {
 
   toCompress: CompressionTurn[];
   lastIndex: number;

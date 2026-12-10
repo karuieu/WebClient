@@ -3,7 +3,7 @@
 
 import type { ProviderId } from "@/lib/models/providers";
 
-export type ModelTier = "light" | "heavy" | "more";
+type ModelTier = "light" | "heavy" | "more";
 
 // Each family accepts its own reasoning levels; lib/models/reasoning.ts holds them.
 export type ReasoningFamily = "deepseek" | "glm";

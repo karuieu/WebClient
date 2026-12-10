@@ -8,9 +8,9 @@ import { decryptMessage, encryptMessage } from "@/lib/account/crypto";
 import { ensureAesKey, onSessionCleared } from "@/lib/account/session";
 import { fold, matchesAll, messageSearchText } from "@/lib/search/searchText";
 
-export type IndexedMessage = { id: string; role: "user" | "assistant"; text: string; folded: string };
-export type IndexProgress = { done: number; total: number; paused: boolean };
-export type IndexState = {
+type IndexedMessage = { id: string; role: "user" | "assistant"; text: string; folded: string };
+type IndexProgress = { done: number; total: number; paused: boolean };
+type IndexState = {
   progress: IndexProgress | null;
   searchMessages: (terms: string[], chatIds: string[], perChat?: number, maxChats?: number) => MessageGroup[];
   indexedArtifacts: () => IndexedArtifact[] | null;

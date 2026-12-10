@@ -9,7 +9,7 @@ import { parseQuestions } from "@/lib/messages/questions";
 import { parseMessageBlocks, splitQuote } from "@/lib/messages/messageBlocks";
 import { parseMessageContent } from "@/lib/messages/vision";
 
-export type TextRange = readonly [number, number];
+type TextRange = readonly [number, number];
 export type MarkedText = { text: string; ranges: TextRange[] };
 
 // Letters NFD doesn't split into a base letter and a mark.

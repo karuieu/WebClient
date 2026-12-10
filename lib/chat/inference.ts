@@ -107,7 +107,7 @@ export async function contextBudgetFor(modelId: string): Promise<number> {
   return contextBudget(getUser()?.tier ?? "free", catalog[modelId]?.contextWindow ?? 0, prompt);
 }
 
-export interface ModelInfo {
+interface ModelInfo {
   providerModelID: string;
   contextWindow: number;
 }
@@ -339,14 +339,14 @@ async function openImage(image: ModelImage): Promise<string> {
   });
 }
 
-export interface ModelTurn {
+interface ModelTurn {
   role: "user" | "assistant";
   content: string;
 
   images?: ModelImage[];
 }
 
-export interface E2EStreamResult {
+interface E2EStreamResult {
   // The answer with every block it put on screen (searches, files, skills, tools, memory) in stream order. Whoever saves the message saves exactly this.
   text: string;
   provider: string;

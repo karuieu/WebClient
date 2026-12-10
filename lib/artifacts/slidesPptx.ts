@@ -9,10 +9,10 @@ import { waitForSlideLayout } from "@/lib/artifacts/slideLayout";
 
 export type Box = { x: number; y: number; w: number; h: number };
 export type Run = { text: string; bold: boolean; italic: boolean; color: string };
-export type Paragraph = { runs: Run[]; bullet?: "bullet" | "number"; indentLevel?: number };
-export type TextStyle = { fontFace: string; fontSize: number; align: "left" | "center" | "right"; lineSpacingMultiple: number };
-export type Fill = { color: string; transparency: number };
-export type SlideItem =
+type Paragraph = { runs: Run[]; bullet?: "bullet" | "number"; indentLevel?: number };
+type TextStyle = { fontFace: string; fontSize: number; align: "left" | "center" | "right"; lineSpacingMultiple: number };
+type Fill = { color: string; transparency: number };
+type SlideItem =
   | { kind: "shape"; box: Box; fill: Fill | null; line: { color: string; width: number } | null; radius: number }
   | { kind: "image"; box: Box; data: string }
   | { kind: "text"; box: Box; paragraphs: Paragraph[]; style: TextStyle };

@@ -119,7 +119,7 @@ export function isLoopbackAPIURL(): boolean {
   return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
 }
 
-export function isSecureAPIURL(): boolean {
+function isSecureAPIURL(): boolean {
   return API_URL.startsWith("https://");
 }
 
@@ -142,7 +142,7 @@ export const JSON_HEADERS: HeadersInit = { "Content-Type": "application/json" };
  * A GET goes without Content-Type: the header makes the browser ask the API for permission first, one more round trip.
  * A form gets its own from the browser.
  */
-export function jsonHeaders({ method = "GET", headers, body }: RequestInit): HeadersInit {
+function jsonHeaders({ method = "GET", headers, body }: RequestInit): HeadersInit {
   return { ...(method === "GET" || body instanceof FormData ? {} : JSON_HEADERS), ...headers };
 }
 

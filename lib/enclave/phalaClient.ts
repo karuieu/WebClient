@@ -165,7 +165,7 @@ async function verifyReceipt(response: Response, body: Uint8Array, sealed: Seale
   }
 }
 
-export type PhalaTurn = PhalaMessage;
+type PhalaTurn = PhalaMessage;
 
 interface SealedRequest extends SealedExchange {
   gateway: GatewayKey;
@@ -235,7 +235,7 @@ async function postSealed(
   return { response, sealed };
 }
 
-export interface PhalaStreamResult {
+interface PhalaStreamResult {
   text: string;
   provider: string;
   inputTokens: number;
@@ -249,7 +249,7 @@ export interface PhalaStreamResult {
  * Phala's E2EE leaves tool definitions and call names readable to everyone on the way (spec §10.8), so a
  * definition must be the same for every user and say nothing about them.
  */
-export interface PhalaFunctionTool {
+interface PhalaFunctionTool {
   type: "function";
   function: { name: string; description: string; parameters: Record<string, unknown> };
 }

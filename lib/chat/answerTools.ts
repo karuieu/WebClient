@@ -27,7 +27,7 @@ const MAX_CONNECTOR_TOOLS = 40;
 const MAX_TOOL_RESULT_CHARS = 12000;
 const MAX_SKILLS_PER_TURN = 3;
 
-export interface SkillIndexEntry {
+interface SkillIndexEntry {
   id: string;
   name: string;
   description: string;
@@ -51,7 +51,7 @@ const ALIAS_PREFIX: Record<ContextKind, string> = { memory: "m", library: "f", s
 const aliasOf = (kind: ContextKind, i: number): string => `${ALIAS_PREFIX[kind]}${i + 1}`;
 
 // Short aliases instead of UUIDs save tokens in every prompt. They map back to real ids only here, so an invented id never reaches the app.
-export type ContextAliases = Map<string, { kind: ContextKind; id: string; label?: string }>;
+type ContextAliases = Map<string, { kind: ContextKind; id: string; label?: string }>;
 
 export function contextAliases(index: ContextIndex): ContextAliases {
   const lists: Array<[ContextKind, { id: string }[]]> = [["memory", index.memory], ["library", index.library], ["skill", index.skills], ["chat", index.chat], ["artifactVersion", index.artifactVersions ?? []]];

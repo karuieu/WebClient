@@ -15,7 +15,7 @@ const MODE_BASE = 0;
 
 export type SealedRequest = { encapsulation: string; ciphertext: string };
 export type SealedReply = { nonce: string; ciphertext: string };
-export type ReplyKey = { key: CryptoKey; encapsulation: Uint8Array<ArrayBuffer> };
+type ReplyKey = { key: CryptoKey; encapsulation: Uint8Array<ArrayBuffer> };
 
 function bytes(...parts: (string | ArrayLike<number>)[]): Uint8Array<ArrayBuffer> {
   const chunks = parts.map((part) => (typeof part === "string" ? new TextEncoder().encode(part) : Uint8Array.from(part)));

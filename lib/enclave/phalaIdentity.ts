@@ -30,7 +30,7 @@ const RUNTIME_EVENT_PREFIX = Uint8Array.of(0x01, 0x00, 0x00, 0x08);
 
 const encoder = new TextEncoder();
 
-export interface GatewayEvidence {
+interface GatewayEvidence {
   quote?: unknown;
   event_log?: unknown;
   app_compose?: unknown;

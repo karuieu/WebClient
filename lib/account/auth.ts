@@ -48,7 +48,7 @@ interface AuthResponse {
   challenge?: string;
 }
 
-export type LoginResult = {
+type LoginResult = {
   success: boolean;
   error?: string;
   twoFactorChallenge?: string;
@@ -187,7 +187,7 @@ async function currentAuthKey(password: string): Promise<string> {
 }
 
 /** Where a second-factor code comes from. Six digits could be "app" or "email", so it's always sent. */
-export type TwoFactorMethod = "app" | "backup" | "email";
+type TwoFactorMethod = "app" | "backup" | "email";
 
 export function maskEmail(email: string): string {
   const [name, domain] = email.trim().split("@");
@@ -509,7 +509,7 @@ export async function getMe(): Promise<User | null> {
 }
 
 // Three states: 'rejected' (the backend answered 401) is the only case that may sign the user out. 'unreachable' means nothing is known about the token, so cached data is kept.
-export type SessionCheck =
+type SessionCheck =
   | { status: "ok"; user: User }
   | { status: "rejected" }
   | { status: "paused" }

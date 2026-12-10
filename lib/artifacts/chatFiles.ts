@@ -10,9 +10,9 @@ import type { ChatTurn } from "@/lib/messages/conversation";
 const MAX_INDEXED_FILES = 20;
 
 /** `turn` is the index in the turns the files were read from; `block` the artifact's place among that turn's closed blocks. */
-export type ChatFileVersion = { turn: number; block: number; content: string };
+type ChatFileVersion = { turn: number; block: number; content: string };
 
-export type ChatFile = { path: string; title: string; type: ArtifactType; versions: ChatFileVersion[] };
+type ChatFile = { path: string; title: string; type: ArtifactType; versions: ChatFileVersion[] };
 
 function addVersion(files: Map<string, ChatFile>, artifact: Artifact, turn: number, block: number): string {
   // Blocks from before chat files have no path: they get one in history order, as they would have when written.

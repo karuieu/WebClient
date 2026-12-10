@@ -2,8 +2,8 @@
 // saved message can hold anything, including a block the model wrote itself, so every field is checked here before
 // the UI sees it.
 
-export const WEATHER_ICONS = ["clear", "clear-night", "partly-cloudy", "cloudy", "fog", "rain", "showers", "sleet", "snow", "thunder"] as const;
-export type WeatherIcon = (typeof WEATHER_ICONS)[number];
+const WEATHER_ICONS = ["clear", "clear-night", "partly-cloudy", "cloudy", "fog", "rain", "showers", "sleet", "snow", "thunder"] as const;
+type WeatherIcon = (typeof WEATHER_ICONS)[number];
 
 export type WeatherDay = { date: string; icon: WeatherIcon; high: number; low: number };
 

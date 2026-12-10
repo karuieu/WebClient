@@ -7,7 +7,7 @@
 import { onSessionCleared } from "@/lib/account/session";
 
 /** `openArtifact` is the card to open in the side panel, as `messageId:block`. */
-export type SearchFocus = { chatId: string; messageId: string; terms: string[]; openArtifact?: string };
+type SearchFocus = { chatId: string; messageId: string; terms: string[]; openArtifact?: string };
 
 let pending: SearchFocus | null = null;
 const listeners = new Set<() => void>();

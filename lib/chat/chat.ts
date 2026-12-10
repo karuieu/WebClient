@@ -912,7 +912,7 @@ export async function getBillingStatus(signal?: AbortSignal): Promise<BillingSta
 }
 
 /** USD nanos per token, which reads as thousandths of a dollar per 1M tokens. */
-export interface TokenRates {
+interface TokenRates {
   input: number;
   cached_input: number;
   output: number;

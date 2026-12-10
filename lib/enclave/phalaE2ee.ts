@@ -96,7 +96,7 @@ export interface PhalaMessage {
   tool_call_id?: string;
 }
 
-export interface PhalaRequest {
+interface PhalaRequest {
   model: string;
   messages: PhalaMessage[];
   [parameter: string]: unknown;

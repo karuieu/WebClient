@@ -10,7 +10,7 @@ export const MEMORY_NOTE_OPEN = "<memory_note>";
 export const MEMORY_NOTE_CLOSE = "</memory_note>";
 const TITLE_BLOCK_MAX_CHARS = 300;
 
-export function trailingTagPrefixLen(s: string, tag: string): number {
+function trailingTagPrefixLen(s: string, tag: string): number {
   const max = Math.min(s.length, tag.length - 1);
   for (let n = max; n > 0; n--) {
     if (s.endsWith(tag.slice(0, n))) return n;

@@ -1,7 +1,7 @@
 // A sent message keeps each skill or artifact the user picked as its label in the text ("/slides", "@Notes"),
 // so the model reads it in place. The envelope stores where each label starts, so the app can show it again.
 
-export type Mention = { at: number; label: string };
+type Mention = { at: number; label: string };
 
 // Offsets in `mentions` count the text without labels; the returned offsets count the trimmed result.
 export function writeMentions(text: string, mentions: Mention[]): { text: string; offsets: number[] } {

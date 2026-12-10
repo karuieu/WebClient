@@ -34,7 +34,7 @@ export function setArtifactsEnabled(enabled: boolean): void {
 export type ArtifactType = "markdown" | "html" | "code" | "slides";
 
 const SAVED = ["created", "updated", "edited", "failed"] as const;
-export type SavedAs = (typeof SAVED)[number];
+type SavedAs = (typeof SAVED)[number];
 
 export interface Artifact {
   title: string;
@@ -108,7 +108,7 @@ function fromTag(rawAttrs: string, content: string): Artifact {
   };
 }
 
-export type EditPair = { old: string; new: string };
+type EditPair = { old: string; new: string };
 
 export function editPairs(content: string): EditPair[] {
   return [...content.matchAll(/<old>([\s\S]*?)<\/old>\s*<new>([\s\S]*?)<\/new>/g)].map((m) => ({ old: m[1], new: m[2] }));
@@ -163,7 +163,7 @@ export type BlockWrite =
   | { kind: "merged" }
   | { kind: "failed"; path?: string; reason: string };
 
-export const TEXT_NOT_FOUND = "the text to replace wasn't found";
+const TEXT_NOT_FOUND = "the text to replace wasn't found";
 const SHORTENED = "the note was shortened instead of written out";
 const CODE_SHORTENED = "the code was shortened instead of written out";
 
@@ -337,7 +337,7 @@ const MOBILE_GUARD_STYLES = `
  * Remove active content as defense in depth; regexes are not a complete HTML sanitizer.   Preview
  * sandboxing and the downloaded document's CSP enforce script restrictions.
  */
-export function stripActiveContent(html: string): string {
+function stripActiveContent(html: string): string {
   return html
     .replace(/<script\b[\s\S]*?<\/script\s*>/gi, "")
     .replace(/<script\b[^>]*\/?>/gi, "")
@@ -358,9 +358,9 @@ function bodyHtml(artifact: Pick<Artifact, "type" | "content">): string {
 }
 
 /** A site with a script is one artifact holding these three files, each in a <file name="…"> block. */
-export const SITE_FILES = ["index.html", "style.css", "script.js"] as const;
+const SITE_FILES = ["index.html", "style.css", "script.js"] as const;
 export type SiteFile = (typeof SITE_FILES)[number];
-export type SiteFiles = Record<SiteFile, string>;
+type SiteFiles = Record<SiteFile, string>;
 
 const FILE_BLOCK = /<file\s+name="([^"]+)"\s*>\n?([\s\S]*?)\n?<\/file>/g;
 
@@ -437,7 +437,7 @@ export function pageNonce(): string | undefined {
 }
 
 /** Library files of slides are pages too, so the name ends in .html and still opens in a browser. */
-export const SLIDES_EXTENSION = ".slides.html";
+const SLIDES_EXTENSION = ".slides.html";
 export const SLIDE_WIDTH = 1280;
 export const SLIDE_HEIGHT = 720;
 export const SLIDE_GAP = 32;
@@ -634,7 +634,7 @@ function withLeadingCsp(html: string): string {
   return `<!doctype html>${NO_SCRIPTS_CSP}${html.replace(/^\s*<!doctype[^>]*>/i, "")}`;
 }
 
-export function titleSlug(title: string): string {
+function titleSlug(title: string): string {
   return title
     .replace(/[^\p{L}\p{N}]+/gu, "-")
     .replace(/^-+|-+$/g, "")

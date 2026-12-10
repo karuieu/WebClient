@@ -24,7 +24,7 @@ export interface StoredPhoto {
 }
 
 /** Messages not saved yet, incognito ones and those from before photos were kept apart hold the image itself. */
-export type MessageImage = ChatImage | StoredPhoto;
+type MessageImage = ChatImage | StoredPhoto;
 
 // The backend takes up to 5 photos per message and 5 MiB per photo, so the two limits must stay the same.
 export const MAX_IMAGES_PER_MESSAGE = 5;
@@ -97,7 +97,7 @@ export function packMessageContent(text: string, images: MessageImage[], files: 
   });
 }
 
-export interface ParsedMessageContent {
+interface ParsedMessageContent {
   text: string;
   images: MessageImage[];
   files: ChatTextFile[];

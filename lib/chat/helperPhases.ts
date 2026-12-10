@@ -17,12 +17,12 @@ export interface ModelMessage {
   content: unknown;
 }
 
-export interface ToolCall {
+interface ToolCall {
   name: string;
   arguments: string;
 }
 
-export interface ToolDefinition {
+interface ToolDefinition {
   name: string;
   description: string;
   parameters: Record<string, unknown>;
@@ -217,7 +217,7 @@ const PROPOSE_MEMORY_CHANGE_TOOL = {
   },
 };
 
-export type MemoryWriteDecision =
+type MemoryWriteDecision =
   | { kind: "edit"; content: string; description: string; summary: string }
   | { kind: "proposal"; text: string };
 
@@ -356,14 +356,14 @@ const APPLY_MEMORY_CHANGES_TOOL = {
 export const MEMORY_TRANSCRIPT_MAX_CHARS = 120_000;
 const MEMORY_TREE_MAX_CHARS = 80_000;
 
-export interface MemoryTreeFile {
+interface MemoryTreeFile {
   fileId: string;
   name: string;
   description: string;
   content: string;
 }
 
-export interface MemoryTreeCategory {
+interface MemoryTreeCategory {
   name: string;
   files: MemoryTreeFile[];
 }

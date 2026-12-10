@@ -72,7 +72,7 @@ export function setMemorySettings(patch: Partial<MemorySettings>): MemorySetting
   return next;
 }
 
-export interface MemoryFile {
+interface MemoryFile {
   id: string;
   categoryId: string;
   name: string;
@@ -254,7 +254,7 @@ export async function deleteMemoryFile(fileId: string): Promise<void> {
   window.dispatchEvent(new CustomEvent("karui-memory-updated"));
 }
 
-export interface PendingMemoryChat {
+interface PendingMemoryChat {
   chat_id: string;
   in_project: boolean;
   project_id?: string;
@@ -326,7 +326,7 @@ export async function copyYouIntoProject(projectId: string, settings: ProjectSet
   return { youCopyIds: copies.map((c) => c.id), youCopiedAt: new Date().toISOString() };
 }
 
-export interface MemoryRefreshProgress {
+interface MemoryRefreshProgress {
   batch: number;
   totalBatches: number;
 }

@@ -11,7 +11,7 @@ interface ChannelBinding {
   spki_sha256?: string;
 }
 
-export interface ModelRoute {
+interface ModelRoute {
   // The hosts this request may run on. The encryption covers them, so they are chosen before it.
   sessionIds: string[];
   // True when this browser checked the hosts itself, not only the gateway.
