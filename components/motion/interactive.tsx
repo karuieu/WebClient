@@ -5,8 +5,6 @@ import { motion, type HTMLMotionProps } from "motion/react";
 
 import { SNAPPY, TAP } from "@/components/motion/config";
 
-/** Click and state-change effects adapted from Animate UI. */
-
 type Ripple = { id: number; x: number; y: number };
 
 type RippleButtonProps = Omit<HTMLMotionProps<"button">, "children"> & {

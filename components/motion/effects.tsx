@@ -11,8 +11,6 @@ import {
 
 import { Slot, type WithAsChild } from "@/components/motion/slot";
 
-/** Pointer effects adapted from Animate UI. Each effect disables itself for coarse pointers. */
-
 type MagneticProps = WithAsChild<
   {
     children?: React.ReactNode;
