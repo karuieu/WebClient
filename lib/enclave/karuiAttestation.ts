@@ -20,7 +20,6 @@ export type AmdRoots = {
 
 export type AttestationPolicy = {
   nonce: Uint8Array;
-  // Launch measurements of the accepted enclave builds.
   measurements: Uint8Array[];
   // By processor generation ("Milan"). A generation without an entry is refused.
   roots: Record<string, AmdRoots>;
@@ -43,7 +42,6 @@ const P384_SIZE = 48;
 const ECDSA_P384_SHA384 = 1;
 const OLDEST_REPORT_VERSION = 2;
 const NEWEST_REPORT_VERSION = 5;
-// From this version on the report names its processor.
 const REPORT_VERSION_WITH_PROCESSOR = 3;
 
 const OID = {
@@ -383,7 +381,6 @@ function verifyDev(document: DevDocument, policy: AttestationPolicy): Verified {
   return { publicKey: base64ToUint8Array(document.public_key), measurement: null };
 }
 
-// verifyEvidence returns the enclave's public key once everything about the evidence holds, and throws otherwise.
 export async function verifyEvidence(evidence: Evidence, policy: AttestationPolicy): Promise<Verified> {
   if (policy.nonce.length !== NONCE_SIZE) fail("the nonce has the wrong size");
   try {

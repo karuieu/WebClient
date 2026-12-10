@@ -111,7 +111,7 @@ export interface SealedExchange {
   openField: (id: string | undefined, field: string, value: string) => Promise<string | null>;
 }
 
-/** Encrypts a chat request to the gateway's key. The body must go out unchanged: its hash is sealed in the headers. */
+/** The body must go out unchanged: its hash is sealed in the headers. */
 export async function sealExchange(gatewayKey: string, request: PhalaRequest): Promise<SealedExchange> {
   const { model } = request;
   const gateway = await importPublicKey(fromHex(gatewayKey));

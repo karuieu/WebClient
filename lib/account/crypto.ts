@@ -52,8 +52,7 @@ export async function deriveKeyFromPassword(
 }
 
 /**
- * Converts a Uint8Array to base64, safely for large inputs — in chunks, to avoid
- * blowing the stack in String.fromCharCode.
+ * Chunked, so a large input does not blow the stack in String.fromCharCode.
  */
 export function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";

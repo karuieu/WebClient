@@ -372,7 +372,7 @@ export async function changePassword(
   }
 }
 
-/** Emails a reset link. The answer is the same whether or not the address has an account. */
+/** The answer is the same whether or not the address has an account. */
 export async function forgotPassword(email: string): Promise<{ success: boolean; error?: string }> {
   try {
     await apiJSON<void>("/api/auth/forgot-password", {
@@ -472,7 +472,7 @@ export async function setDeleteChecks(checks: DeleteChecks): Promise<void> {
   await apiJSON<void>("/api/auth/delete-checks", { method: "PUT", body: JSON.stringify(checks) });
 }
 
-/** Confirms with the password (sent as its auth key) or a two-factor code; the server then lets deletions through for 5 minutes. */
+/** A password goes as its auth key. The server then lets deletions through for 5 minutes. */
 export async function confirmIdentity(check: "password" | "two_factor", secret: string, method: "app" | "backup"): Promise<{ error?: string }> {
   const email = getUser()?.email;
   if (!email) return { error: "Not authenticated" };

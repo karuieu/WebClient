@@ -60,7 +60,7 @@ async function aesKey(raw: Uint8Array<ArrayBuffer>, usage: KeyUsage): Promise<Cr
   return crypto.subtle.importKey("raw", raw, "AES-GCM", false, [usage]);
 }
 
-// sealWith is seal with a chosen one-time key, which only the test vector needs.
+// Only the test vector needs a chosen one-time key.
 export async function sealWith(ephemeral: CryptoKeyPair, enclaveKey: Uint8Array<ArrayBuffer>, plaintext: Uint8Array<ArrayBuffer>): Promise<{ request: SealedRequest; replyKey: ReplyKey }> {
   const encapsulation = new Uint8Array(await crypto.subtle.exportKey("raw", ephemeral.publicKey));
   const shared = await sharedSecret(ephemeral, encapsulation, enclaveKey);

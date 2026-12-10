@@ -14,7 +14,7 @@ export function setGatewayConsentHandler(next: Handler | null): void {
   handler = next;
 }
 
-/** Asks whether to send through a release of Phala's gateway Karui hasn't reviewed. A no stops the send like Stop does, so the message goes back to the composer. */
+/** A no stops the send like Stop does, so the message goes back to the composer. */
 export async function confirmUnreviewedGateway(composeHash: string): Promise<void> {
   const answer = answers.get(composeHash) ?? handler?.(composeHash);
   if (!answer) throw new Error("Phala's gateway is running a release Karui hasn't reviewed yet, so nothing was sent.");
