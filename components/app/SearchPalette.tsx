@@ -10,12 +10,12 @@ import { useMounted, useNow } from "@/components/kit/useMounted";
 import { cx } from "@/lib/ui/cx";
 import { standaloneStamp } from "@/components/app/ChatsView";
 
-export type SearchRange = readonly [number, number];
-export type SearchText = { text: string; ranges: SearchRange[] };
+type SearchRange = readonly [number, number];
+type SearchText = { text: string; ranges: SearchRange[] };
 
 export type SearchProjectHit = { id: string; name: SearchText; goal?: SearchText };
 export type SearchChatHit = { id: string; title: SearchText; projectName?: string | null; updatedAt: string };
-export type SearchMessageHit = { id: string; role: "user" | "assistant"; snippet: SearchText };
+type SearchMessageHit = { id: string; role: "user" | "assistant"; snippet: SearchText };
 export type SearchMessageGroup = { chat: SearchChatHit; hits: SearchMessageHit[]; more: number };
 
 export type SearchTarget =
@@ -23,7 +23,7 @@ export type SearchTarget =
   | { kind: "chat"; id: string }
   | { kind: "message"; chatId: string; messageId: string };
 
-export type SearchPaletteProps = {
+type SearchPaletteProps = {
   open: boolean;
   onClose: () => void;
   query: string;

@@ -6,8 +6,8 @@ import { Dialog } from "@/components/kit/Dialog";
 import { Field } from "@/components/kit/Field";
 import { Segmented } from "@/components/kit/Segmented";
 
-export type IdentityCheck = "password" | "two_factor";
-export type CodeSource = "app" | "backup";
+type IdentityCheck = "password" | "two_factor";
+type CodeSource = "app" | "backup";
 
 /** Asked when the server wants a fresh confirmation before a deletion; one confirmation covers the next five minutes. */
 export function ConfirmIdentityDialog({

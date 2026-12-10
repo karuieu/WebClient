@@ -93,7 +93,7 @@ export function SelectDot({ checked }: { checked: boolean }): React.JSX.Element 
   );
 }
 
-export function ChatListRow({
+function ChatListRow({
   chat,
   query = "",
   now,

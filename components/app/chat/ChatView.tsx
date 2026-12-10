@@ -22,7 +22,7 @@ export type EnclaveState = {
   panel: EnclavePanelProps;
 };
 
-export type CompressionGateData = {
+type CompressionGateData = {
   blockedUntil?: string | null;
   compressing?: boolean;
   onCompress: () => void;

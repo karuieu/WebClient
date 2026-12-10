@@ -34,8 +34,8 @@ import { groupChats, useRecentMode } from "@/components/app/sidebarHistory";
 
 export type SidebarChat = { id: string; title: string; starred: boolean; projectId?: string; projectName?: string; updatedAt?: string };
 export type SidebarProject = { id: string; name: string };
-export type SidebarUser = { name: string | null; email: string; plan: string; isFree: boolean };
-export type SidebarWorkspace = { label: string; href: string };
+type SidebarUser = { name: string | null; email: string; plan: string; isFree: boolean };
+type SidebarWorkspace = { label: string; href: string };
 
 export type SidebarProps = {
   chats: SidebarChat[];

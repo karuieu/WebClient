@@ -59,7 +59,7 @@ const COMPRESSION_FAILED: Record<Exclude<CompressionOutcome, "done">, string> = 
   unavailable: "Couldn't condense this conversation right now. Please try again in a moment.",
 };
 
-export type ChatInProject = {
+type ChatInProject = {
   routeProjectId: string;
   header: HeaderProject;
   library: ProjectLibrary;

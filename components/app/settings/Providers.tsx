@@ -8,13 +8,13 @@ import { cx } from "@/lib/ui/cx";
 import { host } from "@/components/app/settings/ConnectorParts";
 import { Group, Row } from "@/components/app/settings/Layout";
 
-export type HelperProvider = {
+type HelperProvider = {
   name: string;
   model: string;
   links: string[];
 };
 
-export type ProvidersSettingsProps = {
+type ProvidersSettingsProps = {
   helper: HelperProvider;
   autoSearch: boolean;
   onAutoSearch: (v: boolean) => void;

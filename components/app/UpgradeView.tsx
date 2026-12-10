@@ -11,7 +11,7 @@ import { ArrowLeft, ArrowRight, Check } from "@/components/kit/icons";
 import { Logo } from "@/components/kit/Logo";
 import { Spinner } from "@/components/kit/Spinner";
 
-export type UpgradeViewProps = {
+type UpgradeViewProps = {
   /** The plan on the card. An account on Max always sees Max. */
   plan: "pro" | "max";
   price: string;

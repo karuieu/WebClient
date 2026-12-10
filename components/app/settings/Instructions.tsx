@@ -4,7 +4,7 @@ import * as React from "react";
 import { Button } from "@/components/kit/Button";
 import { cx } from "@/lib/ui/cx";
 
-export type InstructionsSettingsProps = {
+type InstructionsSettingsProps = {
   /** Null until the saved instructions are loaded; the editor stays locked so it can't save over a document it never read. */
   instructions: string | null;
   loadError?: string;

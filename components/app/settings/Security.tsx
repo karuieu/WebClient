@@ -319,7 +319,7 @@ export function RecoveryPhraseDialog({
   );
 }
 
-export type ChangePasswordValues = { current: string; password: string; confirm: string; code: string; source: "app" | "backup" };
+type ChangePasswordValues = { current: string; password: string; confirm: string; code: string; source: "app" | "backup" };
 export type ChangePasswordErrors = Partial<Record<"current" | "password" | "confirm" | "code", string | null>>;
 const EMPTY_PASSWORD_CHANGE: ChangePasswordValues = { current: "", password: "", confirm: "", code: "", source: "app" };
 
@@ -440,7 +440,7 @@ export function ChangePasswordDialog({
 }
 
 /** Shown once, right after they're made. */
-export function BackupCodes({ codes }: { codes: string[] }): React.JSX.Element {
+function BackupCodes({ codes }: { codes: string[] }): React.JSX.Element {
   const [copied, setCopied] = React.useState(false);
   const text = codes.join("\n");
 
@@ -614,7 +614,7 @@ export function TwoFactorSetupDialog({
   );
 }
 
-export type TwoFactorCodeSource = "app" | "backup" | "email";
+type TwoFactorCodeSource = "app" | "backup" | "email";
 
 /** Email recovery may turn two-factor off but cannot generate replacement backup codes. */
 export function TwoFactorConfirmDialog({

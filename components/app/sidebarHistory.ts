@@ -4,7 +4,7 @@ import * as React from "react";
 
 const RECENT_MODE_KEY = "karui-sidebar-recent-mode";
 
-export type RecentMode = "none" | "dates";
+type RecentMode = "none" | "dates";
 
 export function useRecentMode(): [RecentMode, (mode: RecentMode) => void] {
   const [mode, setMode] = React.useState<RecentMode>("dates");

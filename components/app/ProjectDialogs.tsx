@@ -8,7 +8,7 @@ import { cx } from "@/lib/ui/cx";
 import { SearchField, SelectDot } from "@/components/app/ChatsView";
 import { ContextPicker, selectionSize } from "@/components/app/project/Library";
 
-export type ProjectDraft = { name: string; goal: string };
+type ProjectDraft = { name: string; goal: string };
 
 export function ProjectFormDialog({
   open,
@@ -106,7 +106,7 @@ export function ProjectFormDialog({
   );
 }
 
-export type AssignableChat = { id: string; title: string; meta?: string };
+type AssignableChat = { id: string; title: string; meta?: string };
 
 export function AddChatsDialog({
   open,

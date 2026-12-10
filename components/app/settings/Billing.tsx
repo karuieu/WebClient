@@ -7,7 +7,7 @@ import { Dialog } from "@/components/kit/Dialog";
 import { ArrowUpRight } from "@/components/kit/icons";
 import { Group, Row } from "@/components/app/settings/Layout";
 
-export type BillingSettingsProps = {
+type BillingSettingsProps = {
   plan: "free" | "pro" | "max";
   price: string;
   maxHref: string;

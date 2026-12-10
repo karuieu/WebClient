@@ -29,19 +29,19 @@ const ICONS = {
   thunder: CloudLightning,
 } as const;
 
-export type CardIcon = keyof typeof ICONS;
+type CardIcon = keyof typeof ICONS;
 
 export type WeatherDay = { label: string; icon: CardIcon; high: string; low: string };
 
-export type WeatherData = { icon: CardIcon; temperature: string; condition: string; days: WeatherDay[] };
+type WeatherData = { icon: CardIcon; temperature: string; condition: string; days: WeatherDay[] };
 
 /** A conversion: the amount asked about, what it comes to, and the rate both ways. */
-export type ExchangeData = { amount: string; result: string; rates: string[] };
+type ExchangeData = { amount: string; result: string; rates: string[] };
 
 type CardImage = { state: "loading" } | { state: "shown"; src: string };
 
 /** A picture from the article, named by its caption or, without one, its file. */
-export type CardPhoto = { caption: string; image: CardImage };
+type CardPhoto = { caption: string; image: CardImage };
 
 /** What a fetched page holds, from its preview tags or its site's own API. */
 export type PageCardData = {

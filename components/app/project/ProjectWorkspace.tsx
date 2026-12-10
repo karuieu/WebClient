@@ -15,7 +15,7 @@ const DEFAULT_WIDTH = 400;
 const MIN_CHAT_WIDTH = 360;
 const spring = { type: "spring", bounce: 0, duration: 0.35 } as const;
 
-export type ProjectPanelState = {
+type ProjectPanelState = {
   hidden: boolean;
 
   drawer: boolean;

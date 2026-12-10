@@ -85,7 +85,7 @@ export function ConfirmDeleteDialog({
   );
 }
 
-export type PickerProject = { id: string; name: string; chats?: number };
+type PickerProject = { id: string; name: string; chats?: number };
 
 export function ProjectPickerDialog({
   open,

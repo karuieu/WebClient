@@ -36,7 +36,7 @@ function efforts(id: string) {
   return getReasoningLevelsForModel(id).map((l) => ({ value: l, label: REASONING_EFFORT_LABELS[l] }));
 }
 
-export function buildModelOptions(): ModelOption[] {
+function buildModelOptions(): ModelOption[] {
   return Object.entries(MODEL_CATALOG).map(([id, { name, tier, description }]) => ({
     id,
     name,

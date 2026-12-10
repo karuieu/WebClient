@@ -9,7 +9,7 @@ import { useTheme } from "@/lib/ui/theme";
 import { cx } from "@/lib/ui/cx";
 import { Group, Row } from "@/components/app/settings/Layout";
 
-export type GeneralSettingsProps = {
+type GeneralSettingsProps = {
   displayName: string;
   fullName: string;
   nameMax: number;

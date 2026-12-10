@@ -13,7 +13,7 @@ import { ARTIFACT_TYPES, ArtifactGallery, type ArtifactItem, type OpenArtifact }
 
 export type ArtifactFilter = "all" | ArtifactType;
 
-export type ArtifactsViewProps = {
+type ArtifactsViewProps = {
   /** Already filtered and searched; null while loading. */
   artifacts: ArtifactItem[] | null;
   total: number;
