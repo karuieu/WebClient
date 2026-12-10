@@ -1,13 +1,6 @@
 import { API_URL, apiFetch } from "@/lib/core/api";
 import { toHex } from "@/lib/enclave/hex";
-
-// sha256 of the app_composes of the Phala gateway releases whose code and setup we reviewed. A compose names the commit
-// the gateway is built from, so every release has its own hash, and until a release is listed the app asks before
-// sending. Phala announces a release before it rolls out, so the next one can be listed beside the running one:
-// https://github.com/Dstack-TEE/private-ai-gateway/releases
-const REVIEWED_GATEWAY_RELEASES = [
-  "86024c7ab23ad594a0dd03dbb89868e028b048f6819f6863c03c7f15acefacc1", // gateway-stable-2026-12-07
-];
+import { REVIEWED_GATEWAY_RELEASES } from "@/lib/enclave/reviewedGateway";
 
 const GATEWAY_REPO = "https://github.com/Dstack-TEE/private-ai-gateway";
 const COMMIT_VALUE = /PRIVATE_AI_GATEWAY_REPO_COMMIT=([0-9a-f]{40})/g;
