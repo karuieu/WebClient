@@ -32,7 +32,7 @@ import { apiJSON } from "@/lib/core/api";
 import { HttpError } from "@/lib/core/errors";
 import { takeCaptchaToken } from "@/lib/account/captcha";
 
-/** Match backend MaxNameChars so saved names stay within the API's rune limit. */
+/** Counted in runes, as the API counts them, so saved names stay within its limit. */
 export const NAME_MAX_CHARS = 32;
 
 export const GREETING_NAME_MAX_CHARS = 16;
