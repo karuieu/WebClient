@@ -18,7 +18,7 @@ export type LibraryUsage = { used: number; limit: number; files: number; maxFile
 
 export type ContextSelection = { items: PickedItem[]; skipped: SkippedItem[]; reading?: number };
 
-export const ACCEPT_TEXT_AND_PDF = "text/*,.pdf,.md,.txt,.json,.csv,.ts,.tsx,.js,.jsx,.py,.go,.rs,.java,.c,.h,.cpp,.cs,.rb,.php,.swift,.kt,.sql,.yaml,.yml,.toml,.html,.css,.sh,.tex,.bib";
+const ACCEPT_TEXT_AND_PDF = "text/*,.pdf,.md,.txt,.json,.csv,.ts,.tsx,.js,.jsx,.py,.go,.rs,.java,.c,.h,.cpp,.cs,.rb,.php,.swift,.kt,.sql,.yaml,.yml,.toml,.html,.css,.sh,.tex,.bib";
 
 const SKIP_LABEL: Record<SkipReason, string> = {
   folder: "ignored folder",

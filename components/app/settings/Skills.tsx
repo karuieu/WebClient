@@ -13,9 +13,9 @@ import { Group, LIST_FRAME } from "@/components/app/settings/Layout";
 
 export type SkillItem = { id: string; name: string; description: string; content: string; enabled: boolean };
 export type SkillFields = Pick<SkillItem, "name" | "description" | "content">;
-export type SkillLimits = { skills: number; name: number; description: number; content: number };
+type SkillLimits = { skills: number; name: number; description: number; content: number };
 /** Karui's own skills: "always" ones are part of how Karui answers and can't be removed. */
-export type KaruiSkillItem = {
+type KaruiSkillItem = {
   id: string;
   name: string;
   description: string;
@@ -24,7 +24,7 @@ export type KaruiSkillItem = {
   installed: boolean;
 };
 
-export type SkillsSettingsProps = {
+type SkillsSettingsProps = {
   /** null while loading. */
   skills: SkillItem[] | null;
   /** null while loading. */
@@ -479,7 +479,6 @@ export function SkillsSettings({ skills, karuiSkills, limits, onCreate, onUpdate
   );
 }
 
-/** The user's skills and the Karui skills they have, in one list by name. */
 function entries(skills: SkillItem[], karuiSkills: KaruiSkillItem[]): Entry[] {
   const all: Entry[] = [
     ...skills.map((skill) => ({ kind: "user" as const, skill })),

@@ -5,11 +5,11 @@ import { Button } from "@/components/kit/Button";
 import { Switch } from "@/components/kit/Controls";
 import { ArrowUpRight } from "@/components/kit/icons";
 import { Segmented } from "@/components/kit/Segmented";
-import { useTheme, type ThemePreference } from "@/lib/ui/theme";
+import { useTheme } from "@/lib/ui/theme";
 import { cx } from "@/lib/ui/cx";
 import { Group, Row } from "@/components/app/settings/Layout";
 
-export type GeneralSettingsProps = {
+type GeneralSettingsProps = {
   displayName: string;
   fullName: string;
   nameMax: number;
@@ -94,7 +94,7 @@ export function GeneralSettings(p: GeneralSettingsProps): React.JSX.Element {
                 { value: "dark", label: "Dark" },
               ]}
               value={preference}
-              onChange={(v) => setPreference(v as ThemePreference)}
+              onChange={setPreference}
             />
           }
         />

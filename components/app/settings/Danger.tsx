@@ -8,7 +8,7 @@ import { cx } from "@/lib/ui/cx";
 
 const WORD = "DELETE";
 
-export type DangerSettingsProps = {
+type DangerSettingsProps = {
   deletingData?: boolean;
   dataError?: string | null;
   onDeleteData: (password: string) => void;

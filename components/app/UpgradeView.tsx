@@ -11,7 +11,7 @@ import { ArrowLeft, ArrowRight, Check } from "@/components/kit/icons";
 import { Logo } from "@/components/kit/Logo";
 import { Spinner } from "@/components/kit/Spinner";
 
-export type UpgradeViewProps = {
+type UpgradeViewProps = {
   /** The plan on the card. An account on Max always sees Max. */
   plan: "pro" | "max";
   price: string;
@@ -30,7 +30,6 @@ export type UpgradeViewProps = {
   onStartNow: (checked: boolean) => void;
 };
 
-// A band of light crosses the button once on hover.
 const CONTINUE_SWEEP =
   "w-full overflow-hidden hover:opacity-100 " +
   "before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-1/3 before:-translate-x-[130%] before:-skew-x-12 before:bg-gradient-to-r before:from-transparent before:via-bg/25 before:to-transparent before:content-[''] " +

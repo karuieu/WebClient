@@ -599,6 +599,7 @@ const smallButton =
 function LibraryEditor({ item, p }: { item: OpenLibraryItem; p: Internal }) {
   const l = p.library;
   const memory = item.kind === "memory" ? item.file : null;
+  const file = item.kind === "file" ? item.file : null;
   const [draft, setDraft] = React.useState(
     memory ? { name: memory.name, description: memory.description, content: memory.content } : { name: "", description: "", content: item.kind === "file" ? (item.content ?? "") : "" },
   );
@@ -615,18 +616,18 @@ function LibraryEditor({ item, p }: { item: OpenLibraryItem; p: Internal }) {
   };
   const back = () => (dirty ? setLeaving(true) : l.onCloseItem());
 
-  const name = memory ? draft.name || "Untitled" : (item.file as LibraryFile).path.split("/").pop();
-  const folder = memory ? null : (item.file as LibraryFile).path.split("/").slice(0, -1).join("/");
-  const pdf = !memory && (item.file as LibraryFile).path.toLowerCase().endsWith(".pdf");
+  const name = memory ? draft.name || "Untitled" : file?.path.split("/").pop();
+  const folder = memory ? null : file?.path.split("/").slice(0, -1).join("/");
+  const pdf = file ? file.path.toLowerCase().endsWith(".pdf") : false;
   const subtitle = memory
     ? memory.fromYou
       ? "Memory · copied from You"
       : "Memory"
-    : [folder, formatBytes((item.file as LibraryFile).size), pdf && "text from the PDF"].filter(Boolean).join(" · ");
+    : [folder, file ? formatBytes(file.size) : null, pdf && "text from the PDF"].filter(Boolean).join(" · ");
 
   const field = "w-full bg-transparent outline-none transition-colors duration-150 placeholder:text-subtle focus:bg-elevated";
 
-  const type = memory ? null : artifactTypeOf((item.file as LibraryFile).path);
+  const type = file ? artifactTypeOf(file.path) : null;
   // Code has no paper: it opens straight in the editor.
   const paged = type !== null && type !== "code";
   const [view, setView] = React.useState<"preview" | "edit">(paged ? "preview" : "edit");
@@ -641,7 +642,6 @@ function LibraryEditor({ item, p }: { item: OpenLibraryItem; p: Internal }) {
   }, [previewing, site, type, name, draft.content]);
   const versions = type && loaded ? l.versions : undefined;
   const viewing = versions?.viewing ?? null;
-  const file = item.kind === "file" ? item.file : null;
   const current = { number: file?.version ?? 1, kept: !!file?.kept };
 
   const rootRef = React.useRef<HTMLDivElement>(null);

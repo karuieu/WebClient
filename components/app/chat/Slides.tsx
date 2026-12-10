@@ -96,7 +96,6 @@ function SlideStage({
 const NEXT_KEYS = ["ArrowRight", "ArrowDown", "PageDown", " ", "Enter"];
 const PREVIOUS_KEYS = ["ArrowLeft", "ArrowUp", "PageUp", "Backspace"];
 
-/** The slide a key leads to, or null when the key doesn't move through the deck. */
 function slideAfterKey(key: string, slide: number, last: number): number | null {
   if (NEXT_KEYS.includes(key)) return Math.min(slide + 1, last);
   if (PREVIOUS_KEYS.includes(key)) return Math.max(slide - 1, 0);
@@ -112,10 +111,7 @@ const stageArrow =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg group-hover/stage:opacity-100 [@media(hover:none)]:opacity-100 " +
   "disabled:pointer-events-none disabled:!opacity-0";
 
-/**
- * The deck one slide at a time, with every slide in a strip underneath. `slide` is optional so the Library can show a
- * deck without keeping its place.
- */
+/** `slide` is optional so the Library can show a deck without keeping its place. */
 export function SlideViewer({
   title,
   source,
@@ -299,7 +295,6 @@ export function SlidePresenter({
     return () => window.removeEventListener("keydown", onKey, true);
   }, [slide, last, onSlide, onClose]);
 
-  // A tap on the left third goes back, anywhere else forward.
   const onStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
     onSlide(Math.min(Math.max(slide + (e.clientX - box.left < box.width / 3 ? -1 : 1), 0), last));

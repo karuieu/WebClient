@@ -12,7 +12,7 @@ import { SearchField, standaloneStamp } from "@/components/app/ChatsView";
 
 export type ProjectCardData = { id: string; name: string; goal?: string; starred: boolean; updatedAt: string };
 
-export type ProjectsViewProps = {
+type ProjectsViewProps = {
   projects: ProjectCardData[];
   loading?: boolean;
   query: string;

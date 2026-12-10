@@ -5,27 +5,20 @@ import { Switch } from "@/components/kit/Controls";
 import { ArrowUpRight } from "@/components/kit/icons";
 import { InfoHint } from "@/components/kit/InfoHint";
 import { cx } from "@/lib/ui/cx";
+import { host } from "@/components/app/settings/ConnectorParts";
 import { Group, Row } from "@/components/app/settings/Layout";
 
-export type HelperProvider = {
+type HelperProvider = {
   name: string;
   model: string;
   links: string[];
 };
 
-export type ProvidersSettingsProps = {
+type ProvidersSettingsProps = {
   helper: HelperProvider;
   autoSearch: boolean;
   onAutoSearch: (v: boolean) => void;
 };
-
-function host(url: string) {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-}
 
 export function ProvidersSettings(p: ProvidersSettingsProps): React.JSX.Element {
   return (

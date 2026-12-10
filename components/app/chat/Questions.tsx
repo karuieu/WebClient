@@ -20,7 +20,6 @@ const spring = { type: "spring", bounce: 0, duration: 0.35 } as const;
 // Keys typed in the moment the card replaces the composer were meant for the composer, not for picking an option.
 const KEY_GUARD_MS = 800;
 
-/** The reply sent for the user: the picks alone for one question, a line per question otherwise. */
 export function answerText(questions: QuestionData[], picks: string[][]): string {
   if (questions.length === 1) return picks[0].join(", ");
   return questions.map((q, i) => `${q.question} — ${picks[i].join(", ")}`).join("\n");
@@ -43,7 +42,6 @@ function Marker({ number, picked }: { number?: number; picked: boolean }) {
   );
 }
 
-/** The user's own answer: a row to open, the typed answer once given, and a field to write or change it. */
 function OtherAnswer({ value, onSubmit, onClear }: { value: string; onSubmit: (text: string) => void; onClear: () => void }) {
   const [editing, setEditing] = React.useState(false);
   const [text, setText] = React.useState("");
@@ -192,10 +190,6 @@ function StepFooter({
   );
 }
 
-/**
- * Takes the composer's place while Karui waits for an answer. A single question sends on the first pick;
- * several end on a review of all answers, where any of them can be changed before sending.
- */
 export function QuestionCard({ questions, onAnswer, onSkip }: Omit<QuestionsData, "id">): React.JSX.Element {
   const reduce = useReducedMotion();
   const titleId = React.useId();
@@ -204,7 +198,7 @@ export function QuestionCard({ questions, onAnswer, onSkip }: Omit<QuestionsData
   const [step, setStep] = React.useState(0);
   const [picks, setPicks] = React.useState<string[][]>(() => questions.map(() => []));
   const single = questions.length === 1;
-  const current = questions[step] as QuestionData | undefined;
+  const current: QuestionData | undefined = questions[step];
   const chosen = picks[step] ?? [];
   const custom = chosen.find((p) => !current?.options.includes(p)) ?? "";
 

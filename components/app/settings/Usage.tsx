@@ -10,7 +10,7 @@ import { Segmented } from "@/components/kit/Segmented";
 import { ArrowUpRight } from "@/components/kit/icons";
 import { Group, Row } from "@/components/app/settings/Layout";
 
-export type UsageWindow = {
+type UsageWindow = {
   label: string;
   used: number;
   limit: number;
@@ -27,17 +27,17 @@ export type RateRow = { key: string; name: string; meta: string; input: number; 
 export type RatesState = { state: "loading" } | { state: "error" } | { state: "ready"; rows: RateRow[] };
 
 /** Whole US dollars. */
-export type CreditRange = { min: number; max: number };
+type CreditRange = { min: number; max: number };
 
 /** Karui's fee on top of the credits: a percentage with a minimum in cents. */
-export type CreditFee = { percent: number; minCents: number };
+type CreditFee = { percent: number; minCents: number };
 
 /** Mirrors the backend's creditFeeCents. */
 function creditFeeCents(amountUSD: number, fee: CreditFee): number {
   return Math.max(Math.floor((amountUSD * 100 * fee.percent) / 100), fee.minCents);
 }
 
-export type UsageSettingsProps = {
+type UsageSettingsProps = {
   plan: Plan;
   window: UsageWindow;
   renewalPending?: boolean;

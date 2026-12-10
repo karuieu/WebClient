@@ -17,9 +17,9 @@ import { ConnectorDetail, ConnectorsDiscover, type ConnectHandler } from "@/comp
 export { ConnectError, type ConnectorItem, type ConnectorStatus } from "@/components/app/settings/ConnectorParts";
 export type { ConnectHandler } from "@/components/app/settings/ConnectorsDiscover";
 
-export type NewConnector = { name: string; url: string; route: ConnectorRoute; token?: string };
+type NewConnector = { name: string; url: string; route: ConnectorRoute; token?: string };
 
-export type ConnectorsSettingsProps = {
+type ConnectorsSettingsProps = {
   locked?: boolean;
   onUpgrade?: () => void;
   connectors: ConnectorItem[];

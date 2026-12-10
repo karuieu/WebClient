@@ -27,7 +27,6 @@ export type FileVersionsProps = {
   /** An earlier version shown instead of the file, read only; `content` is null while it's fetched and decrypted. */
   viewing: { version: FileVersionItem; content: string | null; error: boolean } | null;
   restoring: boolean;
-  /** Called when the picker opens. */
   onLoad: () => void;
   /** null goes back to the current version. */
   onView: (v: FileVersionItem | null) => void;
@@ -37,7 +36,7 @@ export type FileVersionsProps = {
   onKeep: () => void;
 };
 
-export type CurrentVersion = { number: number; kept: boolean };
+type CurrentVersion = { number: number; kept: boolean };
 
 const smallButton =
   "flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[12.5px] font-medium transition-[opacity,background-color,transform] duration-150 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40";

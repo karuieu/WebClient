@@ -171,7 +171,6 @@ function withVersion(edits: Edits, content: string): Edits {
   return { versions: [...edits.versions.filter((v) => v.fromKarui), ...yours.slice(-VERSIONS_BACK), next], draft: content };
 }
 
-/** How the panel names what it holds, and the format shown in its subtitle and editor. */
 function kindOf(artifact: ArtifactPanelData): { writing: string; format: string; language?: string } {
   if (artifact.type === "markdown") return { writing: "Writing doc…", format: "Markdown" };
   if (artifact.type === "code") {
@@ -217,7 +216,6 @@ function PanelBody({
   mobile?: boolean;
 }) {
   const [tab, setTab] = React.useState<"preview" | "edit" | SiteFile>("preview");
-  // Restart reloads the running site from its first line.
   const [run, setRun] = React.useState(0);
   const { slide, onSlide: setSlide } = presentation;
   // A card on the latest version opens the current one, so your edits in the panel stay in view as new versions.

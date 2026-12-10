@@ -9,7 +9,7 @@ export type PhotoSource =
   | { name: string; src: string }
   | { name: string; id: string; opened: () => string | undefined; open: () => Promise<string> };
 
-/** Loads the photo once it is `wanted`. A photo that failed stays failed until `retry`. */
+/** A photo that failed stays failed until `retry`. */
 export function usePhoto(photo: PhotoSource, wanted: boolean): { src?: string; failed: boolean; retry: () => void } {
   const id = "src" in photo ? undefined : photo.id;
   const photoRef = React.useRef(photo);

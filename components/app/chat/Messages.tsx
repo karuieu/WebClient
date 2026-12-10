@@ -30,7 +30,7 @@ import { Processing, type ProcessingStep } from "@/components/app/chat/Processin
 import { Preparation, type PreparationSegment } from "@/components/app/chat/Preparation";
 import type { QuestionData } from "@/components/app/chat/Questions";
 
-export type UserMessageData = {
+type UserMessageData = {
   id: string;
   role: "user";
   text: string;
@@ -85,7 +85,7 @@ export type SkillDraftData = {
   streaming?: boolean;
 };
 
-export type AssistantMessageData = {
+type AssistantMessageData = {
   id: string;
   role: "assistant";
   text: string;
@@ -185,7 +185,7 @@ function linkMessageText(text: string): React.ReactNode {
 
 /**
  * Shows the list items the composer formats the way the composer and the answers show lists. Like the composer, a line
- * with a mention is not a list item. `renderInline` draws the rest of the text, with the mentions inside it.
+ * with a mention is not a list item.
  */
 function userMessageText(text: string, mentionAts: number[], renderInline: (from: number, to: number) => React.ReactNode): React.ReactNode {
   const parts: React.ReactNode[] = [];

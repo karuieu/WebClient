@@ -24,7 +24,7 @@ const TABS: FrameTab<ProjectSettingsTab>[] = [
   { id: "danger", label: "Danger zone", icon: <AlertCircle className="size-4" />, danger: true },
 ];
 
-export type ProjectSettingsProps = {
+type ProjectSettingsProps = {
   open: boolean;
   tab: ProjectSettingsTab;
   onTab: (t: ProjectSettingsTab) => void;

@@ -14,7 +14,7 @@ import { cx } from "@/lib/ui/cx";
 import { PAGE_ACTION, PageActions } from "@/components/app/PageActions";
 import { Group, LIST_FRAME, Row, SectionIntro } from "@/components/app/settings/Layout";
 
-export type MemoryPrefs = { enabled: boolean; interval: number; auto: boolean; liveWrites: boolean };
+type MemoryPrefs = { enabled: boolean; interval: number; auto: boolean; liveWrites: boolean };
 /** `undecryptable`: saved in a form this device can't open (usually an older format); the text fields are empty. */
 export type MemoryFileItem = { id: string; name: string; description: string; content: string; undecryptable?: boolean };
 export type MemoryCategoryItem = { id: string; name: string; files: MemoryFileItem[]; undecryptable?: boolean };
@@ -29,7 +29,7 @@ export type MemoryActions = {
   deleteFile: (id: string) => void;
 };
 
-export type MemorySettingsProps = {
+type MemorySettingsProps = {
   prefs: MemoryPrefs;
   onPrefs: (patch: Partial<MemoryPrefs>) => void;
   pending?: number;
@@ -39,7 +39,7 @@ export type MemorySettingsProps = {
   onOpenFiles: () => void;
 };
 
-export type MemoryFilesProps = {
+type MemoryFilesProps = {
   categories: MemoryCategoryItem[] | null;
   actions: MemoryActions;
   /** Memory is switched off: the files stay readable and editable, but chats don't use them. */
@@ -265,7 +265,6 @@ function Undecryptable() {
   );
 }
 
-/** The ⋯ button at the end of a category or file row; on devices with hover it shows while the row is hovered or focused. */
 function RowMenu({ label, items }: { label: string; items: MenuItem[] }) {
   return (
     <Menu label={label} items={items}>

@@ -36,7 +36,7 @@ function efforts(id: string) {
   return getReasoningLevelsForModel(id).map((l) => ({ value: l, label: REASONING_EFFORT_LABELS[l] }));
 }
 
-export function buildModelOptions(): ModelOption[] {
+function buildModelOptions(): ModelOption[] {
   return Object.entries(MODEL_CATALOG).map(([id, { name, tier, description }]) => ({
     id,
     name,
@@ -250,8 +250,8 @@ export function useComposer({
       onChange: pickModel,
       effort: activeEffort,
       onEffortChange: (e) => {
-        setEffort(e as ReasoningEffort);
-        setReasoningEffort(e as ReasoningEffort);
+        setEffort(e);
+        setReasoningEffort(e);
       },
       moreLocked: false,
       onUpgrade: () => window.location.assign(PRICING_URL),

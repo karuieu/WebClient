@@ -8,6 +8,7 @@ import { useMediaQuery } from "@/components/kit/useMounted";
 import { Segmented } from "@/components/kit/Segmented";
 import { menuStyles } from "@/components/kit/menuStyles";
 import { cx } from "@/lib/ui/cx";
+import type { ReasoningEffort } from "@/lib/models/reasoning";
 
 export type ModelOption = {
   id: string;
@@ -16,7 +17,7 @@ export type ModelOption = {
   tier?: "light" | "heavy" | "more";
   more?: boolean;
   pro?: boolean;
-  efforts?: { value: string; label: string }[];
+  efforts?: { value: ReasoningEffort; label: string }[];
 };
 
 const spring = { type: "spring", bounce: 0, duration: 0.32 } as const;
@@ -52,8 +53,8 @@ export function ModelPicker({
   options: ModelOption[];
   value: string;
   onChange: (id: string) => void;
-  effort?: string | null;
-  onEffortChange?: (effort: string) => void;
+  effort?: ReasoningEffort | null;
+  onEffortChange?: (effort: ReasoningEffort) => void;
   moreLocked?: boolean;
   onUpgrade?: () => void;
   fixed?: boolean;

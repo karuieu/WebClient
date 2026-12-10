@@ -116,7 +116,7 @@ export function pickCostume(random: () => number = Math.random): Costume {
   return costumes[Math.floor(random() * costumes.length)];
 }
 
-export function momentFor(date: Date): GreetingMoment {
+function momentFor(date: Date): GreetingMoment {
   const h = date.getHours();
   const weekday = date.getDay() > 0 && date.getDay() < 6;
   if (h >= 22 || h < 5) return "night";

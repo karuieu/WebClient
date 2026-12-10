@@ -53,7 +53,7 @@ export function errorText(error: unknown, fallback: string): string {
 }
 
 /** `savedHere`: saves made by hand on this page, which a message's tag can't record (messages aren't rewritten). */
-export type ChatLibrary = { paths: ReadonlySet<string>; savedHere: ReadonlyMap<string, string>; saving: string | null };
+type ChatLibrary = { paths: ReadonlySet<string>; savedHere: ReadonlyMap<string, string>; saving: string | null };
 
 function changeOf(artifact: Artifact): ArtifactChange | undefined {
   if (artifact.saved === "updated") return { kind: "updated" };
