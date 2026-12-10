@@ -1,4 +1,5 @@
 // The AES key never reaches the server.
+
 import { getUser, requireAesKey } from "@/lib/account/session";
 import { decryptField, encryptField, fieldAad, messageAad } from "@/lib/account/crypto";
 import { getProject, listProjectFiles, listProjectMemory, readProjectFiles } from "@/lib/projects/projects";

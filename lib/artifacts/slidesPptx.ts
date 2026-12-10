@@ -1,4 +1,5 @@
 // The deck is rendered in a hidden frame without scripts, and nothing is sent anywhere.
+
 import { SLIDE_WIDTH, downloadBlob, fileName, slidesDocument, slidesHeight, slideCount } from "@/lib/artifacts/artifacts";
 import { waitForSlideLayout } from "@/lib/artifacts/slideLayout";
 

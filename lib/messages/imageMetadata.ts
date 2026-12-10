@@ -1,4 +1,5 @@
 // The picture's own data is copied as it is, so the quality stays the same.
+
 function readNumber(file: Uint8Array, at: number, length: number, littleEndian = false): number {
   let value = 0;
   for (let i = 0; i < length; i++) value = value * 256 + (file[littleEndian ? at + length - 1 - i : at + i] ?? NaN);

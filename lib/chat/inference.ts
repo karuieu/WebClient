@@ -1,4 +1,5 @@
 // The backend only proxies ciphertext: the browser encrypts each message to the attested enclave of the turn's provider.
+
 import { getUser, onSessionCleared } from "@/lib/account/session";
 import { getArtifactsEnabled } from "@/lib/artifacts/artifacts";
 import { referencedArtifactContext, type ReferencedArtifact } from "@/lib/artifacts/referencedArtifacts";
