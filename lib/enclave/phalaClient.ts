@@ -249,7 +249,7 @@ interface PhalaStreamResult {
  * Phala's E2EE leaves tool definitions and call names readable to everyone on the way (spec §10.8), so a
  * definition must be the same for every user and say nothing about them.
  */
-interface PhalaFunctionTool {
+export interface PhalaFunctionTool {
   type: "function";
   function: { name: string; description: string; parameters: Record<string, unknown> };
 }
@@ -346,6 +346,7 @@ export async function streamPhalaChat(
 
     for (const line of lines) {
       const event = line.trim();
+      // A line starting with ":" is a comment that keeps the connection open.
       if (!event || event.startsWith(":") || event === STREAM_END) continue;
       const chunk = event.startsWith("data:") ? await sealed.readObject<StreamChunk>(event.slice("data:".length)) : null;
       if (!chunk) return refuse();
