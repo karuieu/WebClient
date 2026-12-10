@@ -156,7 +156,7 @@ function modelTurns(messages: HistoryMessage[]): { turns: ChatTurn[]; ids: strin
   };
 }
 
-// History after the summary boundary. A summary whose boundary is missing describes a conversation no longer on screen, so it is dropped rather than sent.
+// A summary whose boundary is missing describes a conversation no longer on screen, so it is dropped rather than sent.
 async function sinceSummary(
   key: CryptoKey,
   chatId: string,

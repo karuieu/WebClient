@@ -598,7 +598,6 @@ async function streamAnswer(opts: E2EStreamOptions, turn: AnswerTurn, onToken: (
   const memory: { note?: MemoryWriteRequest } = {};
   let answerComplete = false;
   let pendingText = "";
-  // Blocks go on screen and into the saved answer, in stream order.
   const emit = (block: string) => {
     total.text += block;
     onToken(block);
