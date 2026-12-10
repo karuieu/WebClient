@@ -33,7 +33,6 @@ export type CardIcon = keyof typeof ICONS;
 
 export type WeatherDay = { label: string; icon: CardIcon; high: string; low: string };
 
-/** The weather now at a place, and the days after it. */
 export type WeatherData = { icon: CardIcon; temperature: string; condition: string; days: WeatherDay[] };
 
 /** A conversion: the amount asked about, what it comes to, and the rate both ways. */
@@ -63,8 +62,7 @@ export type PageCardData = {
 const bigFigure = "text-[30px] font-medium leading-tight tracking-[-0.03em] tabular-nums";
 
 /**
- * Every card has one shape, so cards of different kinds look alike in a chat: the title on top, the main content
- * under it, an aside on the right (below it on a phone) and the source along the bottom.
+ * Every card has one shape, so cards of different kinds look alike in a chat.
  */
 function CardFrame({
   url,

@@ -25,7 +25,6 @@ const COPY = {
   },
 } as const satisfies Record<NotFoundKind, unknown>;
 
-/** Shown inside the app shell when the id (or address) in the URL has nothing behind it on this account. */
 export function ResourceNotFound({ kind, value }: { kind: NotFoundKind; value: string }): React.JSX.Element {
   const { caption, ...copy } = COPY[kind];
   return (

@@ -185,7 +185,7 @@ function linkMessageText(text: string): React.ReactNode {
 
 /**
  * Shows the list items the composer formats the way the composer and the answers show lists. Like the composer, a line
- * with a mention is not a list item. `renderInline` draws the rest of the text, with the mentions inside it.
+ * with a mention is not a list item.
  */
 function userMessageText(text: string, mentionAts: number[], renderInline: (from: number, to: number) => React.ReactNode): React.ReactNode {
   const parts: React.ReactNode[] = [];

@@ -265,7 +265,6 @@ function Undecryptable() {
   );
 }
 
-/** The ⋯ button at the end of a category or file row; on devices with hover it shows while the row is hovered or focused. */
 function RowMenu({ label, items }: { label: string; items: MenuItem[] }) {
   return (
     <Menu label={label} items={items}>

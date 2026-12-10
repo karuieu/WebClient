@@ -5,10 +5,10 @@ import * as React from "react";
 const FIRST_DRAWN = 20;
 
 /**
- * The messages of a chat as rows of `content`. In a long chat the newest show at once and the older ones are drawn above them
- * right after, without moving what is on screen. `drawAll` skips that, for a jump to a message that may not be drawn yet.
- * Only the drawing waits: a prompt is built from the whole history. The state is here and not in the chat, so a step draws
- * only its own rows, and scrolling doesn't start it over.
+ * In a long chat the newest show at once and the older ones are drawn above them right after, without moving what is on
+ * screen. `drawAll` skips that, for a jump to a message that may not be drawn yet. Only the drawing waits: a prompt is
+ * built from the whole history. The state is here and not in the chat, so a step draws only its own rows, and scrolling
+ * doesn't start it over.
  */
 export function NewestFirst({
   rows,
@@ -26,8 +26,8 @@ export function NewestFirst({
   /** Older rows came in above and moved the scroll position down by `height`: the user didn't scroll. */
   onAdded: (height: number) => void;
 }): React.JSX.Element {
-  // How many rows at the start are not drawn yet. A count from the start, so a new message doesn't push one out.
   const count = rows.length;
+  // A count from the start, so a new message doesn't push one out.
   const [undrawn, setUndrawn] = React.useState<number | null>(null);
   if (ready && undrawn === null) setUndrawn(Math.max(0, count - FIRST_DRAWN));
   else if (drawAll && undrawn) setUndrawn(0);

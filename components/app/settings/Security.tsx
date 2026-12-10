@@ -439,7 +439,7 @@ export function ChangePasswordDialog({
   );
 }
 
-/** Backup codes with copy and download. Shown once, right after they're made. */
+/** Shown once, right after they're made. */
 export function BackupCodes({ codes }: { codes: string[] }): React.JSX.Element {
   const [copied, setCopied] = React.useState(false);
   const text = codes.join("\n");

@@ -8,7 +8,7 @@ import { getUser } from "@/lib/account/session";
 import { startChat } from "@/lib/chat/startChat";
 import { keepUnsentMessage, type FirstMessage } from "@/lib/ui/handoff";
 
-/** Sends the first message of a new chat and opens the chat's page. Leaving the page early doesn't stop or repeat the message. */
+/** Leaving the page early doesn't stop or repeat the message. */
 export function useStartChat(): {
   starting: boolean;
   start: (first: FirstMessage, options: { projectId?: string; memoryEnabled: boolean }) => Promise<void>;

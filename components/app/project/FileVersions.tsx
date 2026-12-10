@@ -27,7 +27,6 @@ export type FileVersionsProps = {
   /** An earlier version shown instead of the file, read only; `content` is null while it's fetched and decrypted. */
   viewing: { version: FileVersionItem; content: string | null; error: boolean } | null;
   restoring: boolean;
-  /** Called when the picker opens. */
   onLoad: () => void;
   /** null goes back to the current version. */
   onView: (v: FileVersionItem | null) => void;

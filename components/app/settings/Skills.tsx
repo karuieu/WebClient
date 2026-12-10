@@ -479,7 +479,6 @@ export function SkillsSettings({ skills, karuiSkills, limits, onCreate, onUpdate
   );
 }
 
-/** The user's skills and the Karui skills they have, in one list by name. */
 function entries(skills: SkillItem[], karuiSkills: KaruiSkillItem[]): Entry[] {
   const all: Entry[] = [
     ...skills.map((skill) => ({ kind: "user" as const, skill })),
