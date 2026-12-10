@@ -1,4 +1,4 @@
-// App side of the connector relay. Connector traffic goes through a hidden frame on a separate origin, so the app's strict CSP still blocks an injected script from sending decrypted chats out.
+// Connector traffic goes through a hidden frame on a separate origin, so the app's strict CSP still blocks an injected script from sending decrypted chats out.
 
 const RELAY_ORIGIN = new URL(
   process.env.NEXT_PUBLIC_MCP_SANDBOX_ORIGIN ||

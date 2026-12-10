@@ -1,4 +1,3 @@
-// What the app trusts about Karui's enclave: AMD's certificates, the oldest firmware and the builds it accepts.
 // Everything here is public; changing it changes whom the app encrypts to, so it changes only with a release.
 
 import { base64ToUint8Array } from "@/lib/account/crypto";

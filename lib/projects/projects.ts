@@ -312,7 +312,7 @@ onSessionCleared(() => contentCache.clear());
 const UPLOAD_BATCH_BYTES = 16 << 20;
 const UPLOAD_BATCH_FILES = 200;
 
-export interface NewLibraryFile {
+interface NewLibraryFile {
   path: string;
   content: string;
   preview: string;
@@ -427,7 +427,7 @@ export async function deleteProjectFiles(projectId: string, ids: string[]): Prom
   notifyFiles(projectId);
 }
 
-export interface FileVersionMeta {
+interface FileVersionMeta {
   id: string;
   number: number;
   size: number;

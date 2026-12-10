@@ -1,4 +1,4 @@
-// Session state. The JWT is an HttpOnly cookie the backend sets on the API host, so script can't read it (lib/core/api.ts sends it). User details live in localStorage, and the AES key in IndexedDB as a non-extractable CryptoKey, with an in-memory cache. The raw key cannot be exported, so XSS can use the key but cannot steal it.
+// The JWT is an HttpOnly cookie the backend sets on the API host, so script can't read it (lib/core/api.ts sends it). User details live in localStorage, and the AES key in IndexedDB as a non-extractable CryptoKey, with an in-memory cache. The raw key cannot be exported, so XSS can use the key but cannot steal it.
 
 import { API_URL, apiFetch } from "@/lib/core/api";
 
@@ -195,7 +195,7 @@ export function getUser(): User | null {
   }
 }
 
-// Registry of in-memory caches tied to one session (NEAR client, Phala keys, model catalogue, system prompt). They are cleared on sign-out so the next account never reuses them. Kept here rather than imported by those modules, to avoid a dependency cycle.
+// Caches registered here are cleared on sign-out so the next account never reuses them. Kept here rather than imported by those modules, to avoid a dependency cycle.
 type SessionResetHandler = () => void;
 const sessionResetHandlers = new Set<SessionResetHandler>();
 

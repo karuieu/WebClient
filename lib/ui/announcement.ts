@@ -3,7 +3,7 @@ import { API_URL, apiFetch } from "@/lib/core/api";
 
 const DISMISSED_KEY = "karui_announcement_dismissed";
 
-export type AppAnnouncement = { title: string; message: string; link?: { label: string; url: string }; updatedAt: string };
+type AppAnnouncement = { title: string; message: string; link?: { label: string; url: string }; updatedAt: string };
 
 export function parseAnnouncement(body: unknown): AppAnnouncement | null {
   if (!body || typeof body !== "object") return null;

@@ -21,7 +21,6 @@ const PHALA_KMS = JSON.stringify({
   id: "3059301306072a8648ce3d020106082a8648ce3d030107034200048bf84f52911056474c207cb50b4e8010d984f8975ea57b8f0c8b17502181c283e93a68a9864ad19f629508cc699f125be3871ec2e26ab0597e5bca4e29b7425f",
 });
 
-// Hex offsets in a version 4 TDX quote.
 const TDX_V4_HEADER = /^0400[0-9a-f]{4}81000000/;
 const MRTD = [184 * 2, 232 * 2] as const;
 const RTMR0_TO_2 = [376 * 2, 520 * 2] as const;
@@ -31,7 +30,7 @@ const RUNTIME_EVENT_PREFIX = Uint8Array.of(0x01, 0x00, 0x00, 0x08);
 
 const encoder = new TextEncoder();
 
-export interface GatewayEvidence {
+interface GatewayEvidence {
   quote?: unknown;
   event_log?: unknown;
   app_compose?: unknown;

@@ -15,7 +15,7 @@ export interface FirstMessage {
 }
 
 /**
- * The first message of a chat that couldn't be created after its page was left. Kept in memory, so plaintext never
+ * Kept in memory, so plaintext never
  * touches the browser's disk, until /new puts it back into the composer.
  */
 let unsent: FirstMessage | null = null;

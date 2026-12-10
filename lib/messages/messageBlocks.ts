@@ -56,7 +56,7 @@ export function lastToolCallFailure(content: string): string | null {
 
 export const SEARCH_UNAVAILABLE_NOTICE_KIND = "search_unavailable";
 
-export type MessageStep =
+type MessageStep =
   | { kind: "thought"; text: string }
   | { kind: "search"; query: string; sources: { title: string; url: string }[] }
   | { kind: "page"; url: string; title: string; status: "ok" | "error"; card?: PageCard }

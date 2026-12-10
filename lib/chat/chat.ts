@@ -1,7 +1,4 @@
-/**
- * Chat API client. Content is encrypted in the browser; the server stores and returns ciphertext only.
- * The AES key never reaches the server.
- */
+// The AES key never reaches the server.
 
 import { getUser, requireAesKey } from "@/lib/account/session";
 import { decryptField, encryptField, fieldAad, messageAad } from "@/lib/account/crypto";
@@ -160,7 +157,7 @@ function modelTurns(messages: HistoryMessage[]): { turns: ChatTurn[]; ids: strin
   };
 }
 
-// History after the summary boundary. A summary whose boundary is missing describes a conversation no longer on screen, so it is dropped rather than sent.
+// A summary whose boundary is missing describes a conversation no longer on screen, so it is dropped rather than sent.
 async function sinceSummary(
   key: CryptoKey,
   chatId: string,
@@ -426,7 +423,7 @@ async function appendMessages(
     if (sealedPhotos.length === 0) return batch;
     const form = new FormData();
     form.append("batch", batch);
-    for (const { id, sealed } of sealedPhotos) form.append(id, new Blob([sealed as unknown as BlobPart]));
+    for (const { id, sealed } of sealedPhotos) form.append(id, new Blob([sealed]));
     return form;
   };
   const persist = async (): Promise<Message[]> => {
@@ -912,7 +909,7 @@ export async function getBillingStatus(signal?: AbortSignal): Promise<BillingSta
 }
 
 /** USD nanos per token, which reads as thousandths of a dollar per 1M tokens. */
-export interface TokenRates {
+interface TokenRates {
   input: number;
   cached_input: number;
   output: number;

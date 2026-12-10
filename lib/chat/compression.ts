@@ -1,4 +1,4 @@
-// Compresses older history into an encrypted summary in the browser; the backend cannot read the content and only keeps the pool counter.
+// The backend cannot read the summary and only keeps the pool counter.
 
 import { encryptField, fieldAad } from "@/lib/account/crypto";
 import { estimateTokens } from "@/lib/messages/context";
@@ -11,7 +11,7 @@ import { HttpError } from "@/lib/core/errors";
 // PRO threshold: a fraction of the context budget, kept below it so the summary can finish before the trimmer drops messages.
 const COMPRESSION_THRESHOLD = 0.7;
 
-// Absolute, not a fraction: Free's budget is far smaller. Keep this below the compression pool (billing.CompressionTokenLimit); above it the 429 arrives before compression can finish, switching it off on Free.
+// Absolute, not a fraction: Free's budget is far smaller. Keep this below the compression pool; above it the 429 arrives before compression can finish, switching it off on Free.
 const FREE_COMPRESSION_THRESHOLD_TOKENS = 55_000;
 
 // The most recent turns are never summarised: the model needs the last exchange verbatim.
@@ -22,7 +22,7 @@ const COMPRESSION_TARGET = 0.4;
 
 export type CompressionOutcome = "done" | "nothing" | "quota" | "unavailable";
 
-export interface CompressionCandidate {
+interface CompressionCandidate {
 
   toCompress: CompressionTurn[];
   lastIndex: number;

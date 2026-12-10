@@ -1,5 +1,4 @@
 
-// Pulls tags out of the stream as soon as they close: the title and brief of a first answer, the answer's memory note, and its calls.
 // Tokens that may be the start of a tag are held back until resolved.
 
 export const TITLE_OPEN = "<chat_title>";
@@ -10,7 +9,7 @@ export const MEMORY_NOTE_OPEN = "<memory_note>";
 export const MEMORY_NOTE_CLOSE = "</memory_note>";
 const TITLE_BLOCK_MAX_CHARS = 300;
 
-export function trailingTagPrefixLen(s: string, tag: string): number {
+function trailingTagPrefixLen(s: string, tag: string): number {
   const max = Math.min(s.length, tag.length - 1);
   for (let n = max; n > 0; n--) {
     if (s.endsWith(tag.slice(0, n))) return n;
@@ -110,7 +109,6 @@ export function stripMemoryNotes(text: string): string {
 
 export type CallTag = "search_query" | "fetch_url" | "read" | "connector_call";
 
-// Why a connector call was rejected before it could be read.
 export type CallProblem = "not_json" | "unfinished" | "too_long";
 
 export interface AnswerCall {

@@ -1,6 +1,4 @@
-// OAuth sign-in for MCP connectors, following the MCP authorization spec: protected resource metadata, PKCE, and a
-// client registered on the fly (DCR) or described by our client metadata document. Every request goes through the
-// connector's route, so the app's connect-src stays locked to our API. Apps that need Karui's client secret ('app')
+// Every request goes through the connector's route, so the app's connect-src stays locked to our API. Apps that need Karui's client secret ('app')
 // exchange codes where the secret is: in Karui's enclave (connectorRelay.ts).
 
 import { apiJSON } from "@/lib/core/api";
@@ -22,7 +20,7 @@ export type OAuthGrant = {
 };
 
 export const SIGN_IN_CHANNEL = "karui-connector-sign-in";
-export const CALLBACK_PATH = "/connectors/callback";
+const CALLBACK_PATH = "/connectors/callback";
 const CLIENT_METADATA_URL = "https://karui.eu/oauth/client.json";
 const SIGN_IN_TIMEOUT_MS = 10 * 60_000;
 const REFRESH_MARGIN_MS = 60_000;
@@ -61,7 +59,7 @@ const BOX_OAUTH = {
 
 type TokenReply = { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string; error?: string; error_description?: string };
 
-export type SignInRequest = {
+type SignInRequest = {
   name: string;
   serverUrl: string;
   route: ConnectorRoute;

@@ -4,7 +4,7 @@ export type ConnectorRoute = "browser" | "server";
 
 export type ConnectorCategory = "everyday" | "development" | "business";
 
-export type ConnectorAbility = { label: string; changes?: boolean };
+type ConnectorAbility = { label: string; changes?: boolean };
 
 export type ConnectorApp = "github" | "google" | "asana" | "hubspot" | "slack" | "microsoft" | "dropbox";
 

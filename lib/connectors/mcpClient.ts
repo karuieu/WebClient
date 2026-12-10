@@ -1,4 +1,3 @@
-// Minimal MCP client (Streamable HTTP). Requests go through the connector's route (connectorRelay.ts). Only initialize, tools/list, tools/call and resources/read are implemented.
 
 import { onSessionCleared } from "@/lib/account/session";
 import type { ConnectorRoute } from "@/lib/connectors/connectors";

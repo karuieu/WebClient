@@ -1,7 +1,7 @@
 import { onSessionCleared } from "@/lib/account/session";
 
 /**
- * Rescue drafts in module memory across client navigation after session expiry.   Hard reloads lose the
+ * Hard reloads lose the
  * draft; sessionStorage/localStorage would leave plaintext on disk after logout.
  */
 let rescuedDraft: string | null = null;

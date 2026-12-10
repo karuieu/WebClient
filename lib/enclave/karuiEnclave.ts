@@ -1,5 +1,5 @@
-// Calls Karui's own enclave. Before anything is sent the browser verifies the enclave's attestation (karuiAttestation.ts)
-// and from then on encrypts every call to the attested key (karuiChannel.ts). Our server passes the calls on and signs
+// The browser verifies the enclave's attestation (karuiAttestation.ts) before anything is sent, and encrypts every call
+// to the attested key (karuiChannel.ts). Our server passes the calls on and signs
 // which account is asking and what kind of call it allowed; it cannot read a call or its answer, and the enclave answers
 // each one once.
 
@@ -20,12 +20,12 @@ const NOT_OPENED_STATUS = 400;
 // Each kind of call has its own route, where our server applies that kind's plan and limits.
 const ROUTES = { session: "session", relay: "channel", token: "channel", search: "search", fetch: "fetch", image: "image" } as const;
 
-export type EnclaveMethod = keyof typeof ROUTES;
+type EnclaveMethod = keyof typeof ROUTES;
 
 type Call = { method: EnclaveMethod; session?: string; params?: unknown };
 type Result = { value?: unknown; error?: string };
 // The measurement is null only for a development enclave, whose evidence nobody signed.
-type Enclave = { key: Uint8Array; measurement: Uint8Array | null; checkedAt: Date; staleAfter: number; session: Promise<string> | null };
+type Enclave = { key: Uint8Array<ArrayBuffer>; measurement: Uint8Array | null; checkedAt: Date; staleAfter: number; session: Promise<string> | null };
 
 class EnclaveRestarted extends Error {}
 
@@ -50,7 +50,7 @@ onSessionCleared(() => {
   verifying = null;
 });
 
-async function revocationList(generation: string): Promise<Uint8Array> {
+async function revocationList(generation: string): Promise<Uint8Array<ArrayBuffer>> {
   const response = await apiFetch(`${API_URL}/api/enclave/revocations/${encodeURIComponent(generation)}`);
   if (!response.ok) throw new Error(`AMD's revocation list answered ${response.status}`);
   return new Uint8Array(await response.arrayBuffer());

@@ -131,7 +131,7 @@ export interface PhalaVerification {
   router: TinfoilRouter | null;
 }
 
-/** What this browser checked before sending to the model, checking it now if it hasn't yet. */
+/** Reuses what this browser already checked, and checks the rest now. */
 export async function phalaVerification(model: string): Promise<PhalaVerification> {
   const [gateway, route] = await Promise.all([getGatewayKey(), modelRoute(model)]);
   return {
@@ -165,7 +165,7 @@ async function verifyReceipt(response: Response, body: Uint8Array, sealed: Seale
   }
 }
 
-export type PhalaTurn = PhalaMessage;
+type PhalaTurn = PhalaMessage;
 
 interface SealedRequest extends SealedExchange {
   gateway: GatewayKey;
@@ -235,7 +235,7 @@ async function postSealed(
   return { response, sealed };
 }
 
-export interface PhalaStreamResult {
+interface PhalaStreamResult {
   text: string;
   provider: string;
   inputTokens: number;
@@ -246,8 +246,8 @@ export interface PhalaStreamResult {
 }
 
 /**
- * A function the model may call natively. Phala's E2EE leaves tool definitions and call names readable to everyone
- * on the way (spec §10.8), so a definition must be the same for every user and say nothing about them.
+ * Phala's E2EE leaves tool definitions and call names readable to everyone on the way (spec §10.8), so a
+ * definition must be the same for every user and say nothing about them.
  */
 export interface PhalaFunctionTool {
   type: "function";

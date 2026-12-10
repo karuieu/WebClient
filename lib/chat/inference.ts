@@ -1,5 +1,4 @@
-// Inference for the E2E path. The browser builds the whole request (prompt, memory, search results) and encrypts messages to the attested enclave of the turn's provider; the backend only proxies ciphertext.
-// The chat's own model answers and calls tools itself (answerTools.ts); the smaller helper model only merges memory notes (helperPhases.ts).
+// The backend only proxies ciphertext: the browser encrypts each message to the attested enclave of the turn's provider.
 
 import { getUser, onSessionCleared } from "@/lib/account/session";
 import { getArtifactsEnabled } from "@/lib/artifacts/artifacts";
@@ -107,7 +106,7 @@ export async function contextBudgetFor(modelId: string): Promise<number> {
   return contextBudget(getUser()?.tier ?? "free", catalog[modelId]?.contextWindow ?? 0, prompt);
 }
 
-export interface ModelInfo {
+interface ModelInfo {
   providerModelID: string;
   contextWindow: number;
 }
@@ -339,14 +338,14 @@ async function openImage(image: ModelImage): Promise<string> {
   });
 }
 
-export interface ModelTurn {
+interface ModelTurn {
   role: "user" | "assistant";
   content: string;
 
   images?: ModelImage[];
 }
 
-export interface E2EStreamResult {
+interface E2EStreamResult {
   // The answer with every block it put on screen (searches, files, skills, tools, memory) in stream order. Whoever saves the message saves exactly this.
   text: string;
   provider: string;
@@ -600,7 +599,6 @@ async function streamAnswer(opts: E2EStreamOptions, turn: AnswerTurn, onToken: (
   const memory: { note?: MemoryWriteRequest } = {};
   let answerComplete = false;
   let pendingText = "";
-  // Blocks go on screen and into the saved answer, in stream order.
   const emit = (block: string) => {
     total.text += block;
     onToken(block);

@@ -1,18 +1,14 @@
-/**
- * PowerPoint from the deck as the browser lays it out. Each text block becomes a text box where it sits, with its
- * colours, size and font, so the slides stay editable; boxes with a fill or border become shapes. It all runs in the
- * browser: the deck is rendered in a hidden frame without scripts, and nothing is sent anywhere.
- */
+// The deck is rendered in a hidden frame without scripts, and nothing is sent anywhere.
 
 import { SLIDE_WIDTH, downloadBlob, fileName, slidesDocument, slidesHeight, slideCount } from "@/lib/artifacts/artifacts";
 import { waitForSlideLayout } from "@/lib/artifacts/slideLayout";
 
 export type Box = { x: number; y: number; w: number; h: number };
 export type Run = { text: string; bold: boolean; italic: boolean; color: string };
-export type Paragraph = { runs: Run[]; bullet?: "bullet" | "number"; indentLevel?: number };
-export type TextStyle = { fontFace: string; fontSize: number; align: "left" | "center" | "right"; lineSpacingMultiple: number };
-export type Fill = { color: string; transparency: number };
-export type SlideItem =
+type Paragraph = { runs: Run[]; bullet?: "bullet" | "number"; indentLevel?: number };
+type TextStyle = { fontFace: string; fontSize: number; align: "left" | "center" | "right"; lineSpacingMultiple: number };
+type Fill = { color: string; transparency: number };
+type SlideItem =
   | { kind: "shape"; box: Box; fill: Fill | null; line: { color: string; width: number } | null; radius: number }
   | { kind: "image"; box: Box; data: string }
   | { kind: "text"; box: Box; paragraphs: Paragraph[]; style: TextStyle };
