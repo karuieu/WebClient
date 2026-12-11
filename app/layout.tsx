@@ -12,6 +12,8 @@ import "@/app/kit.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
+  // Search results should show the landing page on www; the app's sign-in and reset pages only add duplicates.
+  robots: { index: false, follow: true },
   title: "Karui · Private AI",
   description:
     "Multi-model AI chat where everything stored is encrypted in your browser. The server only ever holds ciphertext. Honest about the one moment it can't be: inference.",
