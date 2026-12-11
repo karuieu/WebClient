@@ -94,6 +94,7 @@ export interface PhalaMessage {
   content: unknown;
   tool_calls?: PhalaToolCall[];
   tool_call_id?: string;
+  reasoning_content?: string;
 }
 
 interface PhalaRequest {
@@ -126,10 +127,12 @@ export async function sealExchange(gatewayKey: string, request: PhalaRequest): P
   const sealField = (plaintext: string, field: string): Promise<string> =>
     seal(gateway, encoder.encode(plaintext), aad("request", { field }), secret, FIELD_INFO);
   // A call's name and id stay readable (spec §10.8); its arguments are sealed as the string itself, under the call's position.
+  // The gateway opens reasoning_content the same way (measured 2026-12-11; the spec does not list the field).
   const messages = await Promise.all(
-    request.messages.map(async ({ role, content, tool_calls, tool_call_id }, m) => ({
+    request.messages.map(async ({ role, content, tool_calls, tool_call_id, reasoning_content }, m) => ({
       role,
       content: await sealField(JSON.stringify(content), `messages.${m}.content`),
+      ...(reasoning_content !== undefined && { reasoning_content: await sealField(reasoning_content, `messages.${m}.reasoning_content`) }),
       ...(tool_calls && {
         tool_calls: await Promise.all(
           tool_calls.map(async (call, t) => ({
