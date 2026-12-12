@@ -39,7 +39,7 @@ import { HELPER_PROVIDER, PROVIDERS, getProviderSettings, setProviderSettings, t
 import { HELPER_MODEL, modelFacts, TIER_NAMES } from "@/lib/models/catalog";
 import {
   getMemorySettings,
-  getPendingMemoryChats,
+  countPendingMemoryFlags,
   isMemoryRefreshRunning,
   refreshMemory,
   setMemorySettings,
@@ -229,8 +229,8 @@ function MemorySection({ onOpenFiles }: { onOpenFiles: () => void }) {
 
   const loadPending = React.useCallback(
     () =>
-      getPendingMemoryChats()
-        .then((rows) => setPending(rows.filter((r) => !r.project_id).reduce((n, r) => n + r.unprocessed_user_messages, 0)))
+      countPendingMemoryFlags()
+        .then(setPending)
         .catch(() => setPending(undefined)),
     [],
   );

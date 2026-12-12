@@ -8,7 +8,8 @@ import { ArrowUpRight, X } from "@/components/kit/icons";
 import { Sheet } from "@/components/kit/Sheet";
 import { useMediaQuery } from "@/components/kit/useMounted";
 
-export type Announcement = { title: string; message: string; link?: { label: string; url: string } };
+/** With an `action`, closing reads "Later" and the action is the main button. */
+export type Announcement = { title: string; message: string; link?: { label: string; url: string }; action?: { label: string; onSelect: () => void } };
 
 export function AnnouncementBanner({ announcement, open, onDismiss }: { announcement: Announcement; open: boolean; onDismiss: () => void }): React.JSX.Element {
   const phone = useMediaQuery("(max-width: 639px)");
@@ -25,7 +26,23 @@ export function AnnouncementBanner({ announcement, open, onDismiss }: { announce
       <ArrowUpRight className="size-4" />
     </ButtonLink>
   );
-  const gotIt = (
+  const action = announcement.action;
+  const gotIt = action ? (
+    <>
+      <Button size="lg" variant="secondary" onClick={dismiss}>
+        Later
+      </Button>
+      <Button
+        size="lg"
+        onClick={() => {
+          dismiss();
+          action.onSelect();
+        }}
+      >
+        {action.label}
+      </Button>
+    </>
+  ) : (
     <Button size="lg" onClick={dismiss}>
       Got it
     </Button>

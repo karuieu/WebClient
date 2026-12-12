@@ -14,7 +14,7 @@ import { cx } from "@/lib/ui/cx";
 import { PAGE_ACTION, PageActions } from "@/components/app/PageActions";
 import { Group, LIST_FRAME, Row, SectionIntro } from "@/components/app/settings/Layout";
 
-type MemoryPrefs = { enabled: boolean; interval: number; auto: boolean; liveWrites: boolean };
+type MemoryPrefs = { enabled: boolean; flagsPerPass: number; liveWrites: boolean };
 /** `undecryptable`: saved in a form this device can't open (usually an older format); the text fields are empty. */
 export type MemoryFileItem = { id: string; name: string; description: string; content: string; undecryptable?: boolean };
 export type MemoryCategoryItem = { id: string; name: string; files: MemoryFileItem[]; undecryptable?: boolean };
@@ -47,6 +47,8 @@ type MemoryFilesProps = {
   onTurnOn: () => void;
   /** Starts a chat where Karui writes down what the user tells it. */
   onTalkWithKarui: () => void;
+  /** Offered once: memory saved under the old rules can be rewritten under the new ones. */
+  layoutUpdate?: { running: boolean; onRun: () => void } | null;
 };
 
 const spring = { type: "spring", bounce: 0, duration: 0.35 } as const;
@@ -315,13 +317,9 @@ export function MemorySettings({ prefs, onPrefs, pending, refreshing, onRefresh,
             control={<Switch checked={prefs.liveWrites} onChange={(v) => onPrefs({ liveWrites: v })} label="Save when I ask" disabled={off} />}
           />
           <Row
-            label="Organise automatically"
-            description={`Tidies memory in the background after every ${prefs.interval} messages.`}
-            control={<Switch checked={prefs.auto} onChange={(v) => onPrefs({ auto: v })} label="Organise automatically" disabled={off} />}
-          />
-          <Row
-            label="Messages between passes"
-            control={<Stepper label="messages between passes" value={prefs.interval} min={1} max={100} onChange={(v) => onPrefs({ interval: v })} />}
+            label="Organise after"
+            description="Chats flag facts worth keeping. Memory is organised once this many are waiting."
+            control={<Stepper label="flagged facts before organising" value={prefs.flagsPerPass} min={1} max={20} onChange={(v) => onPrefs({ flagsPerPass: v })} />}
           />
           <Row
             label="Organise now"
@@ -329,9 +327,9 @@ export function MemorySettings({ prefs, onPrefs, pending, refreshing, onRefresh,
               refreshing
                 ? refreshing.total
                   ? `Working through batch ${refreshing.batch} of ${refreshing.total}…`
-                  : "Checking for new messages…"
+                  : "Checking for flagged facts…"
                 : pending
-                  ? `${pending} new ${pending === 1 ? "message" : "messages"} to look at.`
+                  ? `${pending} flagged ${pending === 1 ? "fact" : "facts"} waiting.`
                   : "Everything is up to date."
             }
             control={
@@ -518,7 +516,7 @@ function Category({ category, actions, isTaken }: { category: MemoryCategoryItem
 }
 
 /** Workspace → Memory: the categories and files ordinary chats read from. */
-export function MemoryFiles({ categories, actions, off, onTurnOn, onTalkWithKarui }: MemoryFilesProps): React.JSX.Element {
+export function MemoryFiles({ categories, actions, off, onTurnOn, onTalkWithKarui, layoutUpdate }: MemoryFilesProps): React.JSX.Element {
   const [adding, setAdding] = React.useState(false);
   const isTaken = (name: string) => !!categories?.some((c) => c.name.trim().toLowerCase() === name.toLowerCase());
 
@@ -550,6 +548,16 @@ export function MemoryFiles({ categories, actions, off, onTurnOn, onTalkWithKaru
           <span className="text-[14.5px] tracking-[-0.01em]">Memory is off</span>
           <Button variant="secondary" onClick={onTurnOn}>
             Turn on
+          </Button>
+        </div>
+      )}
+
+      {layoutUpdate && (
+        <div className="mb-8 flex items-center justify-between gap-3 rounded-2xl border border-line-strong py-2.5 pl-4 pr-2.5">
+          <span className="text-[14.5px] tracking-[-0.01em]">Memory got an update. Update yours to match.</span>
+          <Button variant="secondary" onClick={layoutUpdate.onRun} disabled={layoutUpdate.running} aria-busy={layoutUpdate.running || undefined}>
+            {layoutUpdate.running ? <Spinner className="size-3.5" /> : null}
+            {layoutUpdate.running ? "Updating" : "Update it"}
           </Button>
         </div>
       )}
