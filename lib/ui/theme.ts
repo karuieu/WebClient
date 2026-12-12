@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { THEME_STORAGE_KEY as STORAGE_KEY } from "@/lib/ui/themeScript";
+import { LIGHT_QUERY, THEME_STORAGE_KEY as STORAGE_KEY } from "@/lib/ui/themeScript";
 
 export { themeScript } from "@/lib/ui/themeScript";
 
@@ -9,21 +9,21 @@ export type Theme = "light" | "dark";
 export type ThemePreference = Theme | "system";
 
 export function readTheme(): Theme {
-  if (typeof document === "undefined") return "light";
+  if (typeof document === "undefined") return "dark";
   return document.documentElement.classList.contains("dark") ? "dark" : "light";
 }
 
-function readStored(): Theme | null {
+function readStored(): ThemePreference {
   try {
     const v = localStorage.getItem(STORAGE_KEY);
-    return v === "dark" || v === "light" ? v : null;
+    return v === "light" || v === "system" ? v : "dark";
   } catch {
-    return null;
+    return "dark";
   }
 }
 
 function systemTheme(): Theme {
-  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return window.matchMedia(LIGHT_QUERY).matches ? "light" : "dark";
 }
 
 export function useTheme(): {
@@ -32,21 +32,21 @@ export function useTheme(): {
   preference: ThemePreference;
   setPreference: (next: ThemePreference) => void;
 } {
-  const [theme, setThemeState] = React.useState<Theme>("light");
-  const [preference, setPreferenceState] = React.useState<ThemePreference>("system");
+  const [theme, setThemeState] = React.useState<Theme>("dark");
+  const [preference, setPreferenceState] = React.useState<ThemePreference>("dark");
 
   React.useEffect(() => {
     setThemeState(readTheme());
-    setPreferenceState(readStored() ?? "system");
+    setPreferenceState(readStored());
     const mo = new MutationObserver(() => {
       setThemeState(readTheme());
-      setPreferenceState(readStored() ?? "system");
+      setPreferenceState(readStored());
     });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const mq = window.matchMedia(LIGHT_QUERY);
     const onSystem = (e: MediaQueryListEvent) => {
-      if (!readStored()) document.documentElement.classList.toggle("dark", e.matches);
+      if (readStored() === "system") document.documentElement.classList.toggle("dark", !e.matches);
     };
     mq.addEventListener("change", onSystem);
     return () => {
@@ -57,8 +57,7 @@ export function useTheme(): {
 
   const setPreference = React.useCallback((next: ThemePreference) => {
     try {
-      if (next === "system") localStorage.removeItem(STORAGE_KEY);
-      else localStorage.setItem(STORAGE_KEY, next);
+      localStorage.setItem(STORAGE_KEY, next);
     } catch {}
     const resolved = next === "system" ? systemTheme() : next;
     document.documentElement.classList.toggle("dark", resolved === "dark");
