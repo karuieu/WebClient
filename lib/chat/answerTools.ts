@@ -190,12 +190,20 @@ const CONNECTOR_RULES =
   "When a tool description points to a resource by URI (for example notion://…), read it with that app's read_resource tool, not <fetch_url>. " +
   `Call a tool only when the latest message needs data or an action from that app, up to ${MAX_CONNECTOR_CALLS} calls per answer.`;
 
-const MEMORY_NOTE_RULES = `If the latest message contains a durable fact about the user (identity, preferences, expertise, ongoing projects or goals, constraints, tools), end your reply with a note for their long-term memory, after everything else:
+export type MemoryNotes = "personal" | "project" | null;
+
+const NOTE_FACTS: Record<NonNullable<MemoryNotes>, string> = {
+  personal: "a durable fact about the user (identity, preferences, expertise, ongoing projects or goals, constraints, tools)",
+  project: "a durable fact for this project (a decision, requirement, deadline or source, or how the user wants this work done)",
+};
+
+const memoryNoteRules = (scope: NonNullable<MemoryNotes>): string => `If the latest message contains ${NOTE_FACTS[scope]}, end your reply with a note for long-term memory, after everything else:
 <memory_note>{"file":null,"explicit":false,"note":"The user …"}</memory_note>
 - file: the id of the memory file where the fact belongs, from <memory_index>; null when no file fits.
 - explicit: true ONLY when the user directly asks to remember, save or note something ("remember that…", "zapamiętaj…", "note that…"). A fact merely mentioned in passing is NOT explicit.
-- note: the fact itself, one sentence, third person.
-The user doesn't see the note: the app saves or proposes it and shows the result. Don't describe the note or how saving works in your reply; when the user asked you to remember something, a short confirmation is enough. At most one note per reply. Never note small talk, one-off trivia, secrets, passwords or API keys. Most messages need no note.`;
+- note: the fact itself, one sentence, third person, taken from what the user said rather than from your reply.
+A fact is something the user states about themselves or their work. What they ask about is not: "how do I get X" doesn't mean the user uses or wants X, so it needs no note.
+The user doesn't see the note: the app saves or proposes it and shows the result. Don't describe the note or how saving works in your reply; when the user asked you to remember something, a short confirmation is enough. At most one note per reply. Skip a fact the memory you were given already holds. Never note small talk, one-off trivia, secrets, passwords or API keys. Most messages need no note.`;
 
 function indexBlocks(index: ContextIndex): string[] {
   return [
@@ -210,7 +218,7 @@ function indexBlocks(index: ContextIndex): string[] {
 }
 
 // Stable within a turn, so it sits above the loaded context in the prompt.
-export function answerToolsBlock(index: ContextIndex, connectorTools: Map<string, ConnectorTool>, memoryNotes: boolean): string {
+export function answerToolsBlock(index: ContextIndex, connectorTools: Map<string, ConnectorTool>, memoryNotes: MemoryNotes): string {
   const hasIndex = index.memory.length + index.library.length + index.skills.length + index.chat.length + (index.artifactVersions?.length ?? 0) > 0;
   const rules = [
     hasIndex ? READ_RULES : "",
@@ -220,7 +228,7 @@ export function answerToolsBlock(index: ContextIndex, connectorTools: Map<string
     index.chat.length > 0 ? CHAT_FILE_RULES : "",
     index.artifactVersions?.length ? ARTIFACT_VERSION_RULES : "",
     connectorTools.size > 0 ? CONNECTOR_RULES : "",
-    memoryNotes ? MEMORY_NOTE_RULES : "",
+    memoryNotes ? memoryNoteRules(memoryNotes) : "",
   ].filter(Boolean);
   if (rules.length === 0) return "";
   const connectors = connectorTools.size > 0 ? `<connector_tools>${JSON.stringify([...connectorTools.values()].map((t) => t.definition))}</connector_tools>` : "";

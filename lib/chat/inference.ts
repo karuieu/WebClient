@@ -406,8 +406,10 @@ async function resolveMemoryWrite(opts: E2EStreamOptions, model: HelperModel, re
   if (!request) return "";
 
   const file = request.fileId ? opts.memoryFiles.find((f) => f.id === request.fileId && !f.readOnly) : undefined;
-  if (!file) {
-    return encodeMemoryWriteBlock({ action: "proposal", file_id: null, category: null, file: null, text: request.note });
+  // Anything but a direct request saved now is a flag for the organising pass, which sees the whole tree.
+  if (!file || !request.explicit || !opts.applyMemoryEdit) {
+    const target = file ? { file_id: file.id, category: file.category, file: file.name } : { file_id: null, category: null, file: null };
+    return encodeMemoryWriteBlock({ action: "proposal", ...target, text: request.note });
   }
 
   let decision;
@@ -423,11 +425,9 @@ async function resolveMemoryWrite(opts: E2EStreamOptions, model: HelperModel, re
   const target = { file_id: file.id, category: file.category, file: file.name };
 
   if (decision.kind === "edit") {
-    const saved = opts.applyMemoryEdit
-      ? await opts
-          .applyMemoryEdit({ fileId: file.id, name: file.name, description: decision.description, content: decision.content, updatedAt: file.updatedAt })
-          .catch(() => false)
-      : false;
+    const saved = await opts
+      .applyMemoryEdit({ fileId: file.id, name: file.name, description: decision.description, content: decision.content, updatedAt: file.updatedAt })
+      .catch(() => false);
     if (saved) return encodeMemoryWriteBlock({ action: "edit", ...target, text: decision.summary });
     return encodeMemoryWriteBlock({ action: "proposal", ...target, text: request.note });
   }
@@ -472,7 +472,7 @@ export async function streamE2EChat(
     artifactVersions: artifacts.versions,
   };
   const aliases = contextAliases(index);
-  const toolsBlock = answerToolsBlock(index, connectorTools, Boolean(opts.memoryWrites));
+  const toolsBlock = answerToolsBlock(index, connectorTools, opts.memoryWrites ? (opts.project ? "project" : "personal") : null);
 
   const libraryContents = new Map<string, string>();
   const attemptedFiles = new Set<string>();

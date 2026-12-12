@@ -495,7 +495,7 @@ async function projectTurn(chat: Chat | null): Promise<ProjectTurn | null> {
         ...you.map((f) => ({ ...f, category: "You", readOnly: true })),
         ...memory.map((f) => ({ id: f.id, category: "Memory", name: f.name, description: f.description, content: f.content, updatedAt: f.updated_at })),
       ],
-      memoryWrites: settings.memory && getMemorySettings().liveWrites,
+      memoryWrites: settings.memory,
       applyMemoryEdit: applyProjectMemoryEdit(projectId),
       project: {
         files: listing.files.map((f) => ({ id: f.id, path: f.path, size: f.size, preview: f.preview })),
@@ -543,16 +543,19 @@ async function loadTurnContext(key: CryptoKey, chatId: string, model: ModelType,
   const customInstructions = getCustomInstructionsContext();
   const chatMeta = forcedSkill ? getChat(chatId) : getChat(chatId).catch(() => null);
   const inProject = chatMeta.then(projectTurn);
-  const [modelInfo, since, project, memoryFiles, skills, instructions, artifacts] = await Promise.all([
+  const ownMemory = chatMeta.then(usesOwnMemory, () => false);
+  const [modelInfo, since, project, memoryFiles, usesMemory, skills, instructions, artifacts] = await Promise.all([
     availableModelInfo(model, requireProvider(model)),
     chatMeta.then((chat) => sinceSummary(key, chatId, chat, history)),
     inProject,
-    getMemoryFilesForChat(chatMeta.then(usesOwnMemory, () => false)),
+    getMemoryFilesForChat(ownMemory),
+    ownMemory,
     getSkillsForChat(inProject.then((p) => p?.skillIds), forcedSkill ? "required" : "optional"),
     customInstructions,
     referencedArtifacts,
   ]);
-  return { modelInfo, since, inProject: project, memoryFiles: project ? project.memoryFiles : memoryFiles, skills, customInstructions: instructions, artifacts };
+  const ownMemoryWrites = usesMemory && getMemorySettings().enabled;
+  return { modelInfo, since, inProject: project, memoryFiles: project ? project.memoryFiles : memoryFiles, ownMemoryWrites, skills, customInstructions: instructions, artifacts };
 }
 
 type TurnContext = Pick<
@@ -612,7 +615,6 @@ async function streamTurn(
       webSearch,
       reasoningEffort,
       onActivity,
-      applyMemoryEdit: ctx.applyMemoryEdit ?? applyLiveMemoryEdit,
     },
     emitToken
   );
@@ -653,7 +655,7 @@ export async function sendMessage(
   selectedArtifacts?: ArtifactReference[],
 ): Promise<Message[]> {
   const key = await requireAesKey();
-  const { modelInfo, since, inProject, memoryFiles, skills, customInstructions, artifacts } = await loadTurnContext(key, chatId, model, history, forcedSkill, selectedArtifacts);
+  const { modelInfo, since, inProject, memoryFiles, ownMemoryWrites, skills, customInstructions, artifacts } = await loadTurnContext(key, chatId, model, history, forcedSkill, selectedArtifacts);
   const ctx: TurnContext = {
     modelInfo,
     displayName: getUser()?.display_name ?? "",
@@ -663,8 +665,8 @@ export async function sendMessage(
     skills,
     ...(forcedSkill ? { forcedSkill } : {}),
     customInstructions,
-    memoryWrites: inProject ? inProject.memoryWrites : getMemorySettings().liveWrites,
-    applyMemoryEdit: inProject?.applyMemoryEdit,
+    memoryWrites: inProject ? inProject.memoryWrites : ownMemoryWrites,
+    ...(getMemorySettings().liveWrites ? { applyMemoryEdit: inProject ? inProject.applyMemoryEdit : applyLiveMemoryEdit } : {}),
     project: inProject?.project,
     chatFiles: inProject ? undefined : chatFileIndex(history),
     ...(artifacts.length ? { referencedArtifacts: artifacts } : {}),

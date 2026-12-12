@@ -300,20 +300,72 @@ export async function decideMemoryWrite(
   return parseMemoryWriteDecision(toolCalls, file, request);
 }
 
-// Organising pass: the model reads recent transcripts and the whole memory tree, and returns create/update operations. The browser applies them and encrypts each field, so the server only receives ciphertext.
+// Organising pass: the model reads the facts the chat model flagged and the whole memory tree, and returns create/update operations. The browser applies them and encrypts each field, so the server only receives ciphertext.
 
-const MEMORY_ORGANIZE_PROMPT = `You maintain the user's long-term memory for Karui, organized as CATEGORIES containing FILES (e.g. category "You" → file "Profile"; category "Topics" → file "Homelab"). You'll see the current tree (category names; per file: id, name, description, content) and transcripts of recent conversations. Call apply_memory_changes with files to create or update.
+const MEMORY_LAYOUT_RULES = `Where each fact goes:
+- Facts about the person (name, age, where they live, languages, job, company, studies, family) go in the profile file, normally "Profile" in "You". Never give one of them a file of its own.
+- How the user wants answers (tone, length, format, language) goes in one file in "You".
+- Every other subject gets one file: a project, a hobby, a field the user works in, the tools they use. Add to the file on that subject when there is one.
+- A new file goes in the category that fits it. Create a category only when none fits, named with one or two plain words for a kind of subject, such as "Projects", "Hobbies" or "Work". A category is for a kind of subject that can hold several files, never for a single fact.
 
-Rules:
-- Write content in Markdown, third person ("The user ..."), under ~150 lines per file.
-- Prefer UPDATING an existing file (pass its file_id) over creating a near-duplicate.
-- Only create a new category when no existing one fits — categories are free-form, invent them as needed.
-- Each file covers ONE coherent topic; description is a short one-line summary used later to decide whether to read it.
-- Record durable facts only: identity, preferences, expertise, ongoing projects/goals, constraints, tools/languages, formatting preferences. Never record one-off trivia, small talk, secrets, passwords, API keys, or verbatim messages.
-- If nothing worth remembering changed, call apply_memory_changes with an empty operations array.
-- Only create_file / update_file are available — no delete/rename.
-- Lines starting with "${MEMORY_WRITE_LABEL_PROPOSAL}" are suggestions noted mid-conversation but NOT saved. Treat them as hints: check each against the conversation and apply it only if it is durable and not already in the tree.
-- Lines starting with "${MEMORY_WRITE_LABEL_EDIT}" were already saved at the time — the tree reflects them. Do not record them again.`;
+How to write a file:
+- name: the subject itself in one to three words, such as "Tuino", "Music production" or "Tech stack". Never join two subjects with "&" or "and".
+- description: one line that says what the file holds, specific enough to pick it out for a question, such as "Tuino, the personal agent app the user is building: goal, stack, status". Don't start it with "Information about", "Details about" or "User's".
+- content: Markdown bullets, one fact per bullet, third person ("The user …"). Give a fact that will go stale its month, such as "(as of December 2026)". Under ~150 lines.`;
+
+const MEMORY_ORGANIZE_PROMPT = `You keep the user's long-term memory in Karui. Memory is a set of categories (folders) holding files, and each file covers one subject. During recent conversations the assistant flagged facts worth keeping. Each flagged fact comes with the user's message it was taken from and, when the assistant picked one, the file it suggested. You also see the current tree: category names and, per file, its id, name, description and content. Save the facts that hold up by calling apply_memory_changes.
+
+Which facts to save:
+- Save a fact only when the user's own message supports it and it will still be true and useful in later conversations. Skip one-off requests, guesses about the user, small talk, secrets, passwords and API keys.
+- A question is not a fact about the user. When user_said only asks about something ("how do I get X"), skip the fact, even if it says the user wants or is interested in X.
+- Skip a fact the tree already holds. When a fact changes an old one, rewrite the old one instead of keeping both.
+- The suggested file is a hint. Ignore it when another file fits better.
+
+${MEMORY_LAYOUT_RULES}
+- update_file replaces the whole file: keep every fact already in it.
+
+Only create_file and update_file exist. If no fact holds up, call apply_memory_changes with an empty operations array.`;
+
+const MEMORY_REWRITE_PROMPT = `You reorganise the user's long-term memory in Karui. Memory is a set of categories (folders) holding files, and each file covers one subject. You see the current tree: category names and, per file, its name, description and content. It was built under older rules, so facts may sit in the wrong place, under odd names, or twice. Call rewrite_memory with the complete new tree.
+
+- Every fact in the current tree must appear in the new tree. Merge duplicates into one, keep the newer of two facts that contradict each other, and drop nothing else.
+- The one exception is an entry that only records something the user once asked about or "expressed interest in obtaining", such as a single piece of software. That is a question, not a fact about the user: drop it.
+- Keep a category or file as it is when it already follows the rules below.
+
+${MEMORY_LAYOUT_RULES}`;
+
+const REWRITE_MEMORY_TOOL = {
+  name: "rewrite_memory",
+  description: "The complete reorganised memory tree.",
+  parameters: {
+    type: "object",
+    properties: {
+      categories: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            name: { type: "string" },
+            files: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  name: { type: "string" },
+                  description: { type: "string" },
+                  content: { type: "string", description: "Markdown, third person." },
+                },
+                required: ["name", "description", "content"],
+              },
+            },
+          },
+          required: ["name", "files"],
+        },
+      },
+    },
+    required: ["categories"],
+  },
+};
 
 const APPLY_MEMORY_CHANGES_TOOL = {
   name: "apply_memory_changes",
@@ -353,6 +405,25 @@ const APPLY_MEMORY_CHANGES_TOOL = {
 
 export const MEMORY_TRANSCRIPT_MAX_CHARS = 120_000;
 const MEMORY_TREE_MAX_CHARS = 80_000;
+const FLAG_SAID_MAX_CHARS = 600;
+
+// A fact the chat model flagged in a <memory_note>, with the user message it came from.
+export interface MemoryFlag {
+  fact: string;
+  suggestedFile: string | null;
+  said: string;
+}
+
+function flagsBlock(flags: MemoryFlag[]): string {
+  const lines = flags.map((flag) =>
+    JSON.stringify({
+      fact: flag.fact,
+      ...(flag.suggestedFile ? { suggested_file: flag.suggestedFile } : {}),
+      user_said: flag.said.length > FLAG_SAID_MAX_CHARS ? `${flag.said.slice(0, FLAG_SAID_MAX_CHARS)} […]` : flag.said,
+    }).replace(/</g, "\\u003c")
+  );
+  return `<flagged_facts>\n${lines.join("\n")}\n</flagged_facts>`;
+}
 
 interface MemoryTreeFile {
   fileId: string;
@@ -440,17 +511,13 @@ function parseMemoryOperations(calls: ToolCall[]): MemoryOperation[] {
 export async function organizeMemoryE2E(
   provider: ProviderId,
   tree: MemoryTreeCategory[],
-  transcript: string
+  flags: MemoryFlag[]
 ): Promise<MemoryOperation[]> {
   const helper = await helperModel(provider);
   if (!helper) {
     throw new Error("The selected provider has no model for organizing memory");
   }
 
-  const clipped =
-    transcript.length > MEMORY_TRANSCRIPT_MAX_CHARS
-      ? transcript.slice(0, MEMORY_TRANSCRIPT_MAX_CHARS)
-      : transcript;
   const { block: treeBlock, shown } = serializeMemoryTree(tree);
 
   const { toolCalls } = await complete(
@@ -462,7 +529,7 @@ export async function organizeMemoryE2E(
       },
       {
         role: "user",
-        content: `${treeBlock}\n\n<recent_conversations>\n${clipped}\n</recent_conversations>\n\nUpdate memory via apply_memory_changes.`,
+        content: `${treeBlock}\n\n${flagsBlock(flags)}\n\nSave what holds up via apply_memory_changes.`,
       },
     ],
     [APPLY_MEMORY_CHANGES_TOOL]
@@ -471,7 +538,67 @@ export async function organizeMemoryE2E(
   return parseMemoryOperations(toolCalls).filter((op) => op.action !== "update_file" || shown.has(op.file_id ?? ""));
 }
 
-const PROJECT_MEMORY_ORGANIZE_PROMPT = `You maintain the memory of one PROJECT in Karui: a set of files the project's chats read before answering. You'll see the project's name and goal, its current memory files (id, name, description, content) and transcripts of recent conversations from this project. Call apply_memory_changes with files to create or update (use category "Memory" for new files), and set_chat_briefs with one line per conversation.
+export interface RewrittenCategory {
+  name: string;
+  files: { name: string; description: string; content: string }[];
+}
+
+// A rewrite that keeps less than this share of the text it replaces has dropped facts, and nothing is changed.
+const REWRITE_MIN_KEPT_RATIO = 0.6;
+
+// `replaced` holds the files the model saw in full. Only those may go: one too long to show is kept as it is.
+export async function rewriteMemoryE2E(
+  provider: ProviderId,
+  tree: MemoryTreeCategory[]
+): Promise<{ categories: RewrittenCategory[]; replaced: Set<string> }> {
+  const helper = await helperModel(provider);
+  if (!helper) throw new Error("The selected provider has no model for organizing memory");
+
+  const { block: treeBlock, shown } = serializeMemoryTree(tree);
+  const { toolCalls } = await complete(
+    helper,
+    [
+      { role: "system", content: `${MEMORY_REWRITE_PROMPT}\n\n<current_datetime>${new Date().toUTCString()}</current_datetime>` },
+      { role: "user", content: `${treeBlock}\n\nReturn the reorganised tree via rewrite_memory.` },
+    ],
+    [REWRITE_MEMORY_TOOL]
+  );
+
+  const categories = parseRewrittenTree(toolCalls);
+  const before = tree.flatMap((c) => c.files).filter((f) => shown.has(f.fileId)).reduce((n, f) => n + f.content.trim().length, 0);
+  const after = categories.flatMap((c) => c.files).reduce((n, f) => n + f.content.trim().length, 0);
+  if (categories.length === 0 || after < before * REWRITE_MIN_KEPT_RATIO) {
+    throw new Error("The update would have lost part of your memory, so nothing was changed. Try again.");
+  }
+  return { categories, replaced: shown };
+}
+
+function parseRewrittenTree(calls: ToolCall[]): RewrittenCategory[] {
+  const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  for (const call of calls) {
+    if (call.name !== REWRITE_MEMORY_TOOL.name) continue;
+    let parsed: { categories?: unknown };
+    try {
+      parsed = JSON.parse(call.arguments) as { categories?: unknown };
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(parsed.categories)) continue;
+    const categories: RewrittenCategory[] = [];
+    for (const raw of parsed.categories as { name?: unknown; files?: unknown }[]) {
+      const name = text(raw?.name);
+      if (!name || !Array.isArray(raw.files)) continue;
+      const files = (raw.files as { name?: unknown; description?: unknown; content?: unknown }[])
+        .map((f) => ({ name: text(f?.name), description: text(f?.description), content: text(f?.content) }))
+        .filter((f) => f.name && f.content);
+      if (files.length > 0) categories.push({ name, files });
+    }
+    return categories;
+  }
+  return [];
+}
+
+const PROJECT_MEMORY_ORGANIZE_PROMPT =`You maintain the memory of one PROJECT in Karui: a set of files the project's chats read before answering. You'll see the project's name and goal, its current memory files (id, name, description, content) and transcripts of recent conversations from this project. Call apply_memory_changes with files to create or update (use category "Memory" for new files), and set_chat_briefs with one line per conversation.
 
 Rules:
 - Record what matters for this project's work: decisions, deadlines, requirements, sources, people involved, open questions, how the user wants this work done. Not general facts about the user.

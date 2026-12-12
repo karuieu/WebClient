@@ -37,6 +37,10 @@ export function parseMemoryWriteBlock(inner: string): MemoryWriteBlock | null {
   };
 }
 
+export function memoryWriteBlocks(content: string): MemoryWriteBlock[] {
+  return [...content.matchAll(BLOCK_PATTERN)].flatMap((match) => parseMemoryWriteBlock(match[1]) ?? []);
+}
+
 export function stripMemoryWriteBlocks(content: string): string {
   return content.replace(BLOCK_PATTERN, "");
 }

@@ -182,7 +182,7 @@ export function startSendStream(opts: {
       state.discarded = opts.discard ?? [];
       // Notify the sidebar even when the chat window is unmounted.
       window.dispatchEvent(new CustomEvent("karui-reload-chats"));
-      if (!signal.aborted) void maybeAutoMemory(setChatBrief);
+      if (!signal.aborted) void maybeAutoMemory(chatId, saved.find((message) => message.role === "assistant")?.content ?? "", setChatBrief);
     } catch (error) {
       state.phase = "error";
       state.error = error;

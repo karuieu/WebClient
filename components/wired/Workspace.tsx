@@ -20,9 +20,11 @@ import {
   deleteMemoryFile,
   getMemorySettings,
   getMemoryTree,
+  needsMemoryLayoutUpdate,
   renameMemoryCategory,
   setMemorySettings,
   updateMemoryFile,
+  updateMemoryLayout,
   type MemoryCategory,
   type MemorySettings as MemoryPrefsState,
 } from "@/lib/chat/memory";
@@ -288,6 +290,19 @@ function MemorySection({ onTalkWithKarui }: { onTalkWithKarui: () => void }) {
   const { showSuccess, showError } = useToast();
   const [prefs, setPrefs] = React.useState<MemoryPrefsState>(() => getMemorySettings());
   const [tree, setTree] = React.useState<MemoryCategory[] | null>(null);
+  const [updatingLayout, setUpdatingLayout] = React.useState(false);
+
+  const runLayoutUpdate = async () => {
+    setUpdatingLayout(true);
+    try {
+      await updateMemoryLayout();
+      showSuccess("Memory updated");
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "Couldn't update memory");
+    } finally {
+      setUpdatingLayout(false);
+    }
+  };
 
   React.useEffect(() => {
     getMemoryTree()
@@ -317,6 +332,7 @@ function MemorySection({ onTalkWithKarui }: { onTalkWithKarui: () => void }) {
       off={!prefs.enabled}
       onTurnOn={() => setPrefs(setMemorySettings({ enabled: true }))}
       onTalkWithKarui={onTalkWithKarui}
+      layoutUpdate={updatingLayout || (tree && needsMemoryLayoutUpdate(tree)) ? { running: updatingLayout, onRun: () => void runLayoutUpdate() } : null}
       actions={{
         createCategory: async (name) => {
           try {
