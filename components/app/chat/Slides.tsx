@@ -258,7 +258,6 @@ function useFullscreen(ref: React.RefObject<HTMLElement | null>, onExit: () => v
 const control =
   "grid size-11 cursor-pointer place-items-center rounded-full text-white transition-[background-color,opacity] duration-150 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white disabled:pointer-events-none disabled:opacity-30";
 
-/** Starts on the panel's slide and leaves the panel on the last one shown. */
 export function SlidePresenter({
   title,
   source,

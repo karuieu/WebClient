@@ -1,4 +1,5 @@
 import { onSessionCleared } from "@/lib/account/session";
+import { draftOffered } from "@/lib/core/events";
 
 /**
  * Hard reloads lose the
@@ -11,12 +12,9 @@ export function saveDraft(text: string): void {
   if (trimmed) rescuedDraft = trimmed;
 }
 
-export const DRAFT_OFFERED_EVENT = "karui-draft-offered";
-
-/** Puts text in the /new composer without sending it, whether /new is already open or opens next. */
 export function offerDraft(text: string): void {
   saveDraft(text);
-  window.dispatchEvent(new Event(DRAFT_OFFERED_EVENT));
+  draftOffered.emit();
 }
 
 export function takeDraft(): string | null {
@@ -26,10 +24,5 @@ export function takeDraft(): string | null {
 }
 
 export function registerDraftRescue(readDraft: () => string): () => void {
-  return onSessionCleared(() => {
-    try {
-      saveDraft(readDraft());
-    } catch {
-    }
-  });
+  return onSessionCleared(() => saveDraft(readDraft()));
 }

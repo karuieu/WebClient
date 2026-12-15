@@ -33,7 +33,6 @@ export function composerListItems(text: string, blocks: ComposerCodeBlock[], tok
   return items;
 }
 
-/** The edit for a line break inside a list item: the next item, or the end of the list when the item is empty. */
 export function composerListBreak(text: string, at: number, items: ComposerListItem[]): ComposerEdit | undefined {
   const item = items.find(({ markerEnd, end }) => at >= markerEnd && at <= end);
   const marker = item && parseMarker(text.slice(item.start, item.end));
@@ -70,7 +69,6 @@ export function composerListBreak(text: string, at: number, items: ComposerListI
   return { start: at, end, insert: insert + tail, caretAt: at + insert.length };
 }
 
-/** Backspace right after a list marker removes the marker and keeps the line's text and indentation. */
 export function composerListUnmark(at: number, items: ComposerListItem[]): ComposerEdit | undefined {
   const item = items.find(({ markerEnd }) => markerEnd === at);
   return item && { start: item.markerStart, end: item.markerEnd, insert: "", caretAt: item.markerStart };

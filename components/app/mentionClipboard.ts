@@ -1,4 +1,5 @@
 import type { ArtifactType } from "@/lib/artifacts/artifacts";
+import { parseFields } from "@/lib/core/json";
 
 export type CopiedMention =
   | { kind: "skill"; id: string; source: "user" | "karui"; label: string }
@@ -29,17 +30,14 @@ export function writeMentionClipboard(parts: CopiedPart[]): { text: string; html
 
 // The clipboard may hold HTML from anywhere, so every mention is checked field by field.
 function parseMention(value: string): CopiedMention | null {
-  try {
-    const data: unknown = JSON.parse(value);
-    if (!data || typeof data !== "object") return null;
-    const m = data as Record<string, unknown>;
-    if (m.kind === "skill" && typeof m.id === "string" && (m.source === "user" || m.source === "karui") && typeof m.label === "string") {
-      return { kind: "skill", id: m.id, source: m.source, label: m.label };
-    }
-    if (m.kind === "artifact" && typeof m.chatId === "string" && typeof m.path === "string" && typeof m.title === "string" && isArtifactType(m.type)) {
-      return { kind: "artifact", chatId: m.chatId, path: m.path, title: m.title, type: m.type };
-    }
-  } catch {}
+  const m = parseFields(value);
+  if (!m) return null;
+  if (m.kind === "skill" && typeof m.id === "string" && (m.source === "user" || m.source === "karui") && typeof m.label === "string") {
+    return { kind: "skill", id: m.id, source: m.source, label: m.label };
+  }
+  if (m.kind === "artifact" && typeof m.chatId === "string" && typeof m.path === "string" && typeof m.title === "string" && isArtifactType(m.type)) {
+    return { kind: "artifact", chatId: m.chatId, path: m.path, title: m.title, type: m.type };
+  }
   return null;
 }
 

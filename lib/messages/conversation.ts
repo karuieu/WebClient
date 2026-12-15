@@ -1,5 +1,3 @@
-// Sending, retrying and compression all build history here, so they cannot disagree.
-
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
 export type HistoryMessage = ChatTurn & {
@@ -7,6 +5,8 @@ export type HistoryMessage = ChatTurn & {
   variant_group?: string;
   decryptionFailed?: boolean;
 };
+
+// Sending, retrying and compression all build history here, so they cannot disagree.
 
 // Retry variants collapse into one, placed where the group's first member sits. Database order would put a retry after the latest turn.
 export function visibleMessages<T extends { variant_group?: string }>(

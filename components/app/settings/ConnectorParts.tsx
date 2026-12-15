@@ -144,7 +144,6 @@ export function ConnectorRow({
 }: {
   connector: ConnectorItem;
   meta: React.ReactNode;
-  /** Shown beside the name. */
   status?: React.ReactNode;
   onOpen: (id: string) => void;
   className?: string;

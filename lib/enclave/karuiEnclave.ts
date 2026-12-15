@@ -1,8 +1,3 @@
-// The browser verifies the enclave's attestation (karuiAttestation.ts) before anything is sent, and encrypts every call
-// to the attested key (karuiChannel.ts). Our server passes the calls on and signs
-// which account is asking and what kind of call it allowed; it cannot read a call or its answer, and the enclave answers
-// each one once.
-
 import { onSessionCleared } from "@/lib/account/session";
 import { API_URL, IS_PRODUCTION_BUILD, JSON_HEADERS, apiFetch, apiJSON } from "@/lib/core/api";
 import { fromHex, toHex } from "@/lib/enclave/hex";
@@ -10,6 +5,10 @@ import { verifyEvidence, type Evidence } from "@/lib/enclave/karuiAttestation";
 import { openReply, seal, type SealedReply } from "@/lib/enclave/karuiChannel";
 import { ACCEPTED_MEASUREMENTS, AMD_ROOTS } from "@/lib/enclave/karuiEnclaveTrust";
 
+// The browser verifies the enclave's attestation (karuiAttestation.ts) before anything is sent, and encrypts every call
+// to the attested key (karuiChannel.ts). Our server passes the calls on and signs
+// which account is asking and what kind of call it allowed; it cannot read a call or its answer, and the enclave answers
+// each one once.
 const NONCE_SIZE = 32;
 const VERIFIED_FOR_MS = 60 * 60 * 1000;
 // The enclave ends a session after an hour or 4096 calls and says so with this.

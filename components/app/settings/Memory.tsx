@@ -35,7 +35,6 @@ type MemorySettingsProps = {
   pending?: number;
   refreshing?: { batch: number; total: number } | null;
   onRefresh: () => void;
-  /** Opens Workspace → Memory, where the categories and files live. */
   onOpenFiles: () => void;
 };
 
@@ -45,7 +44,6 @@ type MemoryFilesProps = {
   /** Memory is switched off: the files stay readable and editable, but chats don't use them. */
   off: boolean;
   onTurnOn: () => void;
-  /** Starts a chat where Karui writes down what the user tells it. */
   onTalkWithKarui: () => void;
   /** Offered once: memory saved under the old rules can be rewritten under the new ones. */
   layoutUpdate?: { running: boolean; onRun: () => void } | null;
@@ -515,7 +513,6 @@ function Category({ category, actions, isTaken }: { category: MemoryCategoryItem
   );
 }
 
-/** Workspace → Memory: the categories and files ordinary chats read from. */
 export function MemoryFiles({ categories, actions, off, onTurnOn, onTalkWithKarui, layoutUpdate }: MemoryFilesProps): React.JSX.Element {
   const [adding, setAdding] = React.useState(false);
   const isTaken = (name: string) => !!categories?.some((c) => c.name.trim().toLowerCase() === name.toLowerCase());

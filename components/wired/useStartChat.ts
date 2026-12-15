@@ -6,12 +6,13 @@ import { PrefetchKind } from "next/dist/client/components/router-reducer/router-
 import { useToast } from "@/components/Toast";
 import { getUser } from "@/lib/account/session";
 import { startChat } from "@/lib/chat/startChat";
-import { keepUnsentMessage, type FirstMessage } from "@/lib/ui/handoff";
+import { keepUnsentMessage } from "@/lib/ui/handoff";
+import type { TurnRequest } from "@/lib/chat/chat";
 
 /** Leaving the page early doesn't stop or repeat the message. */
 export function useStartChat(): {
   starting: boolean;
-  start: (first: FirstMessage, options: { projectId?: string; memoryEnabled: boolean }) => Promise<void>;
+  start: (first: TurnRequest, options: { projectId?: string; memoryEnabled: boolean }) => Promise<void>;
 } {
   const router = useRouter();
   const { showError } = useToast();
@@ -26,7 +27,7 @@ export function useStartChat(): {
     };
   }, []);
 
-  const start = async (first: FirstMessage, options: { projectId?: string; memoryEnabled: boolean }): Promise<void> => {
+  const start = async (first: TurnRequest, options: { projectId?: string; memoryEnabled: boolean }): Promise<void> => {
     if (startingRef.current) return;
     startingRef.current = true;
     setStarting(true);

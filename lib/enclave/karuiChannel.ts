@@ -1,7 +1,7 @@
+import { base64ToUint8Array, bytesToBase64 } from "@/lib/account/crypto";
+
 // Nothing on the way, our own server included, can read the request or the reply.
 // The enclave's side is internal/channel in its repo, and both test the same fixed vector.
-
-import { base64ToUint8Array, bytesToBase64 } from "@/lib/account/crypto";
 
 const INFO = "karui-enclave-channel-v1";
 const REPLY_LABEL = "karui-enclave-channel-v1 reply";
@@ -32,7 +32,7 @@ async function hmac(key: Uint8Array<ArrayBuffer>, data: Uint8Array<ArrayBuffer>)
   return new Uint8Array(await crypto.subtle.sign("HMAC", imported, data));
 }
 
-// HKDF-Extract and HKDF-Expand with RFC 9180's labels. An empty salt is a block of zeros (RFC 5869).
+// An empty salt is a block of zeros (RFC 5869).
 function labeledExtract(suite: Uint8Array, salt: Uint8Array<ArrayBuffer>, label: string, material: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
   return hmac(salt.length ? salt : new Uint8Array(KEY_SIZE), bytes("HPKE-v1", suite, label, material));
 }

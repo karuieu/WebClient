@@ -1,10 +1,10 @@
-// Changing a password must re-wrap the same AES key with the new password. A plain PATCH that replaces only password_hash leaves the key under a password nobody knows, destroying the account's data. The session key itself stays non-extractable.
-
 const PBKDF2_SALT_SIZE = 32;
 const GCM_NONCE_SIZE = 12;
 const USER_AES_KEY_SIZE = 32;
 const PBKDF2_ITERATIONS = 600000;
 const USER_KEY_ENVELOPE_VERSION = 1;
+
+// Changing a password must re-wrap the same AES key with the new password. A plain PATCH that replaces only password_hash leaves the key under a password nobody knows, destroying the account's data. The session key itself stays non-extractable.
 
 export function base64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   const binaryString = atob(base64);

@@ -15,7 +15,6 @@ type GeneralSettingsProps = {
   nameMax: number;
   savingProfile?: boolean;
   onSaveProfile: (displayName: string, fullName: string) => void;
-  /** Opens the page outside settings where custom instructions are edited. */
   onOpenInstructions: () => void;
   titleMode: "ai" | "first-message";
   onTitleMode: (m: "ai" | "first-message") => void;

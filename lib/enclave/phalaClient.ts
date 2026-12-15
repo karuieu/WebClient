@@ -1,9 +1,9 @@
 import type { AttestationReport, ReceiptEnvelope, WorkloadKeyset } from "@phala/aci-verifier";
 import { onSessionCleared } from "@/lib/account/session";
 import { API_URL, apiFetch, assertProxiedAPIURL } from "@/lib/core/api";
-import { CALL_DRAIN_LIMIT_MS, createLoopGuard, REPETITION_NOTICE, type StopAt } from "@/lib/messages/repetition";
+import { CALL_DRAIN_LIMIT_MS, createLoopGuard, type StopAt } from "@/lib/messages/repetition";
 import { HttpError, StoppedError, UnverifiedAnswerError } from "@/lib/core/errors";
-import { STOPPED_NOTICE } from "@/lib/messages/messageBlocks";
+import { REASONING_CLOSE, REASONING_OPEN, REPETITION_NOTICE, STOPPED_NOTICE, stripReasoning } from "@/lib/messages/blocks";
 import { toHex } from "@/lib/enclave/hex";
 import { parseToolResponse, withToolInstructions, type JsonTool, type ToolResponse } from "@/lib/enclave/jsonTools";
 import { confirmUnreviewedGateway } from "@/lib/enclave/gatewayConsent";
@@ -375,8 +375,8 @@ export async function streamPhalaChat(
         if (reasoning) {
           if (!inReasoning) {
             inReasoning = true;
-            text += "<reasoning>";
-            onToken("<reasoning>");
+            text += REASONING_OPEN;
+            onToken(REASONING_OPEN);
           }
           text += reasoning;
           onToken(reasoning);
@@ -388,8 +388,8 @@ export async function streamPhalaChat(
         if (content) {
           if (inReasoning) {
             inReasoning = false;
-            text += "</reasoning>";
-            onToken("</reasoning>");
+            text += REASONING_CLOSE;
+            onToken(REASONING_CLOSE);
           }
           text += content;
           onToken(content);
@@ -425,15 +425,15 @@ export async function streamPhalaChat(
   if (verified) await verifyReceipt(response, concatBytes(received), sealed);
 
   if (inReasoning) {
-    text += "</reasoning>";
-    onToken("</reasoning>");
+    text += REASONING_CLOSE;
+    onToken(REASONING_CLOSE);
   }
   if (loopStopped) {
     text += REPETITION_NOTICE;
     onToken(REPETITION_NOTICE);
   }
   if (stopped) {
-    if (!text.replace(/<reasoning>[\s\S]*?<\/reasoning>/g, "").trim()) throw new StoppedError();
+    if (!stripReasoning(text).trim()) throw new StoppedError();
     text += STOPPED_NOTICE;
     onToken(STOPPED_NOTICE);
   }

@@ -26,8 +26,9 @@ import { Markdown, MessageLink } from "@/components/app/chat/Markdown";
 import { writeMentionClipboard, type CopiedPart } from "@/components/app/mentionClipboard";
 import { PageCard, type PageCardData } from "@/components/app/chat/PageCard";
 import { PhotoTile, type PhotoSource } from "@/components/app/chat/Photo";
-import { Processing, type ProcessingStep } from "@/components/app/chat/Processing";
-import { Preparation, type PreparationSegment } from "@/components/app/chat/Preparation";
+import { Processing } from "@/components/app/chat/Processing";
+import { Preparation } from "@/components/app/chat/Preparation";
+import type { MessageStep, PreparationSegment } from "@/lib/messages/messageBlocks";
 import type { QuestionData } from "@/components/app/chat/Questions";
 
 type UserMessageData = {
@@ -61,7 +62,6 @@ export type ArtifactData = {
   type: ArtifactType;
   /** For code, the file's extension names its language. */
   path?: string;
-  /** A site with a script: how many files it has. */
   files?: number;
   slides?: number;
   streaming?: boolean;
@@ -90,13 +90,11 @@ type AssistantMessageData = {
   role: "assistant";
   text: string;
   copyText?: string;
-  steps?: ProcessingStep[];
-  /** Cards of the pages read for this answer, shown under it. */
+  steps?: MessageStep[];
   pages?: { url: string; card: PageCardData }[];
   preparation?: PreparationSegment[];
   artifacts?: ArtifactData[];
   skills?: SkillDraftData[];
-  /** Asked at the end of the answer; shown in place of the composer while this is the latest message. */
   questions?: QuestionData[];
   model?: string;
   stopped?: boolean;

@@ -1,5 +1,3 @@
-// The picture's own data is copied as it is, so the quality stays the same.
-
 function readNumber(file: Uint8Array, at: number, length: number, littleEndian = false): number {
   let value = 0;
   for (let i = 0; i < length; i++) value = value * 256 + (file[littleEndian ? at + length - 1 - i : at + i] ?? NaN);
@@ -181,7 +179,6 @@ const GIF_EXTENSION = 0x21;
 const GIF_FRAME = 0x2c;
 const GIF_END = 0x3b;
 
-/** The header with its colours, then the extensions and frames, then the end; null when the file doesn't reach its end. */
 function gifBlocks(file: Uint8Array): Uint8Array[] | null {
   const afterSubBlocks = (from: number): number => {
     let at = from;
@@ -215,7 +212,7 @@ export function isAnimatedGif(file: Uint8Array): boolean {
   return textAt(file, 0, 4) === "GIF8" && (gifBlocks(file) ?? []).filter((block) => block[0] === GIF_FRAME).length > 1;
 }
 
-/** The same picture without metadata, or null for a file this doesn't know how to read. */
+// The picture's own data is copied as it is, so the quality stays the same.
 export function withoutMetadata(file: Uint8Array): Uint8Array | null {
   if (file[0] === 0xff && file[1] === 0xd8) return jpegWithoutMetadata(file);
   if (textAt(file, 0, 8) === PNG_SIGNATURE) return pngWithoutMetadata(file);

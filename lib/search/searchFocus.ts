@@ -1,14 +1,13 @@
-/**
- * Kept in memory and
- * never in the URL: on a reload the address reaches our server and its logs,
- * and the search terms are the user's plaintext.
- */
-
 import { onSessionCleared } from "@/lib/account/session";
 
 /** `openArtifact` is the card to open in the side panel, as `messageId:block`. */
 type SearchFocus = { chatId: string; messageId: string; terms: string[]; openArtifact?: string };
 
+/**
+ * Kept in memory and
+ * never in the URL: on a reload the address reaches our server and its logs,
+ * and the search terms are the user's plaintext.
+ */
 let pending: SearchFocus | null = null;
 const listeners = new Set<() => void>();
 

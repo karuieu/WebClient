@@ -1,8 +1,8 @@
-/**
- * A failed API response that keeps its status, so the UI can tell an expired session from other failures.
- * `code` and `resetAt` come from the server's error body, which names a reached limit and when it resets.
- */
 export class HttpError extends Error {
+  /**
+   * A failed API response that keeps its status, so the UI can tell an expired session from other failures.
+   * `code` and `resetAt` come from the server's error body, which names a reached limit and when it resets.
+   */
   readonly status: number;
   readonly code?: string;
   readonly resetAt?: string;

@@ -81,7 +81,6 @@ function useHighlighter(): Highlighter | null {
   return highlighter;
 }
 
-/** Code in colour. Until the colouring has loaded, or if it can't load, the same text in the same boxes without colour. */
 export function HighlightedCode({
   children,
   language,

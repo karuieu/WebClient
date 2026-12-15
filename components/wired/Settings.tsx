@@ -30,8 +30,8 @@ import {
   type RecoveryStatus,
   type TwoFactorStatus,
 } from "@/lib/account/auth";
-import { getBillingStatus, getModelRates, type BillingStatus, type ModelRate } from "@/lib/chat/chat";
-import { modelName } from "@/lib/messages/messageBlocks";
+import { getBillingStatus, getModelRates, type BillingStatus, type ModelRate } from "@/lib/account/billing";
+import { modelName } from "@/lib/models/modelName";
 import { getChatTitleMode, setChatTitleMode, type ChatTitleMode } from "@/lib/chat/chatTitle";
 import { getArtifactsEnabled, setArtifactsEnabled } from "@/lib/artifacts/artifacts";
 import { getTabNamesEnabled, setTabNamesEnabled } from "@/lib/ui/tabTitle";
@@ -45,6 +45,7 @@ import {
   setMemorySettings,
   type MemorySettings as MemoryPrefsState,
 } from "@/lib/chat/memory";
+import { chatsChanged, memoryChanged } from "@/lib/core/events";
 import { closedSettingsHref, isSettingsTab, setSettingsUrl, settingsHref, SETTINGS_PARAM } from "@/lib/ui/settingsOverlay";
 import { SettingsDialog, type SettingsTab } from "@/components/app/settings/SettingsDialog";
 import { workspaceHref } from "@/components/wired/Workspace";
@@ -240,14 +241,14 @@ function MemorySection({ onOpenFiles }: { onOpenFiles: () => void }) {
     loadPending();
   }, [loadPending]);
 
-  React.useEffect(() => {
-    const onUpdated = () => {
-      loadPending();
-      if (!isMemoryRefreshRunning()) setRefreshing(null);
-    };
-    window.addEventListener("karui-memory-updated", onUpdated);
-    return () => window.removeEventListener("karui-memory-updated", onUpdated);
-  }, [loadPending]);
+  React.useEffect(
+    () =>
+      memoryChanged.listen(() => {
+        loadPending();
+        if (!isMemoryRefreshRunning()) setRefreshing(null);
+      }),
+    [loadPending],
+  );
 
   return (
     <MemorySettings
@@ -571,7 +572,7 @@ function DangerSection() {
         setDataError(null);
         try {
           await deleteAllData(password);
-          window.dispatchEvent(new CustomEvent("karui-reload-chats"));
+          chatsChanged.emit();
           showSuccess("All data deleted. Your account is still active.");
           router.replace("/new");
         } catch (error) {

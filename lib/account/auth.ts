@@ -1,8 +1,3 @@
-/**
- * The raw password never leaves the browser. Registration creates the account on email confirmation;
- * two-factor login returns the envelope only after its second step.
- */
-
 import {
   decryptMessage,
   deriveAuthKey,
@@ -59,6 +54,10 @@ interface RegisterApiResponse {
   email: string;
 }
 
+/**
+ * The raw password never leaves the browser. Registration creates the account on email confirmation;
+ * two-factor login returns the envelope only after its second step.
+ */
 interface MeResponse {
   id: string;
   email: string;

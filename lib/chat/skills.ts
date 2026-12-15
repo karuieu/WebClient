@@ -1,15 +1,15 @@
-// This module must not import ./chat (chat.ts imports it).
-
 import { apiJSON } from "@/lib/core/api";
+import { skillsChanged } from "@/lib/core/events";
 import { tagAttr } from "@/lib/artifacts/artifacts";
 import { estimateTokens } from "@/lib/messages/context";
 import { decryptField, encryptField, fieldAad, type FieldKind } from "@/lib/account/crypto";
 import { requireAesKey } from "@/lib/account/session";
 
+// This module must not import ./chat (chat.ts imports it).
+
 export const SKILL_LIMITS = { name: 64, description: 200, content: 12_000 } as const;
 // Counted in the browser only: the chat model reads the whole index on every message and the user's own plan pays for it.
 export const SKILL_COUNT_LIMIT = { free: 10, pro: 100 } as const;
-export const SKILLS_UPDATED_EVENT = "karui-skills-updated";
 
 export interface Skill {
   id: string;
@@ -77,10 +77,6 @@ async function encryptFields(key: CryptoKey, id: string, fields: SkillFields) {
   return { encrypted_name: name, encrypted_description: description, encrypted_content: content };
 }
 
-function announce(): void {
-  window.dispatchEvent(new Event(SKILLS_UPDATED_EVENT));
-}
-
 export async function listSkills(): Promise<Skill[]> {
   const key = await requireAesKey();
   const raw = await apiJSON<RawSkill[]>("/api/skills");
@@ -95,7 +91,7 @@ export async function createSkill(fields: SkillFields): Promise<Skill> {
     method: "POST",
     body: JSON.stringify({ id, ...(await encryptFields(key, id, fields)) }),
   });
-  announce();
+  skillsChanged.emit();
   return decryptSkill(key, raw);
 }
 
@@ -106,20 +102,20 @@ export async function updateSkill(id: string, fields: SkillFields, expectedUpdat
     method: "PATCH",
     body: JSON.stringify({ ...(await encryptFields(key, id, fields)), expected_updated_at: expectedUpdatedAt }),
   });
-  announce();
+  skillsChanged.emit();
   return decryptSkill(key, raw);
 }
 
 export async function setSkillEnabled(id: string, enabled: boolean): Promise<Skill> {
   const key = await requireAesKey();
   const raw = await apiJSON<RawSkill>(`/api/skills/${id}`, { method: "PATCH", body: JSON.stringify({ enabled }) });
-  announce();
+  skillsChanged.emit();
   return decryptSkill(key, raw);
 }
 
 export async function deleteSkill(id: string): Promise<void> {
   await apiJSON<void>(`/api/skills/${id}`, { method: "DELETE" });
-  announce();
+  skillsChanged.emit();
 }
 
 function isChoices(value: unknown): value is Record<string, boolean> {
@@ -156,7 +152,7 @@ export async function setKaruiSkillInstalled(id: string, installed: boolean): Pr
       expected_updated_at: choices.version,
     }),
   });
-  announce();
+  skillsChanged.emit();
 }
 
 /** Undefined allows every enabled skill. A promise lets loading start before a project's settings are known. */

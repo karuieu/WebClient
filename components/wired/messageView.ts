@@ -15,7 +15,10 @@ import { downloadArtifactDoc, downloadArtifactHtml, downloadArtifactSource, down
 import { downloadArtifactPptx } from "@/lib/artifacts/slidesPptx";
 import { chatFiles } from "@/lib/artifacts/chatFiles";
 import type { ArtifactPanel, ArtifactVersion } from "@/components/app/chat/ArtifactPanel";
-import { modelLabel, parseMessageBlocks, splitQuote, STOPPED_NOTICE } from "@/lib/messages/messageBlocks";
+import { STOPPED_NOTICE } from "@/lib/messages/blocks";
+import { parseMessageBlocks } from "@/lib/messages/messageBlocks";
+import { splitQuote } from "@/lib/messages/quote";
+import { modelLabel } from "@/lib/models/modelName";
 import type { PageCard } from "@/lib/messages/pageCard";
 import type { PageCardData } from "@/components/app/chat/PageCard";
 import { draftStatus, parseSkillDrafts, type Skill, type SkillDraft } from "@/lib/chat/skills";
@@ -70,10 +73,6 @@ function libraryOf(key: string, artifact: Artifact, library: ChatLibrary): Artif
   return { path: path ?? "", saved: path !== undefined && library.paths.has(path), saving: library.saving === key, change };
 }
 
-/**
- * Outside a project, the chat's file a card shows: its path, which version the card is, every version Karui wrote and the
- * card holding the latest one.
- */
 type ChatFileView = { path: string; version: number; history: ArtifactVersion[]; latestCard: string };
 
 /** An artifact as a card shows it; `file` only in chats outside a project. */
@@ -223,7 +222,6 @@ function visibleReplyText(text: string): string {
   return parseQuestions(parseSkillDrafts(text).text).text;
 }
 
-/** A card image's state, by the address on the card; fetched by useCardImages. */
 export type CardImage = { state: "loading" } | { state: "shown"; src: string } | { state: "failed" };
 export type CardImages = ReadonlyMap<string, CardImage>;
 

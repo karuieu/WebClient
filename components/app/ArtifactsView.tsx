@@ -14,7 +14,6 @@ import { ARTIFACT_TYPES, ArtifactGallery, type ArtifactItem, type OpenArtifact }
 export type ArtifactFilter = "all" | ArtifactType;
 
 type ArtifactsViewProps = {
-  /** Already filtered and searched; null while loading. */
   artifacts: ArtifactItem[] | null;
   total: number;
   error?: boolean;
@@ -24,7 +23,6 @@ type ArtifactsViewProps = {
   query: string;
   onQuery: (q: string) => void;
   onOpen: OpenArtifact;
-  /** Starts a new chat: artifacts are made by asking Karui. */
   onNew: () => void;
 };
 

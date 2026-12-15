@@ -31,10 +31,6 @@ const RUN_SANDBOX = "allow-scripts allow-forms";
 /** A version of a chat's file that Karui wrote, numbered from 1; the last one is `source`. */
 export type ArtifactVersion = { number: number; content: string; savedAt: string };
 
-/**
- * `id` keeps each artifact's edits apart. `history` lists the versions Karui wrote in this chat, oldest first, and `openAt` the
- * one to show first.
- */
 export type ArtifactPanelData = {
   id: string;
   title: string;
@@ -98,7 +94,6 @@ export function DocumentPaper({ title, document, frameRef, note }: { title: stri
   return <iframe ref={frameRef} title={title} srcDoc={document} sandbox={SANDBOX} className={cx("size-full border-0", !note && "bg-white")} />;
 }
 
-/** One slide at a time on the panel's own background; each slide carries its colours to its edge. */
 export function SlideDeck({
   title,
   source,
@@ -138,13 +133,10 @@ function WritingSkeleton({ label }: { label: string }) {
   );
 }
 
-/** Downloads get what's on screen, edits included. */
 type Downloads = {
   onDownloadHtml: (source: string) => void;
   onDownloadDoc: (source: string) => void;
-  /** The file as written: Markdown for a note, the source file for code. */
   onDownloadSource?: (source: string) => void;
-  /** One file of a site with a script. */
   onDownloadFile?: (name: SiteFile, text: string) => void;
   onDownloadPptx?: (source: string) => void;
   onExportGoogleDocs?: (source: string) => void;

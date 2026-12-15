@@ -1,5 +1,3 @@
-// Tools go in the encrypted prompt as plain JSON: Phala's E2EE v2 leaves native tools in the clear, and NEAR's models often answered the message instead of calling them.
-
 export interface JsonTool {
   name: string;
   description: string;
@@ -16,6 +14,7 @@ export interface ToolResponse {
   toolCalls: Array<{ name: string; arguments: string }>;
 }
 
+// Tools go in the encrypted prompt as plain JSON: Phala's E2EE v2 leaves native tools in the clear, and NEAR's models often answered the message instead of calling them.
 export function withToolInstructions<T extends Turn>(turns: T[], tools: JsonTool[]): Turn[] {
   const instructions =
     `\n\n# Tools\nYou can call these tools:\n${JSON.stringify(tools)}\n\n` +

@@ -1,8 +1,7 @@
-// NRAS stamps iat/nbf up to a second ahead of NTP time, and the SDK allows no skew, so the tolerance is added here. Freshness still comes from eat_nonce, which must match our fresh nonce.
-
 import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from "jose";
 
 const NVIDIA_ISSUER = "https://nras.attestation.nvidia.com";
+// NRAS stamps iat/nbf up to a second ahead of NTP time, and the SDK allows no skew, so the tolerance is added here. Freshness still comes from eat_nonce, which must match our fresh nonce.
 export const CLOCK_TOLERANCE_SECONDS = 300;
 
 function payloadNonce(payload: string): string {

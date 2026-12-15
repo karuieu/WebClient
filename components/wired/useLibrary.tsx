@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { SESSION_EXPIRED_MESSAGE, deletionErrorText } from "@/lib/core/api";
 import { statusOf } from "@/lib/core/errors";
 import { getChats, deleteChat, renameChat, starChat, getMessages, type Chat, type Message } from "@/lib/chat/chat";
-import { CHAT_CREATED_EVENT } from "@/lib/chat/openedChats";
+import { chatCreated, chatRenamed, chatsChanged, projectsChanged } from "@/lib/core/events";
 import { parseMessageContent } from "@/lib/messages/vision";
 import {
   getProjects,
@@ -128,22 +128,17 @@ export function useLibrary(): Omit<LibraryValue, "actions"> & {
   }, [load]);
 
   React.useEffect(() => {
-    sessionStorage.removeItem("karui_reload_chats");
     load();
-    const handler = () => load();
-    const onCreated = (event: Event) => {
-      const chat = (event as CustomEvent<Chat>).detail;
-      created.current.push({ chat, at: performance.now() });
-      setChats((all) => [chat, ...all.filter((c) => c.id !== chat.id)]);
-    };
-    window.addEventListener(CHAT_CREATED_EVENT, onCreated);
-    window.addEventListener("karui-reload-chats", handler);
-    window.addEventListener("karui-reload-projects", handler);
-    return () => {
-      window.removeEventListener(CHAT_CREATED_EVENT, onCreated);
-      window.removeEventListener("karui-reload-chats", handler);
-      window.removeEventListener("karui-reload-projects", handler);
-    };
+    const reload = () => void load();
+    const stops = [
+      chatCreated.listen((chat) => {
+        created.current.push({ chat, at: performance.now() });
+        setChats((all) => [chat, ...all.filter((c) => c.id !== chat.id)]);
+      }),
+      chatsChanged.listen(reload),
+      projectsChanged.listen(reload),
+    ];
+    return () => stops.forEach((stop) => stop());
   }, [load]);
 
   const pick = (ids: string[]) => chats.filter((c) => ids.includes(c.id));
@@ -175,7 +170,7 @@ export function useLibrary(): Omit<LibraryValue, "actions"> & {
       try {
         await renameChat(c.id, title);
         setChats((all) => all.map((x) => (x.id === c.id ? { ...x, title } : x)));
-        window.dispatchEvent(new CustomEvent("karui-chat-renamed", { detail: { id: c.id, title } }));
+        chatRenamed.emit({ id: c.id, title });
       } catch {
         showError("Failed to rename chat");
       }
@@ -188,7 +183,7 @@ export function useLibrary(): Omit<LibraryValue, "actions"> & {
       try {
         await starProject(p.id);
         setProjects((all) => all.map((x) => (x.id === p.id ? { ...x, starred: false } : x)));
-        window.dispatchEvent(new CustomEvent("karui-reload-projects"));
+        projectsChanged.emit();
       } catch {
         showError("Failed to unstar project");
       }
@@ -197,7 +192,7 @@ export function useLibrary(): Omit<LibraryValue, "actions"> & {
       try {
         const { starred } = await starProject(id);
         setProjects((all) => all.map((x) => (x.id === id ? { ...x, starred } : x)));
-        window.dispatchEvent(new CustomEvent("karui-reload-projects"));
+        projectsChanged.emit();
       } catch {
         showError("Failed to star project");
       }
@@ -245,7 +240,7 @@ export function useLibrary(): Omit<LibraryValue, "actions"> & {
               await deleteProject(project.id);
               setProjects((all) => all.filter((x) => x.id !== project.id));
               showSuccess(`Project "${project.name}" deleted`);
-              window.dispatchEvent(new CustomEvent("karui-reload-projects"));
+              projectsChanged.emit();
               setProjectSettings(null);
               if (activeProjectId === project.id) router.push("/projects");
             } catch (error) {
@@ -282,7 +277,7 @@ export function useLibrary(): Omit<LibraryValue, "actions"> & {
           const moved = list.filter((_, i) => results[i].status === "fulfilled").map((c) => c.id);
           setChats((all) => all.map((x) => (moved.includes(x.id) ? { ...x, project_id: projectId ?? undefined } : x)));
           if (moved.length < list.length) showError(projectId ? "Failed to add to project" : "Failed to remove from project");
-          window.dispatchEvent(new CustomEvent("karui-reload-projects"));
+          projectsChanged.emit();
           close();
         }}
       />

@@ -20,11 +20,12 @@ import { useToast } from "@/components/Toast";
 import type { Composer, ComposerAttachment } from "@/components/app/Composer";
 import type { ModelOption } from "@/components/app/ModelPicker";
 import type { ComposerSkills, SelectedSkill, SkillCatalog } from "@/components/app/ComposerCommands";
-import { getSkillsForChat, SKILLS_UPDATED_EVENT } from "@/lib/chat/skills";
+import { getSkillsForChat } from "@/lib/chat/skills";
+import { projectsChanged, skillsChanged } from "@/lib/core/events";
 import { getProject } from "@/lib/projects/projects";
 import { skillCommandName, type SkillReference } from "@/lib/messages/skillInvocation";
 import { readMentions, writeMentions } from "@/lib/messages/mentions";
-import { splitQuote } from "@/lib/messages/messageBlocks";
+import { splitQuote } from "@/lib/messages/quote";
 import type { ArtifactReference } from "@/lib/messages/artifactReference";
 import { useArtifactMentions } from "@/components/wired/useArtifactMentions";
 import { textSize } from "@/lib/ui/formatBytes";
@@ -67,7 +68,6 @@ export function useComposer({
   skill: Required<SkillReference> | undefined;
   artifacts: Required<ArtifactReference>[] | undefined;
   setText: (value: string) => void;
-  /** Puts a message that was not sent back, with its attachments. */
   restore: (content: string, reference?: SkillReference, artifacts?: ArtifactReference[], images?: ChatImage[], files?: ChatTextFile[]) => void;
   model: ModelType;
   setModel: (id: string) => void;
@@ -141,12 +141,8 @@ export function useComposer({
 
   React.useEffect(() => {
     if (!skillsEnabled) return;
-    window.addEventListener(SKILLS_UPDATED_EVENT, reloadSkills);
-    window.addEventListener("karui-reload-projects", reloadSkills);
-    return () => {
-      window.removeEventListener(SKILLS_UPDATED_EVENT, reloadSkills);
-      window.removeEventListener("karui-reload-projects", reloadSkills);
-    };
+    const stops = [skillsChanged.listen(reloadSkills), projectsChanged.listen(reloadSkills)];
+    return () => stops.forEach((stop) => stop());
   }, [skillsEnabled, reloadSkills]);
   const [model, setModel] = React.useState<ModelType>("fast");
   const pickModel = React.useCallback((id: string) => {

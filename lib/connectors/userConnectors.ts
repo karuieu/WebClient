@@ -1,14 +1,14 @@
-// Connectors and their OAuth grants are never synced to the backend.
-
 import { encryptMessage, decryptMessage } from "@/lib/account/crypto";
 import { getUser, onSessionCleared, requireAesKey } from "@/lib/account/session";
 import { listTools, forgetServer, type McpServer, type McpTool } from "@/lib/connectors/mcpClient";
 import { isExpiring, refreshGrant, signIn, type OAuthGrant } from "@/lib/connectors/mcpOAuth";
 import { CONNECTOR_CATALOG, isGoogleConnector, type ConnectorApi, type ConnectorInfo, type ConnectorRoute, type ConnectorSetup } from "@/lib/connectors/connectors";
 import { googleRequest, googleTools } from "@/lib/connectors/googleWorkspace";
+import { connectorsChanged } from "@/lib/core/events";
+
+// Connectors and their OAuth grants are never synced to the backend.
 
 const STORAGE_PREFIX = "karui-connectors:";
-export const CONNECTORS_UPDATED_EVENT = "karui-connectors-updated";
 
 export type UserConnectorTool = {
   name: string;
@@ -95,7 +95,7 @@ async function mutate(change: (list: UserConnector[]) => UserConnector[]): Promi
     const ciphertext = await encryptMessage(await requireAesKey(), JSON.stringify(list));
     localStorage.setItem(storage, ciphertext);
     cache = { userId: user.id, list };
-    window.dispatchEvent(new Event(CONNECTORS_UPDATED_EVENT));
+    connectorsChanged.emit();
     return list;
   });
 }

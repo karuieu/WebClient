@@ -118,9 +118,7 @@ export function SecuritySettings({
   deleteChecks,
   onDeleteChecks,
 }: {
-  /** null while loading. */
   twoFactor: TwoFactorStatus | null;
-  /** null while loading. */
   recovery: RecoveryStatus | null;
   onSetUp: () => void;
   onTurnOff: () => void;
@@ -128,7 +126,6 @@ export function SecuritySettings({
 
   onCreateRecovery: () => void;
   onChangePassword: () => void;
-  /** null while loading. */
   deleteChecks: DeleteChecks | null;
   onDeleteChecks: (checks: DeleteChecks) => void;
 }): React.JSX.Element {

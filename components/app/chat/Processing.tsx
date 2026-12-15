@@ -4,20 +4,7 @@ import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AlertCircle, ChevronDown } from "@/components/kit/icons";
 import { cx } from "@/lib/ui/cx";
-
-export type ProcessingStep =
-  | { kind: "thought"; text: string }
-  | { kind: "search"; query: string; sources: { title: string; url: string }[] }
-  | { kind: "page"; url: string; title: string; status: "ok" | "error" }
-  | { kind: "vision"; name: string; description: string }
-  | { kind: "memory"; action: "edit" | "proposal"; file?: string | null; text: string }
-  | { kind: "memoryRead"; files: string[] }
-  | { kind: "notice"; text: string }
-  | { kind: "tool"; connector: string; tool: string; status: "ok" | "error" | "declined" }
-  | { kind: "skills"; names: string[] }
-  | { kind: "files"; paths: string[] }
-  | { kind: "artifacts"; titles: string[] }
-  | { kind: "version"; path: string; status: "ok" | "error" };
+import type { MessageStep } from "@/lib/messages/messageBlocks";
 
 const spring = { type: "spring", bounce: 0, duration: 0.4 } as const;
 
@@ -29,7 +16,7 @@ export function domainOf(url: string): string {
   }
 }
 
-function summarize(steps: ProcessingStep[]): string {
+function summarize(steps: MessageStep[]): string {
   const parts: string[] = [];
   if (steps.some((s) => s.kind === "thought")) parts.push("Thought");
   const sources = steps.reduce((n, s) => (s.kind === "search" ? n + s.sources.length : n), 0);
@@ -79,7 +66,7 @@ function SourceLink({ url, title }: { url: string; title: string }) {
   );
 }
 
-function Step({ step, live }: { step: ProcessingStep; live: boolean }) {
+function Step({ step, live }: { step: MessageStep; live: boolean }) {
   switch (step.kind) {
     case "thought":
       return (
@@ -212,11 +199,11 @@ function Step({ step, live }: { step: ProcessingStep; live: boolean }) {
   }
 }
 
-export function Processing({ steps, status }: { steps: ProcessingStep[]; status?: string | null }): React.JSX.Element | null {
+export function Processing({ steps, status }: { steps: MessageStep[]; status?: string | null }): React.JSX.Element | null {
   const reduce = useReducedMotion();
   const [open, setOpen] = React.useState(false);
   const id = React.useId();
-  const notices = steps.filter((s): s is Extract<ProcessingStep, { kind: "notice" }> => s.kind === "notice");
+  const notices = steps.filter((s): s is Extract<MessageStep, { kind: "notice" }> => s.kind === "notice");
   const visible = steps.filter((s) => s.kind !== "notice");
   const summary = summarize(visible);
 

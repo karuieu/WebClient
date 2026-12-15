@@ -1,6 +1,7 @@
 
 import { getChat, renameChat } from "@/lib/chat/chat";
 import { accountSettingKey } from "@/lib/account/session";
+import { chatRenamed, chatsChanged } from "@/lib/core/events";
 
 export type ChatTitleMode = "ai" | "first-message";
 
@@ -40,10 +41,8 @@ export async function applyChatTitle(chatId: string, title: string): Promise<voi
     if (chat.title && chat.title !== "New chat") return;
 
     await renameChat(chatId, cleaned);
-    window.dispatchEvent(
-      new CustomEvent("karui-chat-renamed", { detail: { id: chatId, title: cleaned } })
-    );
-    window.dispatchEvent(new CustomEvent("karui-reload-chats"));
+    chatRenamed.emit({ id: chatId, title: cleaned });
+    chatsChanged.emit();
   } catch {
   }
 }

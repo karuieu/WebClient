@@ -1,12 +1,9 @@
-// Decrypted text stays in memory only and is gone on sign-out. A copy from here is only for the screen: ChatScreen asks the server before it sends or saves anything.
-
 import type { Chat, Message } from "@/lib/chat/chat";
 import { getUser, onSessionCleared } from "@/lib/account/session";
 
-export type OpenedChat = { chat: Chat; messages: Message[] };
+// Decrypted text stays in memory only and is gone on sign-out. A copy from here is only for the screen: ChatScreen asks the server before it sends or saves anything.
 
-/** This tab has made a chat. The event carries it, so the chat list shows it without asking the server again. */
-export const CHAT_CREATED_EVENT = "karui-chat-created";
+export type OpenedChat = { chat: Chat; messages: Message[] };
 
 const MAX_CHATS = 20;
 // Counted in characters. Older messages carry their photos inside, so twenty chats could otherwise fill the tab.

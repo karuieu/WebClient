@@ -52,7 +52,6 @@ export function FileTile({ name, content, meta, small }: { name: string; content
   );
 }
 
-/** Arrows step through the images only; a text file opens on its own. */
 export function AttachmentViewer({
   attachments,
   index,

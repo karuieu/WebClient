@@ -25,9 +25,7 @@ type KaruiSkillItem = {
 };
 
 type SkillsSettingsProps = {
-  /** null while loading. */
   skills: SkillItem[] | null;
-  /** null while loading. */
   karuiSkills: KaruiSkillItem[] | null;
   limits: SkillLimits;
   onCreate: (fields: SkillFields) => void;
@@ -335,7 +333,6 @@ type View = "yours" | "discover";
 export function SkillsSettings({ skills, karuiSkills, limits, onCreate, onUpdate, onToggle, onDelete, onInstall, onCreateWithKarui }: SkillsSettingsProps): React.JSX.Element {
   const reduce = useReducedMotion();
   const [view, setView] = React.useState<View>("yours");
-  /** The skill whose page is open, or "new" for the editor of a new skill. */
   const [openId, setOpenId] = React.useState<string | null>(null);
   const atLimit = (skills?.length ?? 0) >= limits.skills;
   // From 80% of the limit the count shows above the list, where it's seen without scrolling.

@@ -1,5 +1,3 @@
-// The backend cannot read the summary and only keeps the pool counter.
-
 import { encryptField, fieldAad } from "@/lib/account/crypto";
 import { estimateTokens } from "@/lib/messages/context";
 import { compressHistoryE2E, type CompressionTurn } from "@/lib/chat/helperPhases";
@@ -7,6 +5,8 @@ import { getModelProvider, HELPER_PROVIDER } from "@/lib/models/providers";
 import { chatModelAsHelper } from "@/lib/chat/inference";
 import { API_URL, apiFetch } from "@/lib/core/api";
 import { HttpError } from "@/lib/core/errors";
+
+// The backend cannot read the summary and only keeps the pool counter.
 
 // PRO threshold: a fraction of the context budget, kept below it so the summary can finish before the trimmer drops messages.
 const COMPRESSION_THRESHOLD = 0.7;

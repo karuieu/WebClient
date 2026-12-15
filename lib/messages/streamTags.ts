@@ -1,6 +1,3 @@
-
-// Tokens that may be the start of a tag are held back until resolved.
-
 export const TITLE_OPEN = "<chat_title>";
 export const TITLE_CLOSE = "</chat_title>";
 export const BRIEF_OPEN = "<chat_brief>";
@@ -25,6 +22,7 @@ function indexOutsideReasoning(text: string, tag: string, inReasoning: boolean):
   return -1;
 }
 
+// Tokens that may be the start of a tag are held back until resolved.
 export function createTagFilter(
   open: string,
   close: string,

@@ -143,7 +143,6 @@ function canHighlight(): boolean {
   return typeof Highlight !== "undefined" && !!CSS.highlights;
 }
 
-/** Mutes list markers and hides the bullet character under the dot the item draws in its place. */
 function highlightListMarkers(root: HTMLElement): () => void {
   const applied: { key: string; range: Range }[] = [];
   for (const item of root.querySelectorAll<HTMLElement>(":scope > div[data-list-item]")) {

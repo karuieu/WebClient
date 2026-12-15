@@ -5,7 +5,8 @@ import * as React from "react";
 import { useSession } from "@/components/SessionProvider";
 import { useToast } from "@/components/Toast";
 import type { Artifact } from "@/lib/artifacts/artifacts";
-import { CONNECTORS_UPDATED_EVENT, loadConnectors } from "@/lib/connectors/userConnectors";
+import { loadConnectors } from "@/lib/connectors/userConnectors";
+import { connectorsChanged } from "@/lib/core/events";
 
 export function useGoogleDocsExport(id: string | null, artifact: Artifact | undefined): {
   onExportGoogleDocs?: (source: string) => void;
@@ -28,11 +29,11 @@ export function useGoogleDocsExport(id: string | null, artifact: Artifact | unde
       }).catch(() => { if (attempt === generation) setConnected(false); });
     };
     refresh();
-    window.addEventListener(CONNECTORS_UPDATED_EVENT, refresh);
+    const stopListening = connectorsChanged.listen(refresh);
     window.addEventListener("storage", refresh);
     return () => {
       generation++;
-      window.removeEventListener(CONNECTORS_UPDATED_EVENT, refresh);
+      stopListening();
       window.removeEventListener("storage", refresh);
     };
   }, [user?.id, user?.tier]);

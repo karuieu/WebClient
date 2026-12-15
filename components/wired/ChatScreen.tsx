@@ -13,8 +13,8 @@ import {
   readReferencedArtifact,
   setChatMemory,
   type Message,
+  type TurnRequest,
 } from "@/lib/chat/chat";
-import type { ModelType } from "@/lib/models/catalog";
 import type { CompressionOutcome, CompressionQuota } from "@/lib/chat/compression";
 import { visibleMessages } from "@/lib/messages/conversation";
 import { StoppedError, statusOf } from "@/lib/core/errors";
@@ -24,12 +24,9 @@ import { registerDraftRescue } from "@/lib/ui/draftRescue";
 import { clearQuoted, markQuoted } from "@/lib/messages/quotedHighlight";
 import { clearPendingFocus, peekPendingFocus, subscribePendingFocus } from "@/lib/search/searchFocus";
 import { clearSearchTerms, markSearchTerms } from "@/lib/search/searchHighlight";
-import { type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
-import type { SkillReference } from "@/lib/messages/skillInvocation";
-import type { ArtifactReference } from "@/lib/messages/artifactReference";
 import { downloadArtifact } from "@/lib/artifacts/artifacts";
 import { saveArtifactToLibrary } from "@/lib/projects/projectFiles";
-import { toBlockquote } from "@/lib/messages/messageBlocks";
+import { toBlockquote } from "@/lib/messages/quote";
 import { getUser } from "@/lib/account/session";
 import {
   createSkill,
@@ -37,10 +34,10 @@ import {
   listSkills,
   SKILL_COUNT_LIMIT,
   skillFits,
-  SKILLS_UPDATED_EVENT,
   updateSkill,
   type Skill,
 } from "@/lib/chat/skills";
+import { chatRenamed, skillsChanged } from "@/lib/core/events";
 import type { ArtifactData, ArtifactMention, SkillDraftData } from "@/components/app/chat/Messages";
 import { useTabTitle } from "@/lib/ui/tabTitle";
 import { useToast } from "@/components/Toast";
@@ -116,14 +113,13 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
   React.useEffect(() => clearQuoted, []);
   useTabTitle(title === "New chat" ? null : title, "Chat");
 
-  React.useEffect(() => {
-    const onRenamed = (e: Event) => {
-      const { id, title } = (e as CustomEvent<{ id: string; title: string }>).detail;
-      if (id === chatId) setTitle(title);
-    };
-    window.addEventListener("karui-chat-renamed", onRenamed);
-    return () => window.removeEventListener("karui-chat-renamed", onRenamed);
-  }, [chatId]);
+  React.useEffect(
+    () =>
+      chatRenamed.listen(({ id, title }) => {
+        if (id === chatId) setTitle(title);
+      }),
+    [chatId],
+  );
 
   const focus = React.useSyncExternalStore(subscribePendingFocus, () => peekPendingFocus(chatId), () => null);
   const onFocusShown = React.useCallback(
@@ -137,17 +133,16 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
   React.useEffect(() => clearSearchTerms, [chatId]);
 
   const send = React.useCallback(
-    (content: string, model: ModelType, images: ChatImage[], files: ChatTextFile[], webSearch: boolean, skill?: SkillReference, artifacts?: ArtifactReference[]): boolean => {
+    (request: TurnRequest): boolean => {
       if (getChatStream(chatId)?.error instanceof MessageSaveError) {
         showError("Save this reply before sending another message.");
         return false;
       }
       const history = visibleMessages(messagesRef.current, selectionRef.current);
-
       const shown = new Set(history.map((m) => m.id));
       const discard = messagesRef.current.filter((m) => m.variant_group && !shown.has(m.id)).map((m) => m.id);
-      const userMessage = unsavedUserMessage(chatId, { content, model, images, files, skill, artifacts });
-      if (!startSendStream({ chatId, content, model, history, webSearch, userMessage, images, files, skill, artifacts, discard, ready: memorySave.current })) return false;
+      const userMessage = unsavedUserMessage(chatId, request);
+      if (!startSendStream({ chatId, history, request, userMessage, discard, ready: memorySave.current })) return false;
       setQuote(null);
       clearQuoted();
       clearSearchTerms();
@@ -162,8 +157,8 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
     if (composer.isEmpty || streaming || loading || getChatStream(chatId)?.phase === "streaming") return;
     const typed = composer.message;
     const content = quote ? `${toBlockquote(quote)}\n\n${typed}`.trim() : typed;
-    const { images, files, webSearch } = composer;
-    if (send(content, model, images, files, webSearch, composer.skill, composer.artifacts)) composer.reset();
+    const { images, files, webSearch, skill, artifacts } = composer;
+    if (send({ content, model, images, files, webSearch, skill, artifacts })) composer.reset();
   }
 
   // A layout effect, so a first message sent from /new is on screen from the first frame.
@@ -327,8 +322,7 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
     if (!hasSkillDrafts) return;
     const load = () => listSkills().then(setSavedSkills).catch(() => {});
     load();
-    window.addEventListener(SKILLS_UPDATED_EVENT, load);
-    return () => window.removeEventListener(SKILLS_UPDATED_EVENT, load);
+    return skillsChanged.listen(load);
   }, [hasSkillDrafts]);
 
   const saveSkill = async (draft: SkillDraftData) => {
@@ -435,7 +429,7 @@ export function ChatScreen({ chatId, project }: { chatId: string; project?: Chat
   const answerQuestions = (id: string, answer: string) => {
     // The server's copy may already have an answer to them from another device.
     if (asking?.id !== id) restoreComposer(answer);
-    else if (send(answer, model, [], [], composer.webSearch)) setDismissedQuestions(id);
+    else if (send({ content: answer, model, images: [], files: [], webSearch: composer.webSearch })) setDismissedQuestions(id);
   };
 
   if (missing) notFound();

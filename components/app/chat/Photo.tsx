@@ -37,7 +37,6 @@ export function usePhoto(photo: PhotoSource, wanted: boolean): { src?: string; f
 
 const tile = "size-28 rounded-2xl border border-line";
 
-/** A photo as a tile under its message. It takes its place at once and loads when it comes near the screen. */
 export function PhotoTile({ photo, onOpen }: { photo: PhotoSource; onOpen: () => void }): React.JSX.Element {
   const ref = React.useRef<HTMLButtonElement>(null);
   const stored = !("src" in photo);

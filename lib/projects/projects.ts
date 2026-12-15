@@ -1,6 +1,8 @@
 import { onSessionCleared, requireAesKey } from "@/lib/account/session";
 import { decryptField, encryptField, fieldAad } from "@/lib/account/crypto";
 import { apiJSON } from "@/lib/core/api";
+import { projectFilesChanged, projectMemoryChanged, projectsChanged } from "@/lib/core/events";
+import { parseFields, strings } from "@/lib/core/json";
 
 async function safeDecrypt(key: CryptoKey, value: string, aad: string): Promise<string> {
   if (!value) return "";
@@ -32,26 +34,16 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
   skillIds: [],
 };
 
-function stringArray(v: unknown): string[] {
-  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-}
-
 export function parseProjectSettings(json: string): ProjectSettings {
-  let raw: unknown = null;
-  try {
-    raw = json ? JSON.parse(json) : null;
-  } catch {
-    raw = null;
-  }
+  const r = parseFields(json);
   const s = { ...DEFAULT_PROJECT_SETTINGS };
-  if (raw && typeof raw === "object") {
-    const r = raw as Record<string, unknown>;
+  if (r) {
     if (typeof r.memory === "boolean") s.memory = r.memory;
     if (r.you === "live" || r.you === "copy" || r.you === "off") s.you = r.you;
     if (typeof r.youCopiedAt === "string") s.youCopiedAt = r.youCopiedAt;
-    s.youCopyIds = stringArray(r.youCopyIds);
-    s.connectorIds = stringArray(r.connectorIds);
-    s.skillIds = stringArray(r.skillIds);
+    s.youCopyIds = strings(r.youCopyIds);
+    s.connectorIds = strings(r.connectorIds);
+    s.skillIds = strings(r.skillIds);
   }
   return s;
 }
@@ -105,10 +97,6 @@ export async function getProject(id: string): Promise<Project> {
   return decryptProject(key, raw);
 }
 
-function notifyProject(id: string) {
-  window.dispatchEvent(new CustomEvent("karui-reload-projects", { detail: { id } }));
-}
-
 export async function createProject(name: string, goal: string): Promise<Project> {
   const key = await requireAesKey();
   // The id comes from here, not the server: the fields are bound to it.
@@ -138,7 +126,7 @@ export async function updateProject(
   }
   const raw = await apiJSON<RawProject>(`/api/projects/${id}`, { method: "PATCH", body: JSON.stringify(body) });
   const project = await decryptProject(key, raw);
-  notifyProject(id);
+  projectsChanged.emit({ id });
   return project;
 }
 
@@ -198,10 +186,6 @@ async function encryptMemoryFile(key: CryptoKey, projectId: string, id: string, 
   return { encrypted_name, encrypted_description, encrypted_content };
 }
 
-function notifyMemory(projectId: string) {
-  window.dispatchEvent(new CustomEvent("karui-project-memory-updated", { detail: { projectId } }));
-}
-
 export async function listProjectMemory(projectId: string): Promise<ProjectMemoryFile[]> {
   const key = await requireAesKey();
   const raw = await apiJSON<RawMemoryFile[]>(`/api/projects/${projectId}/memory`, { method: "GET" });
@@ -215,7 +199,7 @@ export async function createProjectMemoryFile(projectId: string, name: string, d
     method: "POST",
     body: JSON.stringify({ id, ...(await encryptMemoryFile(key, projectId, id, name, description, content)) }),
   });
-  notifyMemory(projectId);
+  projectMemoryChanged.emit({ projectId });
   return { id: raw.id, project_id: projectId, name, description, content, updated_at: raw.updated_at };
 }
 
@@ -235,13 +219,13 @@ export async function updateProjectMemoryFile(
       ...(expectedUpdatedAt ? { expected_updated_at: expectedUpdatedAt } : {}),
     }),
   });
-  notifyMemory(projectId);
+  projectMemoryChanged.emit({ projectId });
   return { id: raw.id, project_id: projectId, name, description, content, updated_at: raw.updated_at };
 }
 
 export async function deleteProjectMemoryFile(projectId: string, fileId: string): Promise<void> {
   await apiJSON<void>(`/api/projects/${projectId}/memory/${fileId}`, { method: "DELETE" });
-  notifyMemory(projectId);
+  projectMemoryChanged.emit({ projectId });
 }
 
 export interface LibraryFileMeta {
@@ -288,9 +272,6 @@ async function decryptLibraryFile(key: CryptoKey, projectId: string, raw: RawLib
   return { id: raw.id, path, preview, size: raw.size, version: raw.version ?? 1, kept: raw.kept ?? false, updated_at: raw.updated_at };
 }
 
-function notifyFiles(projectId: string) {
-  window.dispatchEvent(new CustomEvent("karui-project-files-updated", { detail: { projectId } }));
-}
 
 export async function listProjectFiles(projectId: string): Promise<LibraryListing> {
   const key = await requireAesKey();
@@ -357,7 +338,7 @@ export async function uploadProjectFiles(
     }
     await send();
   } finally {
-    notifyFiles(projectId);
+    projectFilesChanged.emit({ projectId });
   }
 }
 
@@ -412,7 +393,7 @@ export async function updateProjectFile(
     body: JSON.stringify({ encrypted_preview, encrypted_content, expected_updated_at: file.updated_at, keep_version: keepVersion }),
   });
   contentCache.set(raw.id, { updatedAt: raw.updated_at, content });
-  notifyFiles(projectId);
+  projectFilesChanged.emit({ projectId });
   return decryptLibraryFile(key, projectId, raw);
 }
 
@@ -424,7 +405,7 @@ export async function deleteProjectFiles(projectId: string, ids: string[]): Prom
     });
   }
   for (const id of ids) contentCache.delete(id);
-  notifyFiles(projectId);
+  projectFilesChanged.emit({ projectId });
 }
 
 interface FileVersionMeta {
@@ -449,7 +430,7 @@ export async function readFileVersion(projectId: string, fileId: string, version
 export async function keepFileVersion(projectId: string, fileId: string): Promise<LibraryFileMeta> {
   const key = await requireAesKey();
   const raw = await apiJSON<RawLibraryFile>(`/api/projects/${projectId}/files/${fileId}/keep`, { method: "POST" });
-  notifyFiles(projectId);
+  projectFilesChanged.emit({ projectId });
   return decryptLibraryFile(key, projectId, raw);
 }
 

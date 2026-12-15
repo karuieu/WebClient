@@ -1,13 +1,12 @@
+import { base64ToUint8Array } from "@/lib/account/crypto";
+import { TAG, bitString, children, context, expectTag, oid, parseDer, smallInteger, text, time, unsignedInteger, type DerNode } from "@/lib/enclave/der";
+
 // The app encrypts only to a key that the measured, published enclave code holds, so it checks the evidence first.
 // Our own server relays the evidence and cannot forge it: AMD's chip signs the report, AMD's keys certify the chip,
 // and the roots are in the caller's policy.
 //
 // The checks are the ones the enclave repo's Go verifier makes (internal/attest, on Google's go-sev-guest). Both are
 // held to the same vectors (internal/attest/testdata/vectors.json), so the two cannot come to disagree.
-
-import { base64ToUint8Array } from "@/lib/account/crypto";
-import { TAG, bitString, children, context, expectTag, oid, parseDer, smallInteger, text, time, unsignedInteger, type DerNode } from "@/lib/enclave/der";
-
 export type Evidence = { platform: string; document: string };
 
 export type AmdRoots = {
@@ -226,7 +225,6 @@ async function assertNotRevoked(der: Uint8Array<ArrayBuffer>, roots: AmdRoots, a
   const [body, algorithm, signature] = children(parseDer(der));
   await assertSignedBy(ark, algorithm, bitString(signature), body.raw, "the revocation list");
   const fields = children(body);
-  // The version is optional; then come the algorithm, the issuer, this update and the next.
   const start = fields[0].tag === TAG.integer ? 1 : 0;
   if (!sameBytes(fields[start].raw, algorithm.raw)) fail("the revocation list names two signature algorithms");
   if (!sameBytes(fields[start + 1].raw, ark.subject.raw)) fail("the revocation list is not issued by AMD's root");

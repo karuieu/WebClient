@@ -1,5 +1,3 @@
-// Strict on purpose: anything it does not expect is an error, never a guess.
-
 export type DerNode = {
   tag: number;
   value: Uint8Array<ArrayBuffer>;
@@ -21,9 +19,9 @@ export const TAG = {
   set: 0x31,
 } as const;
 
-// Context-specific tag [n] of a constructed value.
 export const context = (n: number): number => 0xa0 | n;
 
+// Strict on purpose: anything it does not expect is an error, never a guess.
 function readNode(bytes: Uint8Array<ArrayBuffer>, offset: number): { node: DerNode; end: number } {
   if (offset + 2 > bytes.length) throw new Error("DER value is cut short");
   const tag = bytes[offset];
@@ -52,7 +50,6 @@ function readAll(bytes: Uint8Array<ArrayBuffer>): DerNode[] {
   return nodes;
 }
 
-// The value must fill the bytes exactly.
 export function parseDer(bytes: Uint8Array<ArrayBuffer>): DerNode {
   const { node, end } = readNode(bytes, 0);
   if (end !== bytes.length) throw new Error("DER value has bytes after it");

@@ -4,8 +4,10 @@ import { Suspense, useContext, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/components/SessionProvider";
 import { truncateName, GREETING_NAME_MAX_CHARS } from "@/lib/account/auth";
-import { DRAFT_OFFERED_EVENT, registerDraftRescue, takeDraft } from "@/lib/ui/draftRescue";
-import { takeUnsentMessage, UNSENT_MESSAGE_EVENT, type FirstMessage } from "@/lib/ui/handoff";
+import { registerDraftRescue, takeDraft } from "@/lib/ui/draftRescue";
+import { takeUnsentMessage } from "@/lib/ui/handoff";
+import { draftOffered, unsentMessage } from "@/lib/core/events";
+import type { TurnRequest } from "@/lib/chat/chat";
 import { NewChatView } from "@/components/app/NewChatView";
 import { isHalloweenSeason, pickCostume } from "@/components/app/greeting";
 import { useNow } from "@/components/kit/useMounted";
@@ -28,7 +30,7 @@ export default function NewChatPage(): React.JSX.Element {
 function NewChat() {
   const router = useRouter();
   const incognito = useSearchParams().has("incognito");
-  const [incognitoFirst, setIncognitoFirst] = useState<FirstMessage | null>(null);
+  const [incognitoFirst, setIncognitoFirst] = useState<TurnRequest | null>(null);
   const { user } = useSession();
   const { chats, raw, loading } = useContext(LibraryContext);
   const [memoryOn, setMemoryOn] = useState(true);
@@ -57,8 +59,7 @@ function NewChat() {
       if (draft) setComposerText(draft);
     };
     take();
-    window.addEventListener(DRAFT_OFFERED_EVENT, take);
-    return () => window.removeEventListener(DRAFT_OFFERED_EVENT, take);
+    return draftOffered.listen(take);
   }, [setComposerText]);
 
   const { restore, setModel } = composer;
@@ -71,11 +72,10 @@ function NewChat() {
       setModel(unsent.model);
     };
     take();
-    window.addEventListener(UNSENT_MESSAGE_EVENT, take);
-    return () => window.removeEventListener(UNSENT_MESSAGE_EVENT, take);
+    return unsentMessage.listen(take);
   }, [restore, setModel]);
 
-  const firstMessage = (): FirstMessage => ({
+  const firstMessage = (): TurnRequest => ({
     content: composer.message,
     model: composer.model,
     webSearch: composer.webSearch,

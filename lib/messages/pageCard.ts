@@ -1,4 +1,4 @@
-// A saved message can hold anything, including a block the model wrote itself, so every field is checked here before the UI sees it.
+import { isFields } from "@/lib/core/json";
 
 const WEATHER_ICONS = ["clear", "clear-night", "partly-cloudy", "cloudy", "fog", "rain", "showers", "sleet", "snow", "thunder"] as const;
 type WeatherIcon = (typeof WEATHER_ICONS)[number];
@@ -24,11 +24,6 @@ const MAX_DAYS = 7;
 const MAX_RATES = 4;
 const MAX_PHOTOS = 4;
 
-type Fields = Record<string, unknown>;
-
-function isFields(value: unknown): value is Fields {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() && value.length <= MAX_TEXT ? value : undefined;
@@ -84,7 +79,7 @@ function photos(value: unknown): PageCard["photos"] {
   return list.length ? list : undefined;
 }
 
-/** The card in an enclave response or a saved block, or undefined when it has no usable title. */
+// A saved message can hold anything, including a block the model wrote itself, so every field is checked here before the UI sees it.
 export function parsePageCard(value: unknown): PageCard | undefined {
   if (!isFields(value)) return undefined;
   const title = text(value.title);

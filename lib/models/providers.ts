@@ -1,8 +1,8 @@
-// Chat models have a fixed provider. HELPER_PROVIDER runs memory, compression and
-// the other helper phases. Settings are local (localStorage, per device).
-
 import { accountSettingKey } from "@/lib/account/session";
 import { modelFacts } from "@/lib/models/catalog";
+
+// Chat models have a fixed provider. HELPER_PROVIDER runs memory, compression and
+// the other helper phases. Settings are local (localStorage, per device).
 
 export type ProviderId = "phala";
 

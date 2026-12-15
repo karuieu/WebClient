@@ -1,4 +1,3 @@
-// BIP39 English wordlist (2048 words), MIT licensed, from https://github.com/bitcoin/bips (bip-0039/english.txt). Do not edit: a changed word breaks every phrase already handed out; recoveryWords.test.ts pins it.
 export const RECOVERY_WORDS: readonly string[] = `
 abandon ability able about above absent absorb abstract absurd abuse access accident account accuse achieve acid
 acoustic acquire across act action actor actress actual adapt add addict address adjust admit adult advance
@@ -131,3 +130,5 @@ wrap wreck wrestle wrist write wrong yard year yellow you young youth zebra zero
 `
   .trim()
   .split(/\s+/);
+
+// BIP39 English wordlist (2048 words), MIT licensed, from https://github.com/bitcoin/bips (bip-0039/english.txt). Do not edit: a changed word breaks every phrase already handed out; recoveryWords.test.ts pins it.

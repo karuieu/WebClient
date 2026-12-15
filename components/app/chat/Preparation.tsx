@@ -2,11 +2,8 @@
 
 import type * as React from "react";
 import { Markdown } from "@/components/app/chat/Markdown";
-import { Processing, type ProcessingStep } from "@/components/app/chat/Processing";
-
-export type PreparationSegment =
-  | { kind: "message"; text: string }
-  | { kind: "processing"; steps: ProcessingStep[] };
+import { Processing } from "@/components/app/chat/Processing";
+import type { PreparationSegment } from "@/lib/messages/messageBlocks";
 
 export function Preparation({ segments, status }: { segments: PreparationSegment[]; status?: string | null }): React.ReactNode {
   const last = segments.length - 1;

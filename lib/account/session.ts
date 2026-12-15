@@ -1,5 +1,3 @@
-// The JWT is an HttpOnly cookie the backend sets on the API host, so script can't read it (lib/core/api.ts sends it). User details live in localStorage, and the AES key in IndexedDB as a non-extractable CryptoKey, with an in-memory cache. The raw key cannot be exported, so XSS can use the key but cannot steal it.
-
 import { API_URL, apiFetch } from "@/lib/core/api";
 
 export interface User {
@@ -11,6 +9,8 @@ export interface User {
   cancel_at_period_end: boolean;
   onboarding_completed: boolean;
 }
+
+// The JWT is an HttpOnly cookie the backend sets on the API host, so script can't read it (lib/core/api.ts sends it). User details live in localStorage, and the AES key in IndexedDB as a non-extractable CryptoKey, with an in-memory cache. The raw key cannot be exported, so XSS can use the key but cannot steal it.
 
 export interface Session {
   user: User;

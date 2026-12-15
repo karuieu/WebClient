@@ -1,7 +1,7 @@
-// Everything here is public; changing it changes whom the app encrypts to, so it changes only with a release.
-
 import { base64ToUint8Array } from "@/lib/account/crypto";
 import type { AmdRoots } from "@/lib/enclave/karuiAttestation";
+
+// Everything here is public; changing it changes whom the app encrypts to, so it changes only with a release.
 
 // AMD's root (ARK-Milan) and intermediate (SEV-Milan) certificates, as AMD's key server publishes them at
 // kdsintf.amd.com/vcek/v1/Milan/cert_chain and Google's go-sev-guest ships them. SHA-256 of the DER:

@@ -1,11 +1,11 @@
-// Images and text attachments in chat. A message's ciphertext holds a JSON envelope that lists them; models that cannot read images are never sent them.
-
 import { base64ToUint8Array, bytesToBase64 } from "@/lib/account/crypto";
 import { withoutMetadata } from "@/lib/messages/imageMetadata";
 import { parseSkillReference, type SkillReference } from "@/lib/messages/skillInvocation";
 import { parseArtifactReferences, type ArtifactReference } from "@/lib/messages/artifactReference";
 import type { ModelImage } from "@/lib/messages/context";
 import { modelFacts } from "@/lib/models/catalog";
+
+// Images and text attachments in chat. A message's ciphertext holds a JSON envelope that lists them; models that cannot read images are never sent them.
 
 export interface ChatImage {
 
@@ -83,7 +83,7 @@ export function modelSupportsImages(modelId: string): boolean {
 
 export const IMAGES_UNSUPPORTED_NOTE = "This model can't read images. Change the model to send one.";
 
-// Plain messages remain strings for compatibility; attachments use a karui_att JSON envelope before encryption.
+// Plain messages remain strings for compatibility.
 
 const ATTACHMENT_MARK = '{"karui_att":1';
 

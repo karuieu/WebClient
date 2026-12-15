@@ -29,7 +29,6 @@ export type ArtifactItem = {
   updatedAt: string;
 };
 
-/** Opens the chat the artifact was written in, with the artifact in the side panel. */
 export type OpenArtifact = (a: ArtifactItem) => void;
 
 // The page is laid out at this width and scaled down, so a thumbnail wraps like the real document.
@@ -93,7 +92,6 @@ function ScaledPage({
 
 const frame = "relative block aspect-[4/3] overflow-hidden rounded-2xl ring-1 ring-line-strong transition-[box-shadow] duration-300 group-hover/row:shadow-soft";
 
-/** The opening slide, centred on the tile, fading in once painted like a page does. */
 function SlideThumb({ source }: { source: string }) {
   const document = React.useMemo(() => slidesDocument(source, { only: 0 }), [source]);
   const [loaded, setLoaded] = React.useState(false);

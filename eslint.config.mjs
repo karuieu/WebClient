@@ -44,8 +44,6 @@ const browserStorageFiles = [
   "components/app/sidebarHistory.ts",
   "components/app/project/ProjectWorkspace.tsx",
   "components/app/chat/ArtifactPanel.tsx",
-  // A one-time flag that makes the chat list reload.
-  "components/wired/useLibrary.tsx",
   // The signed-in profile (id, e-mail, names, plan): account data, not conversations.
   "lib/account/session.ts",
   // The connector list, encrypted with the account key before it is written.
@@ -57,6 +55,23 @@ const browserStorageFiles = [
 const LAYER_MESSAGE =
   "Breaks the layer boundary. lib/ must not import from components/ or app/ (move the shared type or function " +
   "into lib/); components/kit/ may import only kit files, components/motion, lib/ui/cx, lib/ui/theme and app/siteUrl.";
+
+const HEADER_MESSAGE =
+  "A file starts with its code. Say why next to the line it concerns, or not at all.";
+
+const fileStartsWithCode = {
+  meta: { type: "suggestion", schema: [] },
+  create(context) {
+    return {
+      Program(program) {
+        const [first] = context.sourceCode.getAllComments();
+        if (!first || first.value.startsWith(" Generated")) return;
+        const code = program.body.find((node) => node.directive === undefined);
+        if (!code || first.range[0] < code.range[0]) context.report({ loc: first.loc, message: HEADER_MESSAGE });
+      },
+    };
+  },
+};
 
 const config = [
   { linterOptions: { noInlineConfig: true } },
@@ -112,6 +127,11 @@ const config = [
         RELATIVE_DYNAMIC_IMPORT,
       ],
     },
+  },
+  {
+    files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}"],
+    plugins: { karui: { rules: { "file-starts-with-code": fileStartsWithCode } } },
+    rules: { "karui/file-starts-with-code": "error" },
   },
   {
     files: browserStorageFiles,

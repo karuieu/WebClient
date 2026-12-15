@@ -97,7 +97,6 @@ export function ChatHeader({
   enclave?: EnclaveState;
   actions?: ChatActions;
   project?: HeaderProject;
-  /** The Halloween event's costume, shown only in an incognito chat. */
   halloween?: Costume;
 }): React.JSX.Element {
   const { sidebarHidden } = React.useContext(ShellContext);
@@ -346,10 +345,8 @@ export function ChatView({
   messages: MessageData[];
   composer: React.ComponentProps<typeof Composer>;
   gate?: CompressionGateData | null;
-  /** Karui's questions awaiting an answer; they take the composer's place. */
   questions?: QuestionsData | null;
   chatActions?: ChatActions;
-  /** The Halloween event's costume, shown only in an incognito chat. */
   halloween?: Costume;
   onQuote?: (text: string) => void;
   onRetry?: (messageId: string) => void;

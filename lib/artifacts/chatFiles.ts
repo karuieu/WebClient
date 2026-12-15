@@ -1,5 +1,3 @@
-// Nothing is stored apart from the messages, so the files follow retries, deleted chats and incognito for free.
-
 import { artifactPath, libraryPath, parseArtifacts, planWrites, replaceArtifactBlocks, setArtifactAttrs, type Artifact, type ArtifactType } from "@/lib/artifacts/artifacts";
 import { byteSize, type LibraryIndexEntry } from "@/lib/projects/projectFiles";
 import { isUnverifiedAnswer } from "@/lib/messages/messageBlocks";
@@ -22,6 +20,8 @@ function addVersion(files: Map<string, ChatFile>, artifact: Artifact, turn: numb
   files.set(path, file);
   return path;
 }
+
+// Nothing is stored apart from the messages, so the files follow retries, deleted chats and incognito for free.
 
 /** The chat's files with their versions, oldest first. Unverified answers and changes that didn't apply are no version. */
 export function chatFiles(turns: ChatTurn[]): Map<string, ChatFile> {
@@ -91,7 +91,6 @@ export function chatFileIndex(turns: ChatTurn[]): { files: LibraryIndexEntry[]; 
 /** `block` is the artifact's place in that message, as the chat numbers its cards. */
 export type LatestChatFile = { path: string; title: string; type: ArtifactType; content: string; version: number; messageId: string; block: number; savedAt: string };
 
-/** Each file's latest version and the message holding it, for the Artifacts page. */
 export function latestChatFiles(messages: (ChatTurn & { id: string; created_at: string })[]): LatestChatFile[] {
   return [...chatFiles(messages).values()].map((file) => {
     const last = file.versions[file.versions.length - 1];

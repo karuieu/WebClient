@@ -2,6 +2,7 @@
 import { onSessionCleared } from "@/lib/account/session";
 import type { ConnectorRoute } from "@/lib/connectors/connectors";
 import { connectorFetch } from "@/lib/connectors/connectorRelay";
+import { parseJSON } from "@/lib/core/json";
 
 const PROTOCOL_VERSION = "2025-06-18";
 
@@ -74,23 +75,15 @@ function findReply(contentType: string, body: string, id: number): JsonRpcMessag
         .filter((line) => line.startsWith("data:"))
         .map((line) => line.slice(5).replace(/^ /, ""))
         .join("\n");
-      if (!data) continue;
-      try {
-        const message: unknown = JSON.parse(data);
-        if (matches(message)) return message;
-      } catch {
-      }
+      const message = parseJSON(data);
+      if (matches(message)) return message;
     }
     return null;
   }
 
-  try {
-    const message: unknown = JSON.parse(body);
-    if (Array.isArray(message)) return message.find(matches) ?? null;
-    return matches(message) ? message : null;
-  } catch {
-    return null;
-  }
+  const message = parseJSON(body);
+  if (Array.isArray(message)) return message.find(matches) ?? null;
+  return matches(message) ? message : null;
 }
 
 async function rpc(server: McpServer, session: Session | undefined, method: string, params: unknown) {

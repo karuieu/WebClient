@@ -28,6 +28,7 @@ import {
   type MemoryCategory,
   type MemorySettings as MemoryPrefsState,
 } from "@/lib/chat/memory";
+import { memoryChanged } from "@/lib/core/events";
 import { addConnector, connectCatalogConnector, loadConnectors, removeConnector, updateConnector, type UserConnector } from "@/lib/connectors/userConnectors";
 import { CONNECTOR_CATALOG, defaultRoute } from "@/lib/connectors/connectors";
 import { openSignInWindow } from "@/lib/connectors/mcpOAuth";
@@ -311,9 +312,7 @@ function MemorySection({ onTalkWithKarui }: { onTalkWithKarui: () => void }) {
         setTree([]);
         showError("Failed to load memory");
       });
-    const onUpdated = () => getMemoryTree().then(setTree).catch(() => {});
-    window.addEventListener("karui-memory-updated", onUpdated);
-    return () => window.removeEventListener("karui-memory-updated", onUpdated);
+    return memoryChanged.listen(() => getMemoryTree().then(setTree).catch(() => {}));
   }, [showError]);
 
   const patchFiles = (fn: (c: MemoryCategory) => MemoryCategory) => setTree((t) => (t ?? []).map(fn));

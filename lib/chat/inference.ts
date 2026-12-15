@@ -1,12 +1,10 @@
-// The backend only proxies ciphertext: the browser encrypts each message to the attested enclave of the turn's provider.
-
 import { getUser, onSessionCleared } from "@/lib/account/session";
 import { getArtifactsEnabled } from "@/lib/artifacts/artifacts";
 import { referencedArtifactContext, type ReferencedArtifact } from "@/lib/artifacts/referencedArtifacts";
 import { getModelProvider, HELPER_PROVIDER, PROVIDERS, type ProviderId } from "@/lib/models/providers";
 import { type LiveMemoryEdit, type MemoryFileForChat } from "@/lib/chat/memory";
-import { encodeMemoryWriteBlock } from "@/lib/messages/memoryWrite";
-import { blockJSON, parseMessageBlocks, STOPPED_NOTICE, toolCallFailedNotice, UNVERIFIED_ANSWER_CONTEXT, UNVERIFIED_NOTICE } from "@/lib/messages/messageBlocks";
+import { parseMessageBlocks, UNVERIFIED_ANSWER_CONTEXT } from "@/lib/messages/messageBlocks";
+import { block, blockJSON, noticeBlock, REPETITION_NOTICE, STOPPED_NOTICE, stripReasoning, UNVERIFIED_NOTICE } from "@/lib/messages/blocks";
 import {
   decideMemoryWrite,
   helperReasoningParams,
@@ -35,7 +33,6 @@ import {
 } from "@/lib/chat/answerTools";
 import { buildReasoningParams, type ReasoningEffort } from "@/lib/models/reasoning";
 import { HttpError, StoppedError, throwIfStopped } from "@/lib/core/errors";
-import { REPETITION_NOTICE } from "@/lib/messages/repetition";
 import { contextBudget, estimateTokens, estimateTurnTokens, trimTurns, type ModelImage, type TrimmableTurn } from "@/lib/messages/context";
 import type { SkillReference } from "@/lib/messages/skillInvocation";
 import { libraryBlock, type LibraryIndexEntry } from "@/lib/projects/projectFiles";
@@ -55,6 +52,7 @@ import {
   type AnswerCall,
 } from "@/lib/messages/streamTags";
 
+// The backend only proxies ciphertext: the browser encrypts each message to the attested enclave of the turn's provider.
 interface CachedModel {
 
   providerModelIDs: Record<string, string>;
@@ -409,7 +407,7 @@ async function resolveMemoryWrite(opts: E2EStreamOptions, model: HelperModel, re
   // Anything but a direct request saved now is a flag for the organising pass, which sees the whole tree.
   if (!file || !request.explicit || !opts.applyMemoryEdit) {
     const target = file ? { file_id: file.id, category: file.category, file: file.name } : { file_id: null, category: null, file: null };
-    return encodeMemoryWriteBlock({ action: "proposal", ...target, text: request.note });
+    return block("memory_write", { action: "proposal", ...target, text: request.note });
   }
 
   let decision;
@@ -428,11 +426,11 @@ async function resolveMemoryWrite(opts: E2EStreamOptions, model: HelperModel, re
     const saved = await opts
       .applyMemoryEdit({ fileId: file.id, name: file.name, description: decision.description, content: decision.content, updatedAt: file.updatedAt })
       .catch(() => false);
-    if (saved) return encodeMemoryWriteBlock({ action: "edit", ...target, text: decision.summary });
-    return encodeMemoryWriteBlock({ action: "proposal", ...target, text: request.note });
+    if (saved) return block("memory_write", { action: "edit", ...target, text: decision.summary });
+    return block("memory_write", { action: "proposal", ...target, text: request.note });
   }
 
-  return encodeMemoryWriteBlock({ action: "proposal", ...target, text: decision.text });
+  return block("memory_write", { action: "proposal", ...target, text: decision.text });
 }
 
 const LIBRARY_WHOLE_SHARE = 0.25;
@@ -491,7 +489,7 @@ export async function streamE2EChat(
         const contents = await opts.project.read(unread.map((f) => f.id));
         contents.forEach((content, id) => libraryContents.set(id, content));
         const paths = unread.filter((f) => contents.has(f.id)).map((f) => f.path);
-        if (paths.length > 0) emit(`<library>${blockJSON({ paths })}</library>`);
+        if (paths.length > 0) emit(block("library", { paths }));
       } catch {
       }
       throwIfStopped(opts.signal);
@@ -506,7 +504,7 @@ export async function streamE2EChat(
     const newNames = used.names.filter((name) => !emittedSkills.has(name));
     if (newNames.length > 0) {
       newNames.forEach((name) => emittedSkills.add(name));
-      emit(`<skills_used>${blockJSON({ names: newNames })}</skills_used>`);
+      emit(block("skills_used", { names: newNames }));
     }
     return forced ? `The user explicitly selected ${JSON.stringify(forced.name)} for the latest message. Follow this skill for this response.\n${used.block}` : used.block;
   };
@@ -515,7 +513,7 @@ export async function streamE2EChat(
     throwIfStopped(opts.signal);
     if (!emittedArtifacts && readArtifacts.length > 0) {
       emittedArtifacts = true;
-      emit(`<artifacts_read>${blockJSON({ titles: readArtifacts })}</artifacts_read>`);
+      emit(block("artifacts_read", { titles: readArtifacts }));
     }
     let systemPrompt = await buildSystemPrompt({
       displayName: opts.displayName,
@@ -545,12 +543,12 @@ export async function streamE2EChat(
       const latest = opts.turns.at(-1);
       const room = budget - estimateTurnTokens({ role: "system", content: systemPrompt }) - followUpTokens - (latest ? estimateTurnTokens(latest) : 0);
       const previous = await artifacts.readVersions(round.selection.artifactVersionIds, Math.max(0, Math.min(room, budget * LIBRARY_PROMPT_SHARE)));
-      const block = `\n\n<artifact_versions>\n${previous}\n</artifact_versions>`;
-      if (previous && estimateTokens(block) <= room) {
-        systemPrompt += block;
+      const versionsPrompt = `\n\n<artifact_versions>\n${previous}\n</artifact_versions>`;
+      if (previous && estimateTokens(versionsPrompt) <= room) {
+        systemPrompt += versionsPrompt;
         const versions = artifacts.versions.filter(({ id }) => round.selection.artifactVersionIds?.includes(id) && !emittedVersions.has(id));
         versions.forEach(({ id }) => emittedVersions.add(id));
-        if (versions.length > 0) emit(`<artifacts_read>${blockJSON({ titles: versions.map(({ title, version }) => `${title} (version ${version})`) })}</artifacts_read>`);
+        if (versions.length > 0) emit(block("artifacts_read", { titles: versions.map(({ title, version }) => `${title} (version ${version})`) }));
       } else if (room >= 30) systemPrompt += "\n\nThe requested earlier artifact versions could not fit in this context.";
     }
     throwIfStopped(opts.signal);
@@ -656,13 +654,12 @@ async function streamAnswer(opts: E2EStreamOptions, turn: AnswerTurn, onToken: (
         break;
       }
       if (!tags.includes(found.call.tag)) {
-        emit(toolCallFailedNotice("unavailable"));
+        emit(noticeBlock({ kind: "tool_call_failed", reason: "unavailable" }));
         break;
       }
 
-      round.titleWritten ||= /<\/chat_(title|brief)>/.test(total.text.replace(/<reasoning>[\s\S]*?<\/reasoning>/g, ""));
-      // Without its title and brief: seeing them at the start of its own reply, the model wrote them again.
-      const partial = stripTitleBlock(text.replace(/<reasoning>[\s\S]*?<\/reasoning>/g, "")).trim();
+      round.titleWritten ||= /<\/chat_(title|brief)>/.test(stripReasoning(total.text));
+      const partial = stripTitleBlock(stripReasoning(text)).trim();
       if (partial) followUps.push({ role: "assistant", content: partial });
       followUps.push({ role: "user", content: `${await runAnswerCall(found.call, round, ctx)}\n\nContinue your reply.` });
     }

@@ -5,6 +5,7 @@ import { useContext, useMemo, useRef, useState } from "react";
 import { PRICING_URL } from "@/app/siteUrl";
 import { useRouter } from "next/navigation";
 import { createProject, uploadProjectFiles } from "@/lib/projects/projects";
+import { projectsChanged } from "@/lib/core/events";
 import { LIBRARY_LIMITS, fromDataTransfer, fromInput, prepareFiles, type PickedPath, type PreparedFile } from "@/lib/projects/projectFiles";
 import { useSession } from "@/components/SessionProvider";
 import { useToast } from "@/components/Toast";
@@ -81,7 +82,7 @@ export default function ProjectsPage(): React.JSX.Element {
           try {
             const project = await createProject(draft.name, draft.goal);
             projectId = project.id;
-            window.dispatchEvent(new CustomEvent("karui-reload-projects"));
+            projectsChanged.emit();
             const files = selection.items.flatMap((i) => prepared.current.get(i.id) ?? []);
             if (files.length > 0) {
               setSaving(false);

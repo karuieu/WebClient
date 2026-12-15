@@ -10,20 +10,30 @@ import { getToolApprovalMode, requestToolApproval } from "@/lib/connectors/toolA
 import { type MemoryFileForChat } from "@/lib/chat/memory";
 import { type SkillSource } from "@/lib/chat/skills";
 import { type MemoryWriteRequest } from "@/lib/chat/helperPhases";
-import { blockJSON, SEARCH_UNAVAILABLE_NOTICE_KIND, toolCallFailedNotice, type ToolCallFailure } from "@/lib/messages/messageBlocks";
+import { block, noticeBlock, type Notice, type ToolCallFailure } from "@/lib/messages/blocks";
 import { enclaveCall, EnclaveRefused } from "@/lib/enclave/karuiEnclave";
-import { parsePageCard } from "@/lib/messages/pageCard";
+import { parsePageCard, type PageCard } from "@/lib/messages/pageCard";
 import { throwIfStopped } from "@/lib/core/errors";
+import { parseFields, trimmed } from "@/lib/core/json";
 import type { AnswerCall, CallProblem, CallTag } from "@/lib/messages/streamTags";
+import {
+  ARTIFACT_VERSION_RULES,
+  CALL_FORMAT,
+  CHAT_FILE_RULES,
+  CONNECTOR_RULES,
+  LIBRARY_RULES,
+  MAX_CONNECTOR_CALLS,
+  MAX_READS,
+  MAX_SKILLS_PER_TURN,
+  MEMORY_RULES,
+  READ_RULES,
+  SKILL_RULES,
+} from "@/lib/chat/answerToolsPrompts";
 
 const MAX_ANSWER_SEARCHES = 3;
 const MAX_ANSWER_FETCHES = 3;
-const MAX_READS = 3;
-const MAX_CONNECTOR_CALLS = 5;
 const MAX_CONNECTOR_TOOLS = 40;
 const MAX_TOOL_RESULT_CHARS = 12000;
-const MAX_SKILLS_PER_TURN = 3;
-
 interface SkillIndexEntry {
   id: string;
   name: string;
@@ -100,15 +110,11 @@ export function memoryBlock(files: MemoryFileForChat[], ids: string[]): string {
 
 // A wrong or missing file id still keeps the fact, as a proposal for the organising pass.
 export function parseMemoryNote(value: string, aliases: ContextAliases): MemoryWriteRequest | null {
-  try {
-    const data = JSON.parse(value) as { file?: unknown; explicit?: unknown; note?: unknown };
-    const note = typeof data.note === "string" ? data.note.trim() : "";
-    if (!note) return null;
-    const entry = typeof data.file === "string" ? aliases.get(data.file.trim()) : undefined;
-    return { fileId: entry?.kind === "memory" ? entry.id : null, explicit: data.explicit === true, note };
-  } catch {
-    return null;
-  }
+  const data = parseFields(value) ?? {};
+  const note = trimmed(data.note);
+  if (!note) return null;
+  const entry = typeof data.file === "string" ? aliases.get(data.file.trim()) : undefined;
+  return { fileId: entry?.kind === "memory" ? entry.id : null, explicit: data.explicit === true, note };
 }
 
 export interface ConnectorTool {
@@ -153,42 +159,6 @@ export async function loadConnectorTools(allowedIds?: string[]): Promise<Map<str
   });
   return tools;
 }
-
-const READ_RULES =
-  "You can load context before you answer. The indexes below list what exists; their contents are not loaded until you ask. " +
-  "To load entries, write their ids between <read> and </read> on one line, for example <read>m1 f2</read>, and write nothing after it: " +
-  `the content arrives in the next message and you continue from there. Load what you need before you start writing the answer, up to ${MAX_READS} times per answer. ` +
-  "Load only what the latest message needs; most messages need nothing.";
-
-const MEMORY_RULES =
-  "<memory_index> lists long-term memory files (id, category, name, one-line description). Load a file only when it clearly matters: " +
-  "the user refers to something you'd only know from memory, or asks something personal or preference-based. " +
-  "Don't pick a file by its category or name alone if the description doesn't match.";
-
-const LIBRARY_RULES =
-  "<library_index> lists files the user added to this project's Library (id, path, size, first line). Load the files the message names or quotes, " +
-  "or, for a broad question about the project's material, the few most relevant ones.";
-
-const SKILL_RULES =
-  `<skill_index> lists skills (id, name, when to use it): the user's own instructions for a kind of task, and Karui's (from="Karui"), which hold formats the app expects. Load the skills whose "when to use it" ` +
-  `matches what the latest message asks for, at most ${MAX_SKILLS_PER_TURN}. Load none when no skill clearly fits: a skill loaded by mistake changes how the whole answer is written.`;
-
-const CHAT_FILE_RULES =
-  "<chat_files_index> lists the notes, documents and code files written earlier in this chat (id, path, size, title). The latest version of each is usually in the conversation above; " +
-  "load one only when you need it and its latest version isn't there.";
-
-const ARTIFACT_VERSION_RULES =
-  "<artifact_version_index> lists older versions of artifacts the user referenced. The current versions are already in <referenced_artifacts>. " +
-  "Use <read> with a version entry's id when the user asks about an earlier version or wants to compare versions.";
-
-const CALL_FORMAT = '<connector_call>{"name":"<tool name>","arguments":{...}}</connector_call>';
-
-const CONNECTOR_RULES =
-  `<connector_tools> lists tools from the user's connected apps. To call one, write ${CALL_FORMAT} and write nothing after it: the result arrives in the next message. ` +
-  'Between the tags goes one JSON object with "name", exactly as listed, and "arguments", an object ({} for a tool without inputs). ' +
-  "The app runs only this format: don't write <tool_call>, a tool name right after the tag, or <arg_key>/<arg_value> tags. " +
-  "When a tool description points to a resource by URI (for example notion://…), read it with that app's read_resource tool, not <fetch_url>. " +
-  `Call a tool only when the latest message needs data or an action from that app, up to ${MAX_CONNECTOR_CALLS} calls per answer.`;
 
 export type MemoryNotes = "personal" | "project" | null;
 
@@ -343,7 +313,6 @@ export function answerStatusBlock(round: AnswerRound, ctx: Pick<AnswerCallContex
   return (webSearch ? webStatus(round) : "") + contextStatus(round, ctx);
 }
 
-// Runs one call and returns what the model reads next. Updates the round.
 export async function runAnswerCall(call: AnswerCall, round: AnswerRound, ctx: AnswerCallContext): Promise<string> {
   if (call.tag === "search_query") {
     round.searchesLeft--;
@@ -361,7 +330,7 @@ export async function runAnswerCall(call: AnswerCall, round: AnswerRound, ctx: A
     const files = read.loaded
       .filter((alias) => ctx.aliases.get(alias)?.kind === "memory")
       .map((alias) => ctx.aliases.get(alias)!.label || "Memory");
-    if (files.length > 0) ctx.emit(`<memory_read>${blockJSON({ files })}</memory_read>`);
+    if (files.length > 0) ctx.emit(block("memory_read", { files }));
     return read.loaded.length > 0
       ? `Loaded ${read.loaded.join(", ")}; the content is now in the system prompt.`
       : "Nothing new was loaded: those ids aren't in the indexes, or they are already loaded.";
@@ -376,7 +345,7 @@ interface SearchResult {
   description: string;
 }
 
-type SearchUnavailable = { reason: "limit"; resetAt?: string } | { reason: "exhausted" | "error" };
+type SearchUnavailable = Extract<Notice, { kind: "search_unavailable" }>;
 
 const SEARCH_EXHAUSTED_CODE = "search_exhausted";
 
@@ -387,9 +356,9 @@ async function runSearch(query: string): Promise<{ results: SearchResult[]; unav
     const { results } = await enclaveCall<{ results: SearchResult[] }>("search", { query });
     return { results };
   } catch (error) {
-    if (error instanceof EnclaveRefused && error.status === 429) return { results: [], unavailable: { reason: "limit", resetAt: error.resetAt } };
-    if (error instanceof EnclaveRefused && error.code === SEARCH_EXHAUSTED_CODE) return { results: [], unavailable: { reason: "exhausted" } };
-    return { results: [], unavailable: { reason: "error" } };
+    if (error instanceof EnclaveRefused && error.status === 429) return { results: [], unavailable: { kind: "search_unavailable", reason: "limit", resetAt: error.resetAt } };
+    if (error instanceof EnclaveRefused && error.code === SEARCH_EXHAUSTED_CODE) return { results: [], unavailable: { kind: "search_unavailable", reason: "exhausted" } };
+    return { results: [], unavailable: { kind: "search_unavailable", reason: "error" } };
   }
 }
 
@@ -408,11 +377,11 @@ async function runSearchCall(query: string, round: AnswerRound, ctx: AnswerCallC
   const { results, unavailable } = await runSearch(query);
   throwIfStopped(ctx.signal);
   if (unavailable) {
-    ctx.emit(`<notice>${blockJSON({ kind: SEARCH_UNAVAILABLE_NOTICE_KIND, ...unavailable })}</notice>`);
+    ctx.emit(noticeBlock(unavailable));
     round.searchesLeft = 0;
     return "Web search isn't available right now.";
   }
-  ctx.emit(`<search>${blockJSON({ query, results: results.map((r) => ({ title: r.title, url: r.url })) })}</search>`);
+  ctx.emit(block("search", { query, results: results.map((r) => ({ title: r.title, url: r.url })) }));
   if (results.length === 0) return `No web results for ${JSON.stringify(query)}.`;
   round.untrusted = true;
   const items = results
@@ -426,16 +395,15 @@ interface FetchedPage {
   title: string;
   text: string;
   truncated?: boolean;
-  /** The enclave's card, kept as sent once parsePageCard accepts it. */
-  card?: unknown;
+  card?: PageCard;
 }
 
 // The enclave reads the page, so our server sees neither its address nor its text. A failed page comes back as a short
 // reason meant for the model; 429 means the per-minute limit is spent.
 async function fetchPage(url: string): Promise<{ page: FetchedPage } | { error: string; limited: boolean }> {
   try {
-    const page = await enclaveCall<FetchedPage>("fetch", { url });
-    return { page: { ...page, url: page.url || url, card: parsePageCard(page.card) ? page.card : undefined } };
+    const page = await enclaveCall<Omit<FetchedPage, "card"> & { card?: unknown }>("fetch", { url });
+    return { page: { ...page, url: page.url || url, card: parsePageCard(page.card) } };
   } catch (error) {
     if (error instanceof EnclaveRefused && error.status === 429) return { error: "too many pages in a short time", limited: true };
     return { error: error instanceof Error ? error.message : "the page didn't respond", limited: false };
@@ -452,12 +420,12 @@ async function runFetchCall(url: string, round: AnswerRound, ctx: AnswerCallCont
   const result = await fetchPage(url);
   throwIfStopped(ctx.signal);
   if ("error" in result) {
-    ctx.emit(`<fetched_page>${blockJSON({ url, title: "", status: "error" })}</fetched_page>`);
+    ctx.emit(block("fetched_page", { url, title: "", status: "error" }));
     if (result.limited) round.fetchesLeft = 0;
     return `Couldn't read ${url}: ${result.error}. Don't guess what the page says.`;
   }
   const { page } = result;
-  ctx.emit(`<fetched_page>${blockJSON({ url: page.url, title: page.title, status: "ok", card: page.card })}</fetched_page>`);
+  ctx.emit(block("fetched_page", { url: page.url, title: page.title, status: "ok", card: page.card }));
   if (!page.text.trim()) return `${page.url} has no readable text; it may need JavaScript. Don't guess what the page says.`;
   round.untrusted = true;
   // A page that closes the tag itself could pass off the rest as our text.
@@ -532,14 +500,14 @@ async function approveAndCall(entry: ConnectorTool, args: Record<string, unknown
 async function runToolCall(call: AnswerCall, round: AnswerRound, ctx: AnswerCallContext): Promise<string> {
   const checked = checkToolCall(call, ctx.connectorTools);
   if ("failure" in checked) {
-    ctx.emit(toolCallFailedNotice(checked.failure));
+    ctx.emit(noticeBlock({ kind: "tool_call_failed", reason: checked.failure }));
     return `${checked.problem} No tool was executed. Write the call again as ${CALL_FORMAT}, or answer without it. Use only known arguments; do not guess missing inputs or claim the action succeeded.`;
   }
   const { entry, args } = checked;
   throwIfStopped(ctx.signal);
   const { status, text } = await approveAndCall(entry, args, round, ctx.signal);
   const { connector, tool } = entry;
-  ctx.emit(`<tool>${blockJSON({ connector: connector.name, tool: tool.title || tool.name, status })}</tool>`);
+  ctx.emit(block("tool", { connector: connector.name, tool: tool.title || tool.name, status }));
   throwIfStopped(ctx.signal);
   round.untrusted = true;
   // A result that closes the tag itself could pass off the rest as our text.

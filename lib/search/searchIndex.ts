@@ -1,12 +1,12 @@
-// Plaintext lives in memory
-// only; IndexedDB holds the same data sealed with the user's AES key. Signing out deletes the database.
-
 import { readChatMessages, type Chat, type Message } from "@/lib/chat/chat";
 import { latestChatFiles, type LatestChatFile } from "@/lib/artifacts/chatFiles";
 import { visibleMessages } from "@/lib/messages/conversation";
 import { decryptMessage, encryptMessage } from "@/lib/account/crypto";
 import { ensureAesKey, onSessionCleared } from "@/lib/account/session";
 import { fold, matchesAll, messageSearchText } from "@/lib/search/searchText";
+
+// Plaintext lives in memory
+// only; IndexedDB holds the same data sealed with the user's AES key. Signing out deletes the database.
 
 type IndexedMessage = { id: string; role: "user" | "assistant"; text: string; folded: string };
 type IndexProgress = { done: number; total: number; paused: boolean };

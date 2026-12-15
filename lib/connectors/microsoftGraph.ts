@@ -1,4 +1,5 @@
 import { connectorFetch } from "@/lib/connectors/connectorRelay";
+import { parseJSON } from "@/lib/core/json";
 import { McpError, SignInRequired, type McpServer, type McpTool } from "@/lib/connectors/mcpClient";
 
 export type MicrosoftConnector = "outlook-mail" | "outlook-calendar" | "onedrive" | "sharepoint" | "teams";
@@ -48,9 +49,7 @@ async function graphGet(server: McpServer, path: string, query: Query = {}, pref
   }
   if (reply.status === 401) throw new SignInRequired();
   if (reply.status < 200 || reply.status >= 300) throw graphError(reply.status);
-  let value: RecordValue | null;
-  try { value = record(JSON.parse(reply.body)); }
-  catch { value = null; }
+  const value = record(parseJSON(reply.body));
   if (!value) throw new McpError("Microsoft returned an unreadable response. Try again.");
   return value;
 }

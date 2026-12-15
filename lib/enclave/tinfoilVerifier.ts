@@ -116,7 +116,6 @@ export function tinfoilFingerprint(): Promise<string> {
   return pending;
 }
 
-/** The router behind the last sessions pinned. */
 export function verifiedTinfoilRouter(): TinfoilRouter | null {
   return verified;
 }

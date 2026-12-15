@@ -1,14 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { INCOGNITO_CHAT_ID, sendIncognitoMessage, type Message } from "@/lib/chat/chat";
-import type { ModelType } from "@/lib/models/catalog";
+import { INCOGNITO_CHAT_ID, sendIncognitoMessage, type Message, type TurnRequest } from "@/lib/chat/chat";
 import { StoppedError } from "@/lib/core/errors";
-import type { FirstMessage } from "@/lib/ui/handoff";
 import { clearQuoted, markQuoted } from "@/lib/messages/quotedHighlight";
-import { packMessageContent, type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
+import { packMessageContent } from "@/lib/messages/vision";
 import { downloadArtifact } from "@/lib/artifacts/artifacts";
-import { toBlockquote } from "@/lib/messages/messageBlocks";
+import { toBlockquote } from "@/lib/messages/quote";
 import { thinkingSince } from "@/lib/messages/streamTags";
 import { useToast } from "@/components/Toast";
 import { ChatView } from "@/components/app/chat/ChatView";
@@ -22,7 +20,7 @@ import { useCardImageLoader } from "@/components/wired/useCardImages";
 const INCOGNITO_VERSIONS_BACK = 3;
 
 /** Keep incognito messages only in component memory; navigation, reload, and tab closure discard the conversation. */
-export function IncognitoChat({ first, halloween }: { first: FirstMessage; halloween?: Costume }): React.JSX.Element {
+export function IncognitoChat({ first, halloween }: { first: TurnRequest; halloween?: Costume }): React.JSX.Element {
   const { showError } = useToast();
   const [messages, setMessages] = React.useState<Message[]>([]);
   const [stream, setStream] = React.useState<Streaming>(null);
@@ -39,7 +37,7 @@ export function IncognitoChat({ first, halloween }: { first: FirstMessage; hallo
 
   React.useEffect(() => clearQuoted, []);
 
-  const send = React.useCallback((content: string, model: ModelType, images: ChatImage[], files: ChatTextFile[], webSearch: boolean) => {
+  const send = React.useCallback((request: TurnRequest) => {
     setQuote(null);
     clearQuoted();
     const history = messagesRef.current.map((m) => ({ role: m.role, content: m.content }));
@@ -47,32 +45,26 @@ export function IncognitoChat({ first, halloween }: { first: FirstMessage; hallo
       id: `pending-${Date.now()}`,
       chat_id: INCOGNITO_CHAT_ID,
       role: "user",
-      content: packMessageContent(content, images, files),
-      model,
+      content: packMessageContent(request.content, request.images, request.files),
+      model: request.model,
       tokens: 0,
       pinned: false,
       created_at: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, pending]);
     setStream({ content: "", activity: null });
-    sendIncognitoMessage(
-      content,
-      model,
-      history,
-      (token) => setStream((s) => {
+    sendIncognitoMessage(history, request, {
+      onToken: (token) => setStream((s) => {
         if (!s) return s;
         const content = s.content + token;
         return { ...s, activity: null, content, thinkingSince: thinkingSince(content, s.thinkingSince ?? null) };
       }),
-      webSearch,
-      (activity) => setStream((s) => s && { ...s, activity }),
-      images,
-      files,
-    )
+      onActivity: (activity) => setStream((s) => s && { ...s, activity }),
+    })
       .then((pair) => setMessages((prev) => [...prev.filter((m) => m.id !== pending.id), ...pair]))
       .catch((error: unknown) => {
         setMessages((prev) => prev.filter((m) => m.id !== pending.id));
-        restoreComposer(content, undefined, undefined, images, files);
+        restoreComposer(request.content, undefined, undefined, request.images, request.files);
         if (!(error instanceof StoppedError)) showError(errorText(error, "Failed to send message"));
       })
       .finally(() => setStream(null));
@@ -84,14 +76,14 @@ export function IncognitoChat({ first, halloween }: { first: FirstMessage; hallo
     started.current = true;
     if (first.webSearch) setComposerWebSearch(true);
     setComposerModel(first.model);
-    send(first.content, first.model, first.images, first.files, first.webSearch);
+    send(first);
   }, [first, send, setComposerModel, setComposerWebSearch]);
 
   function submit() {
     if (composer.isEmpty || streaming) return;
     const typed = composer.text.trim();
     const content = quote ? `${toBlockquote(quote)}\n\n${typed}`.trim() : typed;
-    send(content, model, composer.images, composer.files, composer.webSearch);
+    send({ content, model, images: composer.images, files: composer.files, webSearch: composer.webSearch });
     composer.reset();
   }
 
@@ -135,7 +127,7 @@ export function IncognitoChat({ first, halloween }: { first: FirstMessage; hallo
             ...asking,
             onAnswer: (answer) => {
               setDismissedQuestions(asking.id);
-              send(answer, model, [], [], composer.webSearch);
+              send({ content: answer, model, images: [], files: [], webSearch: composer.webSearch });
             },
             onSkip: () => setDismissedQuestions(asking.id),
           }

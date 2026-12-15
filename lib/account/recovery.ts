@@ -1,7 +1,7 @@
-// The words never leave the browser. No PBKDF2: the input is already random.
-
 import { base64ToUint8Array, bytesToBase64 } from "@/lib/account/crypto";
 import { RECOVERY_WORDS } from "@/lib/account/recoveryWords";
+
+// The words never leave the browser. No PBKDF2: the input is already random.
 
 export const PHRASE_WORDS = 12;
 const ENTROPY_BYTES = 16;

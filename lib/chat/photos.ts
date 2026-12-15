@@ -1,11 +1,11 @@
-// A photo becomes a data: URL, for the screen and for the model, and lives only in memory. Blob URLs would need freeing,
-// and the browser may move large blobs to disk.
-
 import { base64ToUint8Array, bytesToBase64, decryptBytes, encryptBytes, photoAad } from "@/lib/account/crypto";
 import { onSessionCleared, requireAesKey } from "@/lib/account/session";
 import { API_URL, apiFetch } from "@/lib/core/api";
 import { HttpError, statusOf } from "@/lib/core/errors";
 import type { StoredPhoto } from "@/lib/messages/vision";
+
+// A photo becomes a data: URL, for the screen and for the model, and lives only in memory. Blob URLs would need freeing,
+// and the browser may move large blobs to disk.
 
 const MAX_CHARACTERS = 30_000_000;
 // A photo has up to 4.5 MB, which takes over a minute on a slow mobile connection.

@@ -1,5 +1,3 @@
-// Keep one stream per chat outside component lifetimes so navigation does not interrupt generation or persistence.
-
 import { onSessionCleared } from "@/lib/account/session";
 import {
   sendMessage,
@@ -7,17 +5,19 @@ import {
   MessageSaveError,
   setChatBrief,
   type Message,
+  type RetryTarget,
+  type TurnRequest,
 } from "@/lib/chat/chat";
-import type { ModelType } from "@/lib/models/catalog";
 import { type HistoryMessage } from "@/lib/messages/conversation";
 import { maybeAutoMemory } from "@/lib/chat/memory";
-import { packMessageContent, type ChatImage, type ChatTextFile } from "@/lib/messages/vision";
+import { packMessageContent } from "@/lib/messages/vision";
 import { applyChatTitle, fallbackTitleChat, getChatTitleMode } from "@/lib/chat/chatTitle";
 import { throwIfStopped } from "@/lib/core/errors";
+import { chatsChanged } from "@/lib/core/events";
 import { thinkingSince } from "@/lib/messages/streamTags";
 import { type AnswerActivity } from "@/lib/chat/answerTools";
-import type { SkillReference } from "@/lib/messages/skillInvocation";
-import type { ArtifactReference } from "@/lib/messages/artifactReference";
+
+// Keep one stream per chat outside component lifetimes so navigation does not interrupt generation or persistence.
 
 type StreamPhase = "streaming" | "saving" | "done" | "error";
 
@@ -25,7 +25,7 @@ interface ChatStreamState {
   phase: StreamPhase;
   kind: "send" | "retry";
   userMessage: Message | null;
-  request: { content: string; model: ModelType; webSearch: boolean; images: ChatImage[]; files: ChatTextFile[]; skill?: SkillReference; artifacts?: ArtifactReference[] };
+  request: TurnRequest;
   content: string;
   activity: AnswerActivity | null;
   thinkingSince: number | null;
@@ -84,11 +84,7 @@ export function subscribeChatStream(chatId: string, fn: () => void): () => void 
   };
 }
 
-/** The user's message as the screen shows it until the server has saved it. */
-export function unsavedUserMessage(
-  chatId: string,
-  { content, model, images, files, skill, artifacts }: { content: string; model: ModelType; images: ChatImage[]; files: ChatTextFile[]; skill?: SkillReference; artifacts?: ArtifactReference[] },
-): Message {
+export function unsavedUserMessage(chatId: string, { content, model, images, files, skill, artifacts }: TurnRequest): Message {
   return {
     id: Date.now().toString(),
     chat_id: chatId,
@@ -101,87 +97,68 @@ export function unsavedUserMessage(
   };
 }
 
-export function startSendStream(opts: {
+export function startSendStream({ chatId, history, request, userMessage, discard = [], ready }: {
   chatId: string;
-  content: string;
-  model: ModelType;
   history: HistoryMessage[];
-  webSearch: boolean;
+  request: TurnRequest;
   userMessage: Message;
-  images?: ChatImage[];
-  files?: ChatTextFile[];
-  skill?: SkillReference;
-  artifacts?: ArtifactReference[];
   discard?: string[];
   ready?: Promise<void>;
 }): boolean {
-  const { chatId } = opts;
   if (controllers.has(chatId) || streams.get(chatId)?.error instanceof MessageSaveError) return false;
   const state: ChatStreamState = {
     phase: "streaming",
     kind: "send",
-    userMessage: opts.userMessage,
-    request: { content: opts.content, model: opts.model, webSearch: opts.webSearch, images: opts.images ?? [], files: opts.files ?? [], ...(opts.skill ? { skill: opts.skill } : {}), ...(opts.artifacts?.length ? { artifacts: opts.artifacts } : {}) },
+    userMessage,
+    request,
     content: "",
     activity: null,
     thinkingSince: null,
     saved: null,
     retryResponse: null,
-    discarded: opts.discard ?? [],
+    discarded: discard,
     error: null,
   };
   streams.set(chatId, state);
 
-  const isFirstMessage = opts.history.length === 0;
-  const imageNames = (opts.images ?? []).map((i) => i.name);
+  const isFirstMessage = history.length === 0;
+  const imageNames = request.images.map((i) => i.name);
   const wantAiTitle = isFirstMessage && getChatTitleMode() === "ai";
   let titleCaptured = false;
   const signal = startController(chatId);
 
   void (async () => {
     try {
-      await opts.ready;
+      await ready;
       throwIfStopped(signal);
       if (isFirstMessage && !wantAiTitle) {
-        void fallbackTitleChat(chatId, opts.content, imageNames);
+        void fallbackTitleChat(chatId, request.content, imageNames);
       }
-      const saved = await sendMessage(
-        chatId,
-        opts.content,
-        opts.model,
-        opts.history,
-        (token) => {
+      const saved = await sendMessage(chatId, history, request, {
+        onToken: (token) => {
           state.activity = null;
           state.content += token;
           state.thinkingSince = thinkingSince(state.content, state.thinkingSince);
           notify(chatId);
         },
-        opts.webSearch,
-        (activity) => {
+        onActivity: (activity) => {
           state.activity = activity;
           notify(chatId);
         },
-        opts.images ?? [],
-        opts.files ?? [],
-        wantAiTitle
+        onTitle: wantAiTitle
           ? (title) => {
               titleCaptured = true;
               void applyChatTitle(chatId, title);
             }
           : undefined,
         signal,
-        opts.discard ?? [],
-        opts.skill,
-        opts.artifacts,
-      );
+      }, discard);
       if (wantAiTitle && !titleCaptured) {
-        void fallbackTitleChat(chatId, opts.content, imageNames);
+        void fallbackTitleChat(chatId, request.content, imageNames);
       }
       state.phase = "done";
       state.saved = saved;
-      state.discarded = opts.discard ?? [];
-      // Notify the sidebar even when the chat window is unmounted.
-      window.dispatchEvent(new CustomEvent("karui-reload-chats"));
+      chatsChanged.emit();
       if (!signal.aborted) void maybeAutoMemory(chatId, saved.find((message) => message.role === "assistant")?.content ?? "", setChatBrief);
     } catch (error) {
       state.phase = "error";
@@ -194,20 +171,14 @@ export function startSendStream(opts: {
   return true;
 }
 
-export function startRetryStream(opts: {
-  chatId: string;
-  assistantId: string;
-  variantGroup: string | undefined;
-  model: ModelType;
-  history: HistoryMessage[];
-}): boolean {
-  const { chatId } = opts;
+export function startRetryStream(target: RetryTarget): boolean {
+  const { chatId } = target;
   if (controllers.has(chatId) || streams.get(chatId)?.error instanceof MessageSaveError) return false;
   const state: ChatStreamState = {
     phase: "streaming",
     kind: "retry",
     userMessage: null,
-    request: { content: "", model: opts.model, webSearch: false, images: [], files: [] },
+    request: { content: "", model: target.model, webSearch: false, images: [], files: [] },
     content: "",
     activity: null,
     thinkingSince: null,
@@ -221,19 +192,14 @@ export function startRetryStream(opts: {
 
   void (async () => {
     try {
-      const response = await retryMessage(
-        chatId,
-        opts.assistantId,
-        opts.variantGroup,
-        opts.model,
-        opts.history,
-        (token) => {
+      const response = await retryMessage(target, {
+        onToken: (token) => {
           state.content += token;
           state.thinkingSince = thinkingSince(state.content, state.thinkingSince);
           notify(chatId);
         },
-        signal
-      );
+        signal,
+      });
       state.phase = "done";
       state.retryResponse = response;
     } catch (error) {
@@ -259,7 +225,7 @@ export function startSaveStream(chatId: string): boolean {
     else state.retryResponse = saved.find((message) => message.role === "assistant")?.content ?? state.content;
     state.error = null;
     state.phase = "done";
-    window.dispatchEvent(new CustomEvent("karui-reload-chats"));
+    chatsChanged.emit();
   }).catch(() => { state.phase = "error"; }).finally(() => {
     controllers.delete(chatId);
     notify(chatId);

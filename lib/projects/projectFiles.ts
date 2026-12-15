@@ -1,6 +1,6 @@
 import { estimateTokens } from "@/lib/messages/context";
 import { artifactPath, libraryPath, parseArtifacts, planWrites, setArtifactAttrs, tagAttr, type Artifact, type BlockWrite } from "@/lib/artifacts/artifacts";
-import { blockJSON } from "@/lib/messages/messageBlocks";
+import { block } from "@/lib/messages/blocks";
 import { extractPdfText } from "@/lib/projects/pdfText";
 import {
   keepFileVersion,
@@ -164,7 +164,7 @@ async function keepVersions(projectId: string, content: string, files: Map<strin
     const path = tagAttr(attrs, "path").replace(/^\.?\//, "");
     const file = files.get(path);
     const kept = file ? await keepFileVersion(projectId, file.id).then(() => true, () => false) : false;
-    blocks.push(`<kept_version>${blockJSON({ path, status: kept ? "ok" : "error" })}</kept_version>`);
+    blocks.push(block("kept_version", { path, status: kept ? "ok" : "error" }));
   }
   let index = 0;
   return content.replace(KEEP_TAG, () => blocks[index++]);

@@ -1,3 +1,5 @@
+import { isFields, parseJSON, strings } from "@/lib/core/json";
+
 export interface Question {
   question: string;
   options: string[];
@@ -14,10 +16,10 @@ const OPEN_BLOCK = /<questions(?:>\s*(?:[[{][\s\S]*)?)?$/;
 const clip = (text: string, max: number) => Array.from(text.trim()).slice(0, max).join("");
 
 function toQuestion(raw: unknown): Question | null {
-  if (!raw || typeof raw !== "object") return null;
-  const { question, options, multiple } = raw as Record<string, unknown>;
+  if (!isFields(raw)) return null;
+  const { question, options, multiple } = raw;
   if (typeof question !== "string" || !Array.isArray(options)) return null;
-  const labels = options.filter((o): o is string => typeof o === "string").map((o) => clip(o, QUESTION_LIMITS.optionLength));
+  const labels = strings(options).map((o) => clip(o, QUESTION_LIMITS.optionLength));
   const unique = [...new Set(labels.filter(Boolean))].slice(0, QUESTION_LIMITS.options);
   const text = clip(question, QUESTION_LIMITS.questionLength);
   if (!text || unique.length < 2) return null;
@@ -25,17 +27,13 @@ function toQuestion(raw: unknown): Question | null {
 }
 
 function parseBlock(json: string): Question[] {
-  try {
-    const parsed: unknown = JSON.parse(json);
-    const wrapped = parsed && typeof parsed === "object" && "questions" in parsed ? parsed.questions : parsed;
-    const list: unknown[] = Array.isArray(wrapped) ? wrapped : [wrapped];
-    return list
-      .map(toQuestion)
-      .filter((q): q is Question => q !== null)
-      .slice(0, QUESTION_LIMITS.questions);
-  } catch {
-    return [];
-  }
+  const parsed = parseJSON(json);
+  const wrapped = isFields(parsed) && "questions" in parsed ? parsed.questions : parsed;
+  const list: unknown[] = Array.isArray(wrapped) ? wrapped : [wrapped];
+  return list
+    .map(toQuestion)
+    .filter((q) => q !== null)
+    .slice(0, QUESTION_LIMITS.questions);
 }
 
 /**

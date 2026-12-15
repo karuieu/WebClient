@@ -690,7 +690,6 @@ export function downloadBlob(blob: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** The file as written: Markdown for a note, the source file under its own name for code. */
 export function downloadArtifactSource(artifact: Artifact): void {
   if (artifact.type !== "code") {
     downloadBlob(new Blob([artifact.content], { type: "text/markdown;charset=utf-8" }), fileName(artifact.title, "md"));
@@ -706,7 +705,6 @@ export function downloadArtifact(artifact: Artifact): void {
   else downloadArtifactSource(artifact);
 }
 
-/** A site with a script downloads as one page that runs offline, its files inlined. */
 export function downloadArtifactHtml(artifact: Pick<Artifact, "title" | "type" | "content">): void {
   const files = artifact.type === "html" ? siteFiles(artifact.content) : null;
   downloadBlob(

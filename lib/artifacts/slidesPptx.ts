@@ -1,7 +1,7 @@
-// The deck is rendered in a hidden frame without scripts, and nothing is sent anywhere.
-
 import { SLIDE_WIDTH, downloadBlob, fileName, slidesDocument, slidesHeight, slideCount } from "@/lib/artifacts/artifacts";
 import { waitForSlideLayout } from "@/lib/artifacts/slideLayout";
+
+// The deck is rendered in a hidden frame without scripts, and nothing is sent anywhere.
 
 export type Box = { x: number; y: number; w: number; h: number };
 export type Run = { text: string; bold: boolean; italic: boolean; color: string };
@@ -275,7 +275,6 @@ function addItem(pptx: Pptx, slide: PptxSlide, item: SlideItem): void {
   }
 }
 
-/** The .pptx file: one 16:9 slide per section, the size the deck was laid out at. */
 export async function buildPptx(slides: SlideSpec[], title: string): Promise<Blob> {
   const { default: PptxGenJS } = await import("pptxgenjs");
   const pptx = new PptxGenJS();

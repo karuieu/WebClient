@@ -23,7 +23,6 @@ export function NumberedTextArea({
   placeholder?: string;
   spellCheck?: boolean;
   readOnly?: boolean;
-  /** A Prism language: the text is coloured like a code block. */
   language?: string;
 }): React.JSX.Element {
   const lines = value.split("\n");

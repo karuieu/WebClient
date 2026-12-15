@@ -1,10 +1,11 @@
-// Every request goes through the connector's route, so the app's connect-src stays locked to our API. Apps that need Karui's client secret ('app')
-// exchange codes where the secret is: in Karui's enclave (connectorRelay.ts).
-
 import { apiJSON } from "@/lib/core/api";
+import { parseJSON } from "@/lib/core/json";
 import type { ConnectorApi, ConnectorApp, ConnectorInfo, ConnectorRoute } from "@/lib/connectors/connectors";
 import { appTokenFetch, connectorFetch } from "@/lib/connectors/connectorRelay";
 import type { RelayResponse } from "@/lib/connectors/mcpSandbox";
+
+// Every request goes through the connector's route, so the app's connect-src stays locked to our API. Apps that need Karui's client secret ('app')
+// exchange codes where the secret is: in Karui's enclave (connectorRelay.ts).
 
 export type OAuthGrant = {
   clientId: string;
@@ -84,14 +85,6 @@ export function openSignInWindow(): Window | null {
 
 export function isExpiring(grant: OAuthGrant): boolean {
   return grant.expiresAt !== undefined && grant.expiresAt - Date.now() < REFRESH_MARGIN_MS;
-}
-
-function parseJSON(body: string): unknown {
-  try {
-    return JSON.parse(body);
-  } catch {
-    return null;
-  }
 }
 
 async function getJSON(route: ConnectorRoute, url: string): Promise<unknown> {

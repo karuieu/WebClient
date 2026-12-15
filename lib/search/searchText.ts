@@ -1,14 +1,14 @@
+import { parseArtifacts } from "@/lib/artifacts/artifacts";
+import { parseSkillDrafts } from "@/lib/chat/skills";
+import { parseQuestions } from "@/lib/messages/questions";
+import { parseMessageBlocks } from "@/lib/messages/messageBlocks";
+import { splitQuote } from "@/lib/messages/quote";
+import { parseMessageContent } from "@/lib/messages/vision";
+
 /**
  * Everything runs on decrypted text in
  * memory; nothing here touches the network or storage.
  */
-
-import { parseArtifacts } from "@/lib/artifacts/artifacts";
-import { parseSkillDrafts } from "@/lib/chat/skills";
-import { parseQuestions } from "@/lib/messages/questions";
-import { parseMessageBlocks, splitQuote } from "@/lib/messages/messageBlocks";
-import { parseMessageContent } from "@/lib/messages/vision";
-
 type TextRange = readonly [number, number];
 export type MarkedText = { text: string; ranges: TextRange[] };
 

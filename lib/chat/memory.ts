@@ -1,5 +1,3 @@
-// This module must not import ./chat (chat.ts imports it), so it has its own HTTP helpers.
-
 import { accountSettingKey, getUser, requireAesKey } from "@/lib/account/session";
 import { decryptField, encryptField, fieldAad, messageAad, type FieldKind } from "@/lib/account/crypto";
 import { parseMessageContent } from "@/lib/messages/vision";
@@ -13,7 +11,9 @@ import {
 } from "@/lib/chat/helperPhases";
 import { annotateMemoryWrites, memoryWriteBlocks } from "@/lib/messages/memoryWrite";
 import { isUnverifiedAnswer } from "@/lib/messages/messageBlocks";
+import { removeBlocks, stripReasoning, UI_STEP_TAGS } from "@/lib/messages/blocks";
 import { apiJSON } from "@/lib/core/api";
+import { chatsChanged, memoryChanged } from "@/lib/core/events";
 import { HELPER_PROVIDER } from "@/lib/models/providers";
 import {
   createProjectMemoryFile,
@@ -25,6 +25,7 @@ import {
   type ProjectSettings,
 } from "@/lib/projects/projects";
 
+// This module must not import ./chat (chat.ts imports it).
 export interface MemorySettings {
   enabled: boolean;
   flagsPerPass: number;
@@ -183,7 +184,7 @@ export async function createMemoryCategory(name: string): Promise<MemoryCategory
     method: "POST",
     body: JSON.stringify({ id, encrypted_name }),
   });
-  window.dispatchEvent(new CustomEvent("karui-memory-updated"));
+  memoryChanged.emit();
   return { id: raw.id, name, updatedAt: raw.updated_at, files: [] };
 }
 
@@ -194,13 +195,13 @@ export async function renameMemoryCategory(categoryId: string, name: string): Pr
     method: "PATCH",
     body: JSON.stringify({ encrypted_name }),
   });
-  window.dispatchEvent(new CustomEvent("karui-memory-updated"));
+  memoryChanged.emit();
   return { id: raw.id, name, updatedAt: raw.updated_at, files: [] };
 }
 
 export async function deleteMemoryCategory(categoryId: string): Promise<void> {
   await apiJSON<void>(`/api/memory/categories/${categoryId}`, { method: "DELETE" });
-  window.dispatchEvent(new CustomEvent("karui-memory-updated"));
+  memoryChanged.emit();
 }
 
 async function encryptFileFields(key: CryptoKey, fileId: string, name: string, description: string, content: string) {
@@ -224,7 +225,7 @@ export async function createMemoryFile(
     method: "POST",
     body: JSON.stringify({ id, ...(await encryptFileFields(key, id, name, description, content)) }),
   });
-  window.dispatchEvent(new CustomEvent("karui-memory-updated"));
+  memoryChanged.emit();
   return { id: raw.id, categoryId, name, description, content, updatedAt: raw.updated_at };
 }
 
@@ -244,13 +245,13 @@ export async function updateMemoryFile(
       ...(expectedUpdatedAt ? { expected_updated_at: expectedUpdatedAt } : {}),
     }),
   });
-  window.dispatchEvent(new CustomEvent("karui-memory-updated"));
+  memoryChanged.emit();
   return { id: raw.id, categoryId: raw.category_id, name, description, content, updatedAt: raw.updated_at };
 }
 
 export async function deleteMemoryFile(fileId: string): Promise<void> {
   await apiJSON<void>(`/api/memory/files/${fileId}`, { method: "DELETE" });
-  window.dispatchEvent(new CustomEvent("karui-memory-updated"));
+  memoryChanged.emit();
 }
 
 interface PendingMemoryChat {
@@ -357,17 +358,8 @@ export interface ChatBlock {
 
 const TRANSCRIPT_MESSAGE_MAX_CHARS = 2000;
 
-// Transcript text for the organising pass. Phase blocks are dropped, but <memory_write> proposals become marked lines so the pass sees them. <notice> is UI metadata and never enters the transcript.
 export function stripAssistantBlocks(content: string): string {
-  return annotateMemoryWrites(content)
-    .replace(/<notice>[\s\S]*?(<\/notice>|$)/g, "")
-    .replace(/<reasoning>[\s\S]*?(<\/reasoning>|$)/g, "")
-    .replace(/<search>[\s\S]*?(<\/search>|$)/g, "")
-    .replace(/<vision>[\s\S]*?(<\/vision>|$)/g, "")
-    .replace(/<library>[\s\S]*?(<\/library>|$)/g, "")
-    .replace(/<skills_used>[\s\S]*?(<\/skills_used>|$)/g, "")
-    .replace(/<artifacts_read>[\s\S]*?(<\/artifacts_read>|$)/g, "")
-    .replace(/<helper_message>[\s\S]*?(<\/helper_message>|$)/g, "")
+  return stripReasoning(removeBlocks(annotateMemoryWrites(content), [...UI_STEP_TAGS, "vision"]))
     .replace(/<skill\b[^>]*?name="([^"]*)"[^>]*>[\s\S]*?(<\/skill>|$)/g, "[Skill drafted: $1]")
     .trim();
 }
@@ -646,7 +638,7 @@ function markProcessed(batch: Pick<ChatBlock, "chatId" | "through">[]): Promise<
   });
 }
 
-// Returns the updated tree, or null if there was nothing to process. Throws on error; batches already saved remain and the cursors stay consistent.
+// Throws on error; batches already saved remain and the cursors stay consistent.
 export async function refreshMemory(
   onProgress?: (progress: MemoryRefreshProgress) => void
 ): Promise<MemoryCategory[] | null> {
@@ -688,7 +680,7 @@ export async function refreshMemory(
     refreshRunning = false;
   }
   // After the flag is cleared: a listener that asks isMemoryRefreshRunning() must hear "no".
-  if (updated) window.dispatchEvent(new CustomEvent("karui-memory-updated"));
+  if (updated) memoryChanged.emit();
   return updated;
 }
 
@@ -752,7 +744,7 @@ export async function updateMemoryLayout(): Promise<void> {
   } finally {
     refreshRunning = false;
   }
-  window.dispatchEvent(new CustomEvent("karui-memory-updated"));
+  memoryChanged.emit();
 }
 
 export async function refreshProjectMemory(
@@ -791,7 +783,7 @@ export async function refreshProjectMemory(
         for (const [chatId, brief] of briefs) await setBrief(chatId, brief).catch(() => {});
         await markProcessed(batch);
       }
-      window.dispatchEvent(new CustomEvent("karui-reload-chats"));
+      chatsChanged.emit();
     });
   } finally {
     refreshRunning = false;

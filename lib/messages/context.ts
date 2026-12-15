@@ -1,6 +1,6 @@
-// Trims history in the browser before encryption, since the backend cannot read it. Billing uses only provider-reported usage.
-
 import { isPaidTier } from "@/lib/account/plan";
+
+// Trims history in the browser before encryption, since the backend cannot read it. Billing uses only provider-reported usage.
 
 const FREE_CONTEXT_TOKEN_LIMIT = 16_000;
 

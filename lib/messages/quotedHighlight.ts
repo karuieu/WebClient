@@ -1,8 +1,3 @@
-/**
- * Use CSS Custom Highlights instead of mutating React-owned message DOM.   Replaced nodes detach ranges and
- * remove the highlight, while the composed quote remains.
- */
-
 const HIGHLIGHT_NAME = "karui-quoted";
 
 let highlight: Highlight | null = null;
@@ -15,6 +10,10 @@ function isSupported(): boolean {
   );
 }
 
+/**
+ * Use CSS Custom Highlights instead of mutating React-owned message DOM.   Replaced nodes detach ranges and
+ * remove the highlight, while the composed quote remains.
+ */
 export function markQuoted(range: Range): void {
   if (!isSupported()) return;
 

@@ -1,19 +1,13 @@
+import { HttpError } from "@/lib/core/errors";
+
 /**
  * Next inlines NEXT_PUBLIC_API_URL at build time; configure it where next build runs, not at server
  * startup.   Allow the localhost fallback only for development.
  */
-
-import { HttpError } from "@/lib/core/errors";
-
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
 
 export const IS_PRODUCTION_BUILD = process.env.NODE_ENV === "production";
 
-/**
- * The session is an HttpOnly cookie on the API host, and fetch sends cookies to another origin only with
- * credentials: "include". NEAR's SDK calls the global fetch and has no option for that, so the page's fetch adds it
- * to every request to the API. Requests anywhere else (MCP servers, Cap) are left alone.
- */
 let onSessionRejected: (() => void) | null = null;
 
 /** SessionProvider registers here: it is told once the API refuses the session, whichever code made the call. */
@@ -26,6 +20,11 @@ function sessionEnded(url: URL, response: Response): boolean {
   return response.status === 401 && (!url.pathname.startsWith("/api/auth/") || url.pathname === "/api/auth/me");
 }
 
+/**
+ * The session is an HttpOnly cookie on the API host, and fetch sends cookies to another origin only with
+ * credentials: "include". NEAR's SDK calls the global fetch and has no option for that, so the page's fetch adds it
+ * to every request to the API. Requests anywhere else (MCP servers, Cap) are left alone.
+ */
 function sendCookiesToAPI(): void {
   if (typeof window === "undefined") return;
   const native = window.fetch;
@@ -169,14 +168,12 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
 
 export const SESSION_EXPIRED_MESSAGE = "Your session has expired. Please sign in again.";
 
-/** The server's own text, or the expired-session text when the session ended. */
 async function responseError(url: URL, response: Response): Promise<HttpError> {
   const data = (await response.json().catch(() => ({}))) as { error?: string; code?: string; reset_at?: string };
   const message = sessionEnded(url, response) ? SESSION_EXPIRED_MESSAGE : data.error || "Something went wrong. Please try again.";
   return new HttpError(message, response.status, { code: data.code, resetAt: data.reset_at });
 }
 
-/** Throws an HttpError carrying the server's message. */
 export async function apiJSON<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${API_URL}${endpoint}`;
   const response = await apiFetch(url, {

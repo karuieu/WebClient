@@ -28,6 +28,7 @@ import {
 } from "@/lib/projects/projects";
 import { LIBRARY_LIMITS, fromDataTransfer, fromInput, prepareFiles, previewOf, type PickedPath, type PreparedFile } from "@/lib/projects/projectFiles";
 import { useTabTitle } from "@/lib/ui/tabTitle";
+import { chatsChanged, projectFilesChanged, projectMemoryChanged, projectsChanged } from "@/lib/core/events";
 import { useSession } from "@/components/SessionProvider";
 import { useToast } from "@/components/Toast";
 import type { HeaderProject } from "@/components/app/chat/ChatView";
@@ -129,21 +130,14 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
     loadProject();
     loadFiles();
     loadMemory();
-    const mine = (e: Event) => {
-      const detail = (e as CustomEvent<{ id?: string; projectId?: string }>).detail;
-      return !detail || detail.id === projectId || detail.projectId === projectId;
-    };
-    const onProject = (e: Event) => mine(e) && loadProject();
-    const onFiles = (e: Event) => mine(e) && loadFiles();
-    const onMemory = (e: Event) => mine(e) && loadMemory();
-    window.addEventListener("karui-reload-projects", onProject);
-    window.addEventListener("karui-project-files-updated", onFiles);
-    window.addEventListener("karui-project-memory-updated", onMemory);
-    return () => {
-      window.removeEventListener("karui-reload-projects", onProject);
-      window.removeEventListener("karui-project-files-updated", onFiles);
-      window.removeEventListener("karui-project-memory-updated", onMemory);
-    };
+    const stops = [
+      projectsChanged.listen((changed) => {
+        if (!changed || changed.id === projectId) loadProject();
+      }),
+      projectFilesChanged.listen((changed) => changed.projectId === projectId && loadFiles()),
+      projectMemoryChanged.listen((changed) => changed.projectId === projectId && loadMemory()),
+    ];
+    return () => stops.forEach((stop) => stop());
   }, [loadProject, loadFiles, loadMemory, projectId]);
 
   const segments = pathname.split("/").filter(Boolean);
@@ -295,7 +289,7 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
       onRemove: async (c) => {
         try {
           await unassignChatFromProject(projectId, c.id);
-          window.dispatchEvent(new CustomEvent("karui-reload-chats"));
+          chatsChanged.emit();
           if (activeChatId === c.id) router.push(`/chat/${c.id}`);
         } catch {
           showError("Couldn't remove the chat from the project");
@@ -458,7 +452,7 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
         onAdd={async (ids) => {
           const results = await Promise.allSettled(ids.map((id) => assignChatToProject(projectId, id)));
           if (results.some((r) => r.status === "rejected")) showError("Some chats couldn't be added");
-          window.dispatchEvent(new CustomEvent("karui-reload-chats"));
+          chatsChanged.emit();
           setAddingChats(false);
         }}
       />
