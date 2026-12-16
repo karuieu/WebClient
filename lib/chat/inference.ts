@@ -355,6 +355,8 @@ export interface E2EStreamOptions {
 
   provider: ProviderId;
   model: string;
+  // The mobile apps' engine keeps no signed-in user in the page, so it names the plan itself.
+  tier?: string;
   // From availableModelInfo for this very turn, when the caller loaded it next to the rest of the context.
   modelInfo?: ModelInfo;
   turns: ModelTurn[];
@@ -451,7 +453,7 @@ export async function streamE2EChat(
   onToken: (token: string) => void
 ): Promise<E2EStreamResult> {
   throwIfStopped(opts.signal);
-  const tier = getUser()?.tier ?? "free";
+  const tier = opts.tier ?? getUser()?.tier ?? "free";
   const [modelInfo, connectorTools] = await Promise.all([
     opts.modelInfo ?? availableModelInfo(opts.model, opts.provider),
     opts.connectors === false ? new Map<string, ConnectorTool>() : loadConnectorTools(opts.project?.connectorIds),
