@@ -8,6 +8,7 @@ import { block, blockJSON, noticeBlock, REPETITION_NOTICE, STOPPED_NOTICE, strip
 import {
   decideMemoryWrite,
   helperReasoningParams,
+  helperVerification,
   isExplicitMemoryRequest,
   recoverMemoryWrite,
   type HelperModel,
@@ -139,14 +140,18 @@ export interface EnclaveVerification {
   phala: PhalaVerification;
   // Null when Karui's own enclave didn't verify. Only web search and connectors need it; messages go without it.
   karui: KaruiEnclaveVerification | null;
+  // The route of the model that organises memory, which can differ from the chat model's. Left out when memory is
+  // off; null when it didn't verify.
+  memory?: PhalaVerification | null;
 }
 
-export async function verifyEnclaves(modelId: string, provider: ProviderId): Promise<EnclaveVerification> {
-  const [phala, karui] = await Promise.all([
+export async function verifyEnclaves(modelId: string, provider: ProviderId, memory: boolean): Promise<EnclaveVerification> {
+  const [phala, karui, helper] = await Promise.all([
     fetchModelInfo(modelId, provider).then(({ providerModelID }) => phalaVerification(providerModelID)),
     karuiEnclaveVerification().catch(() => null),
+    memory ? helperVerification(HELPER_PROVIDER).catch(() => null) : undefined,
   ]);
-  return { phala, karui };
+  return memory ? { phala, karui, memory: helper } : { phala, karui };
 }
 
 export function chatModelAsHelper(modelId: string, provider: ProviderId): () => Promise<HelperModel> {

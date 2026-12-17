@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from "react";
 import { type Message } from "@/lib/chat/chat";
+import { isMemoryRefreshRunning, onMemoryRefreshRunning } from "@/lib/chat/memory";
 import { SESSION_EXPIRED_MESSAGE } from "@/lib/core/api";
 import { limitOf, statusOf } from "@/lib/core/errors";
 import { verifyEnclaves } from "@/lib/chat/inference";
@@ -375,38 +376,23 @@ export function pendingQuestions(data: MessageData[], skipped: string | null): {
   return { id: last.id, questions: last.questions };
 }
 
-let openChatEnclave: (() => void) | null = null;
-
-/** Opens the enclave panel of the chat on screen; false when no chat is on screen. */
-export function showChatEnclave(): boolean {
-  openChatEnclave?.();
-  return openChatEnclave !== null;
-}
-
-/** An open artifact takes the enclave panel's place; opening the panel closes the artifact. */
+/**
+ * The check covers the model that rewrites memory only while it runs. An open artifact takes the enclave panel's place;
+ * opening the panel closes the artifact.
+ */
 export function useEnclave(model: string, streaming: boolean, artifact?: { open: boolean; close: () => void }): EnclaveState | undefined {
   const verified = useSyncExternalStore(onPhalaVerified, isPhalaVerified, () => false);
+  const memoryRunning = useSyncExternalStore(onMemoryRefreshRunning, isMemoryRefreshRunning, () => false);
   const [open, setOpen] = useState(false);
-  const closeArtifact = artifact?.close;
   const provider = getModelProvider(model);
-  useEffect(() => {
-    if (!provider) return;
-    const show = (): void => {
-      closeArtifact?.();
-      setOpen(true);
-    };
-    openChatEnclave = show;
-    return () => {
-      if (openChatEnclave === show) openChatEnclave = null;
-    };
-  }, [closeArtifact, provider]);
-  if (!provider) return undefined;
+  const verify = useMemo(() => provider && (() => verifyEnclaves(model, provider, memoryRunning)), [model, provider, memoryRunning]);
+  if (!provider || !verify) return undefined;
   return {
     provider: PROVIDERS[provider].name,
     state: verified ? "verified" : streaming ? "verifying" : "unverified",
     panel: {
       model,
-      verify: () => verifyEnclaves(model, provider),
+      verify,
       open: open && !artifact?.open,
       onOpenChange: (next) => {
         if (next) artifact?.close();

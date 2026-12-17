@@ -3,7 +3,6 @@
 import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Button } from "@/components/kit/Button";
-import { Dialog } from "@/components/kit/Dialog";
 import { ArrowUpRight, Check, ChevronDown, X } from "@/components/kit/icons";
 import { Sheet } from "@/components/kit/Sheet";
 import { Spinner } from "@/components/kit/Spinner";
@@ -30,12 +29,42 @@ type Section = {
   link?: { label: string; href: string };
 };
 
-/** `karui` is left out where Karui's own enclave plays no part, such as a memory pass. */
-export type CheckedEnclaves = { phala: EnclaveVerification["phala"]; karui?: EnclaveVerification["karui"] };
+const MEMORY_LEAD = "Your memory is being updated right now, by a separate model that goes through the same gateway.";
 
-function sectionsOf({ phala, karui }: CheckedEnclaves): Section[] {
+function memorySection(memory: EnclaveVerification["phala"] | null): Section {
+  if (!memory) {
+    return {
+      title: "Memory",
+      result: "Couldn't be checked",
+      checked: false,
+      text: `${MEMORY_LEAD} Your browser couldn't check where that model runs just now.`,
+      facts: [],
+    };
+  }
+  const { router } = memory;
+  return router
+    ? {
+        title: "Memory",
+        result: "Tinfoil, AMD SEV-SNP",
+        checked: true,
+        text: `${MEMORY_LEAD} The gateway passes it to Tinfoil's router. Your browser checked AMD's signature on the router's enclave and its release, as for your messages.`,
+        facts: [
+          { label: "Release", value: router.release, href: tinfoilReleaseUrl(router.release) },
+          { label: "TLS key fingerprint", value: router.fingerprint },
+        ],
+      }
+    : {
+        title: "Memory",
+        result: "Checked by Phala",
+        checked: false,
+        text: `${MEMORY_LEAD} The gateway checks that model's enclave; your browser doesn't check it itself.`,
+        facts: [],
+      };
+}
+
+function sectionsOf({ phala, karui, memory }: EnclaveVerification): Section[] {
   const { checkedAt, measurement, encryptionKey, release, router } = phala;
-  const sections: Section[] = [
+  return [
     {
       title: "Hardware",
       result: "Intel TDX",
@@ -87,10 +116,6 @@ function sectionsOf({ phala, karui }: CheckedEnclaves): Section[] {
           text: "Phala's gateway checks the model's enclave before it passes your message on. Your browser doesn't check that enclave itself.",
           facts: [],
         },
-  ];
-  if (karui === undefined) return sections;
-  return [
-    ...sections,
     karui
       ? {
           title: "Web search",
@@ -110,6 +135,7 @@ function sectionsOf({ phala, karui }: CheckedEnclaves): Section[] {
           text: "Karui searches the web and opens pages through our own enclave. Your browser couldn't check it just now, and nothing is sent to it until it can. Your messages to the model don't go through it.",
           facts: [],
         },
+    ...(memory === undefined ? [] : [memorySection(memory)]),
   ];
 }
 
@@ -181,26 +207,24 @@ function SectionRow({ section, open, onToggle }: { section: Section; open: boole
   );
 }
 
-type Outcome = { verification: CheckedEnclaves } | { error: string } | null;
+type Outcome = { verification: EnclaveVerification } | { error: string } | null;
 
-function Verification({ verify }: { verify: () => Promise<CheckedEnclaves> }) {
+function Verification({ verify }: { verify: () => Promise<EnclaveVerification> }) {
   const [outcome, setOutcome] = React.useState<Outcome>(null);
   const [openTitle, setOpenTitle] = React.useState<string | null>(null);
   const [attempt, setAttempt] = React.useState(0);
-  const verifyRef = React.useRef(verify);
-  verifyRef.current = verify;
 
   React.useEffect(() => {
     let current = true;
     setOutcome(null);
-    verifyRef.current().then(
+    verify().then(
       (verification) => current && setOutcome({ verification }),
       (error: unknown) => current && setOutcome({ error: error instanceof Error ? error.message : "Couldn't check the enclave." }),
     );
     return () => {
       current = false;
     };
-  }, [attempt]);
+  }, [attempt, verify]);
 
   if (!outcome) {
     return (
@@ -236,25 +260,10 @@ function Verification({ verify }: { verify: () => Promise<CheckedEnclaves> }) {
 
 export type EnclavePanelProps = {
   model: string;
-  verify: () => Promise<CheckedEnclaves>;
+  verify: () => Promise<EnclaveVerification>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
-
-export function EnclaveDialog({ verify, open, onClose }: { verify: () => Promise<CheckedEnclaves>; open: boolean; onClose: () => void }): React.JSX.Element {
-  const phone = useMediaQuery("(max-width: 639px)");
-  const body = <Verification verify={verify} />;
-  return (
-    <>
-      <Dialog open={open && !phone} onClose={onClose} title={TITLE}>
-        <div className="-mx-6 max-h-[60dvh] overflow-y-auto">{body}</div>
-      </Dialog>
-      <Sheet open={open && phone} onClose={onClose} title={TITLE}>
-        {body}
-      </Sheet>
-    </>
-  );
-}
 
 export function EnclavePanel({ model, verify, open, onOpenChange }: EnclavePanelProps): React.JSX.Element {
   const reduce = useReducedMotion();

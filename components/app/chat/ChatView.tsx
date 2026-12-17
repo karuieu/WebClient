@@ -28,7 +28,7 @@ type CompressionGateData = {
   onCompress: () => void;
 };
 
-function EnclaveBadge({ enclave }: { enclave: EnclaveState }) {
+export function EnclaveBadge({ enclave }: { enclave: EnclaveState }): React.JSX.Element {
   const { open, onOpenChange } = enclave.panel;
   return (
     <button

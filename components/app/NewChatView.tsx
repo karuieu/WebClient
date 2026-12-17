@@ -6,6 +6,7 @@ import { Incognito, Lock, incognitoCostumes, type Costume } from "@/components/k
 import { Tooltip } from "@/components/kit/Tooltip";
 import { cx } from "@/lib/ui/cx";
 import { Composer } from "@/components/app/Composer";
+import { EnclaveBadge, type EnclaveState } from "@/components/app/chat/ChatView";
 import { HalloweenBats } from "@/components/app/HalloweenBats";
 import { pickGreeting, pickIncognitoGreeting, type Greeting, type IncognitoGreeting } from "@/components/app/greeting";
 
@@ -18,6 +19,7 @@ export function NewChatView({
   incognitoGreeting,
   incognito,
   halloween,
+  enclave,
   composer,
 }: {
   name: string | null;
@@ -27,7 +29,8 @@ export function NewChatView({
   incognito?: { on: boolean; onToggle: () => void };
   /** The Halloween event and the costume incognito wears for it: a plain new chat only gets other greetings. */
   halloween?: Costume;
-  composer: React.ComponentProps<typeof Composer>;
+  enclave?: EnclaveState;
+  composer:React.ComponentProps<typeof Composer>;
 }): React.JSX.Element {
   const reduce = useReducedMotion();
   const [picked, setPicked] = React.useState<Greeting | null>(null);
@@ -53,8 +56,9 @@ export function NewChatView({
   return (
     <div className="relative flex flex-1 flex-col items-center justify-center px-4 pb-[12vh] pt-16 sm:px-6">
       {spooky && !reduce && <HalloweenBats />}
-      {incognito && (
-        <div className="absolute right-3 top-3 md:right-4 md:top-4">
+      <div className="absolute right-3 top-3 flex items-center gap-2 md:right-4 md:top-4">
+        {enclave && <EnclaveBadge enclave={enclave} />}
+        {incognito && (
           <Tooltip
             label={incognito.on ? undefined : "Incognito chat"}
             keys={incognito.on ? undefined : ["Mod", "Shift", "I"]}
@@ -90,8 +94,8 @@ export function NewChatView({
               </AnimatePresence>
             </button>
           </Tooltip>
-        </div>
-      )}
+        )}
+      </div>
 
       <div className="w-full max-w-[44rem]">
         <h1 className="text-title min-h-[2.08em] px-1">

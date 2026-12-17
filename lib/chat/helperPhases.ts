@@ -116,10 +116,10 @@ async function helperModel(provider: ProviderId): Promise<HelperModel | null> {
   return { providerModelID: entry.provider_model_id, reasoningParams: helperReasoningParams(entry.model, provider) };
 }
 
-export async function helperVerification(provider: ProviderId): Promise<{ phala: PhalaVerification }> {
+export async function helperVerification(provider: ProviderId): Promise<PhalaVerification> {
   const helper = await helperModel(provider);
   if (!helper) throw new Error("The selected provider has no model for organizing memory");
-  return { phala: await phalaVerification(helper.providerModelID) };
+  return phalaVerification(helper.providerModelID);
 }
 
 async function canRun(target: HelperTarget): Promise<boolean> {

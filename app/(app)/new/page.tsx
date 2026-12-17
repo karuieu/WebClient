@@ -13,7 +13,9 @@ import { isHalloweenSeason, pickCostume } from "@/components/app/greeting";
 import { useNow } from "@/components/kit/useMounted";
 import { ProjectPickerDialog } from "@/components/app/Dialogs";
 import { DropOverlay } from "@/components/app/DropOverlay";
+import { EnclavePanel } from "@/components/app/chat/EnclavePanel";
 import { IncognitoChat } from "@/components/wired/IncognitoChat";
+import { useEnclave } from "@/components/wired/messageView";
 import { useComposer } from "@/components/wired/useComposer";
 import { LibraryContext } from "@/components/wired/useLibrary";
 import { useStartChat } from "@/components/wired/useStartChat";
@@ -96,30 +98,35 @@ function NewChat() {
   };
 
   const name = truncateName(user?.display_name || "", GREETING_NAME_MAX_CHARS) || null;
+  const enclave = useEnclave(composer.model, false);
 
   if (incognito && incognitoFirst) return <IncognitoChat first={incognitoFirst} halloween={halloween} />;
 
   return (
     <div className="relative flex min-h-full flex-1 flex-col" {...composer.drop.dropHandlers}>
       <DropOverlay active={composer.drop.isDragging} note={composer.props.attachNote} />
-      <NewChatView
-        key={loading ? "loading" : "ready"}
-        name={name}
-        returning={chats.length > 0}
-        incognito={{ on: incognito, onToggle: () => router.replace(incognito ? "/new" : "/new?incognito") }}
-        halloween={halloween}
-        composer={{
-          ...composer.props,
-          sending: starting,
-          memory:
-            composer.memoryAvailable && !project && !incognito
-              ? { on: memoryOn, onToggle: () => setMemoryOn((m) => !m) }
-              : undefined,
-          project: incognito
-            ? undefined
-            : { name: project?.name ?? null, onPick: () => setPicking(true), onClear: () => setProjectId(null) },
-        }}
-      />
+      <div className="flex min-h-0 flex-1">
+        <NewChatView
+          key={loading ? "loading" : "ready"}
+          name={name}
+          returning={chats.length > 0}
+          incognito={{ on: incognito, onToggle: () => router.replace(incognito ? "/new" : "/new?incognito") }}
+          halloween={halloween}
+          enclave={enclave}
+          composer={{
+            ...composer.props,
+            sending: starting,
+            memory:
+              composer.memoryAvailable && !project && !incognito
+                ? { on: memoryOn, onToggle: () => setMemoryOn((m) => !m) }
+                : undefined,
+            project: incognito
+              ? undefined
+              : { name: project?.name ?? null, onPick: () => setPicking(true), onClear: () => setProjectId(null) },
+          }}
+        />
+        {enclave && <EnclavePanel {...enclave.panel} />}
+      </div>
       <ProjectPickerDialog
         open={picking}
         onClose={() => setPicking(false)}

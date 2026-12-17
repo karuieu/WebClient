@@ -5,20 +5,17 @@ import { AnimatePresence, motion } from "motion/react";
 import { AlertCircle, Check, Info, X } from "@/components/kit/icons";
 import { Spinner } from "@/components/kit/Spinner";
 
-export type ToastAction = { label: string; onSelect: () => void };
-
 interface Toast {
   id: string;
   type: "success" | "info" | "error" | "ongoing";
   message: string;
-  action?: ToastAction;
 }
 
 interface ToastContextType {
   showError: (message: string) => void;
   showSuccess: (message: string) => void;
   showInfo: (message: string) => void;
-  showOngoing: (message: string, action?: ToastAction) => () => void;
+  showOngoing: (message: string) => () => void;
 }
 
 const ToastContext = createContext<ToastContextType | null>(null);
@@ -37,11 +34,11 @@ export function ToastProvider({ children }: { children: ReactNode }): React.JSX.
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const showToast = useCallback((type: Toast["type"], message: string, duration: number | null, action?: ToastAction) => {
+  const showToast = useCallback((type: Toast["type"], message: string, duration: number | null) => {
     // Use a counter: Date.now() collisions would overwrite toast IDs and their timers.
     toastSeqRef.current += 1;
     const id = `toast-${toastSeqRef.current}`;
-    setToasts((prev) => [...prev, { id, type, message, action }]);
+    setToasts((prev) => [...prev, { id, type, message }]);
     if (duration !== null) {
       const timer = setTimeout(() => {
         timersRef.current.delete(id);
@@ -55,8 +52,8 @@ export function ToastProvider({ children }: { children: ReactNode }): React.JSX.
   const showError = useCallback((message: string) => void showToast("error", message, 5000), [showToast]);
   const showSuccess = useCallback((message: string) => void showToast("success", message, 3000), [showToast]);
   const showInfo = useCallback((message: string) => void showToast("info", message, 3000), [showToast]);
-  const showOngoing = useCallback((message: string, action?: ToastAction) => {
-    const id = showToast("ongoing", message, null, action);
+  const showOngoing = useCallback((message: string) => {
+    const id = showToast("ongoing", message, null);
     return () => dismissToast(id);
   }, [showToast, dismissToast]);
 
@@ -85,15 +82,6 @@ export function ToastProvider({ children }: { children: ReactNode }): React.JSX.
         </span>
       )}
       <span className="min-w-0 flex-1 text-pretty text-[13.5px] leading-snug">{toast.message}</span>
-      {toast.action && (
-        <button
-          type="button"
-          onClick={toast.action.onSelect}
-          className="-my-1 h-7 shrink-0 cursor-pointer rounded-full px-2 text-[13px] font-medium text-fg underline-offset-4 transition-colors duration-150 hover:bg-surface"
-        >
-          {toast.action.label}
-        </button>
-      )}
       <button
         type="button"
         onClick={() => dismissToast(toast.id)}
