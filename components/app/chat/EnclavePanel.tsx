@@ -3,6 +3,7 @@
 import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Button } from "@/components/kit/Button";
+import { Dialog } from "@/components/kit/Dialog";
 import { ArrowUpRight, Check, ChevronDown, X } from "@/components/kit/icons";
 import { Sheet } from "@/components/kit/Sheet";
 import { Spinner } from "@/components/kit/Spinner";
@@ -29,9 +30,12 @@ type Section = {
   link?: { label: string; href: string };
 };
 
-function sectionsOf({ phala, karui }: EnclaveVerification): Section[] {
+/** `karui` is left out where Karui's own enclave plays no part, such as a memory pass. */
+export type CheckedEnclaves = { phala: EnclaveVerification["phala"]; karui?: EnclaveVerification["karui"] };
+
+function sectionsOf({ phala, karui }: CheckedEnclaves): Section[] {
   const { checkedAt, measurement, encryptionKey, release, router } = phala;
-  return [
+  const sections: Section[] = [
     {
       title: "Hardware",
       result: "Intel TDX",
@@ -83,6 +87,10 @@ function sectionsOf({ phala, karui }: EnclaveVerification): Section[] {
           text: "Phala's gateway checks the model's enclave before it passes your message on. Your browser doesn't check that enclave itself.",
           facts: [],
         },
+  ];
+  if (karui === undefined) return sections;
+  return [
+    ...sections,
     karui
       ? {
           title: "Web search",
@@ -173,9 +181,9 @@ function SectionRow({ section, open, onToggle }: { section: Section; open: boole
   );
 }
 
-type Outcome = { verification: EnclaveVerification } | { error: string } | null;
+type Outcome = { verification: CheckedEnclaves } | { error: string } | null;
 
-function Verification({ verify }: { verify: () => Promise<EnclaveVerification> }) {
+function Verification({ verify }: { verify: () => Promise<CheckedEnclaves> }) {
   const [outcome, setOutcome] = React.useState<Outcome>(null);
   const [openTitle, setOpenTitle] = React.useState<string | null>(null);
   const [attempt, setAttempt] = React.useState(0);
@@ -228,10 +236,25 @@ function Verification({ verify }: { verify: () => Promise<EnclaveVerification> }
 
 export type EnclavePanelProps = {
   model: string;
-  verify: () => Promise<EnclaveVerification>;
+  verify: () => Promise<CheckedEnclaves>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 };
+
+export function EnclaveDialog({ verify, open, onClose }: { verify: () => Promise<CheckedEnclaves>; open: boolean; onClose: () => void }): React.JSX.Element {
+  const phone = useMediaQuery("(max-width: 639px)");
+  const body = <Verification verify={verify} />;
+  return (
+    <>
+      <Dialog open={open && !phone} onClose={onClose} title={TITLE}>
+        <div className="-mx-6 max-h-[60dvh] overflow-y-auto">{body}</div>
+      </Dialog>
+      <Sheet open={open && phone} onClose={onClose} title={TITLE}>
+        {body}
+      </Sheet>
+    </>
+  );
+}
 
 export function EnclavePanel({ model, verify, open, onOpenChange }: EnclavePanelProps): React.JSX.Element {
   const reduce = useReducedMotion();

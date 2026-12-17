@@ -10,7 +10,7 @@ import { logout } from "@/lib/account/auth";
 import { setSettingsUrl, settingsHref } from "@/lib/ui/settingsOverlay";
 import { useAnnouncement } from "@/lib/ui/announcement";
 import { AnnouncementBanner } from "@/components/app/AnnouncementBanner";
-import { MemoryUpdateNotice } from "@/components/wired/MemoryUpdateNotice";
+import { MemoryBanner } from "@/components/wired/MemoryBanner";
 import { AppShell } from "@/components/app/AppShell";
 import { LibraryContext, useLibrary } from "@/components/wired/useLibrary";
 import { SettingsOverlay } from "@/components/wired/Settings";
@@ -37,7 +37,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         banner={
           <>
             {announcement && <AnnouncementBanner announcement={announcement} open={announcementOpen} onDismiss={dismissAnnouncement} />}
-            <MemoryUpdateNotice waiting={announcementOpen} />
+            <MemoryBanner waiting={announcementOpen} />
           </>
         }
         sidebar={{

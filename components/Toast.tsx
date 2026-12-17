@@ -3,17 +3,22 @@
 import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertCircle, Check, Info, X } from "@/components/kit/icons";
+import { Spinner } from "@/components/kit/Spinner";
+
+export type ToastAction = { label: string; onSelect: () => void };
 
 interface Toast {
   id: string;
-  type: "success" | "info" | "error";
+  type: "success" | "info" | "error" | "ongoing";
   message: string;
+  action?: ToastAction;
 }
 
 interface ToastContextType {
   showError: (message: string) => void;
   showSuccess: (message: string) => void;
   showInfo: (message: string) => void;
+  showOngoing: (message: string, action?: ToastAction) => () => void;
 }
 
 const ToastContext = createContext<ToastContextType | null>(null);
@@ -32,21 +37,28 @@ export function ToastProvider({ children }: { children: ReactNode }): React.JSX.
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const showToast = useCallback((type: Toast["type"], message: string, duration: number) => {
+  const showToast = useCallback((type: Toast["type"], message: string, duration: number | null, action?: ToastAction) => {
     // Use a counter: Date.now() collisions would overwrite toast IDs and their timers.
     toastSeqRef.current += 1;
     const id = `toast-${toastSeqRef.current}`;
-    setToasts((prev) => [...prev, { id, type, message }]);
-    const timer = setTimeout(() => {
-      timersRef.current.delete(id);
-      dismissToast(id);
-    }, duration);
-    timersRef.current.set(id, timer);
+    setToasts((prev) => [...prev, { id, type, message, action }]);
+    if (duration !== null) {
+      const timer = setTimeout(() => {
+        timersRef.current.delete(id);
+        dismissToast(id);
+      }, duration);
+      timersRef.current.set(id, timer);
+    }
+    return id;
   }, [dismissToast]);
 
-  const showError = useCallback((message: string) => showToast("error", message, 5000), [showToast]);
-  const showSuccess = useCallback((message: string) => showToast("success", message, 3000), [showToast]);
-  const showInfo = useCallback((message: string) => showToast("info", message, 3000), [showToast]);
+  const showError = useCallback((message: string) => void showToast("error", message, 5000), [showToast]);
+  const showSuccess = useCallback((message: string) => void showToast("success", message, 3000), [showToast]);
+  const showInfo = useCallback((message: string) => void showToast("info", message, 3000), [showToast]);
+  const showOngoing = useCallback((message: string, action?: ToastAction) => {
+    const id = showToast("ongoing", message, null, action);
+    return () => dismissToast(id);
+  }, [showToast, dismissToast]);
 
   const renderToast = (toast: Toast) => (
     <motion.div
@@ -58,15 +70,30 @@ export function ToastProvider({ children }: { children: ReactNode }): React.JSX.
       transition={{ type: "spring", bounce: 0, duration: 0.4 }}
       className="pointer-events-auto flex w-full items-start gap-3 rounded-2xl border border-line bg-elevated py-3 pl-4 pr-2 text-fg shadow-soft sm:w-[22rem]"
     >
-      <span
-        aria-hidden
-        className={`mt-px grid size-5 shrink-0 place-items-center rounded-full ${
-          toast.type === "error" ? "bg-danger text-on-danger" : "bg-inverse text-on-inverse"
-        }`}
-      >
-        {toast.type === "error" ? <AlertCircle className="size-3" /> : toast.type === "success" ? <Check className="size-3" /> : <Info className="size-3" />}
-      </span>
+      {toast.type === "ongoing" ? (
+        <span aria-hidden className="mt-px grid size-5 shrink-0 place-items-center">
+          <Spinner className="size-3.5" />
+        </span>
+      ) : (
+        <span
+          aria-hidden
+          className={`mt-px grid size-5 shrink-0 place-items-center rounded-full ${
+            toast.type === "error" ? "bg-danger text-on-danger" : "bg-inverse text-on-inverse"
+          }`}
+        >
+          {toast.type === "error" ? <AlertCircle className="size-3" /> : toast.type === "success" ? <Check className="size-3" /> : <Info className="size-3" />}
+        </span>
+      )}
       <span className="min-w-0 flex-1 text-pretty text-[13.5px] leading-snug">{toast.message}</span>
+      {toast.action && (
+        <button
+          type="button"
+          onClick={toast.action.onSelect}
+          className="-my-1 h-7 shrink-0 cursor-pointer rounded-full px-2 text-[13px] font-medium text-fg underline-offset-4 transition-colors duration-150 hover:bg-surface"
+        >
+          {toast.action.label}
+        </button>
+      )}
       <button
         type="button"
         onClick={() => dismissToast(toast.id)}
@@ -82,7 +109,7 @@ export function ToastProvider({ children }: { children: ReactNode }): React.JSX.
   const notices = toasts.filter((t) => t.type !== "error");
 
   return (
-    <ToastContext.Provider value={{ showError, showSuccess, showInfo }}>
+    <ToastContext.Provider value={{ showError, showSuccess, showInfo, showOngoing }}>
       {children}
       {/*
         Keep assertive and polite live regions mounted so screen readers announce updates.

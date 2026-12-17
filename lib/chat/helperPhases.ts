@@ -1,5 +1,5 @@
 
-import { phalaCompletion } from "@/lib/enclave/phalaClient";
+import { phalaCompletion, phalaVerification, type PhalaVerification } from "@/lib/enclave/phalaClient";
 import { type ProviderId } from "@/lib/models/providers";
 import { buildReasoningParams, getReasoningLevelsFor, templateEffort } from "@/lib/models/reasoning";
 import { onSessionCleared } from "@/lib/account/session";
@@ -114,6 +114,12 @@ async function helperModel(provider: ProviderId): Promise<HelperModel | null> {
   const entry = helperModelsCache[provider];
   if (!entry?.provider_model_id) return null;
   return { providerModelID: entry.provider_model_id, reasoningParams: helperReasoningParams(entry.model, provider) };
+}
+
+export async function helperVerification(provider: ProviderId): Promise<{ phala: PhalaVerification }> {
+  const helper = await helperModel(provider);
+  if (!helper) throw new Error("The selected provider has no model for organizing memory");
+  return { phala: await phalaVerification(helper.providerModelID) };
 }
 
 async function canRun(target: HelperTarget): Promise<boolean> {

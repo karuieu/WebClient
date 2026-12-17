@@ -431,6 +431,17 @@ export function buildBatches(blocks: ChatBlock[]): ChatBlock[][] {
 }
 
 let refreshRunning = false;
+const runningListeners = new Set<() => void>();
+
+function setRefreshRunning(running: boolean): void {
+  refreshRunning = running;
+  runningListeners.forEach((listener) => listener());
+}
+
+export function onMemoryRefreshRunning(listener: () => void): () => void {
+  runningListeners.add(listener);
+  return () => runningListeners.delete(listener);
+}
 
 async function withMemoryRefreshLock<T>(refresh: () => Promise<T>): Promise<T> {
   const userId = getUser()?.id;
@@ -645,7 +656,7 @@ export async function refreshMemory(
   if (refreshRunning) throw new Error("Memory refresh is already running");
   if (!getMemorySettings().enabled) throw new Error("Memory is disabled");
 
-  refreshRunning = true;
+  setRefreshRunning(true);
   let updated: MemoryCategory[] | null;
   try {
     updated = await withMemoryRefreshLock(async () => {
@@ -677,7 +688,7 @@ export async function refreshMemory(
       return countFlags(chats) > 0 ? tree : null;
     });
   } finally {
-    refreshRunning = false;
+    setRefreshRunning(false);
   }
   // After the flag is cleared: a listener that asks isMemoryRefreshRunning() must hear "no".
   if (updated) memoryChanged.emit();
@@ -721,7 +732,7 @@ export function dismissMemoryLayoutNotice(): void {
 // New files are written before old ones are deleted: a pass cut off halfway leaves duplicates, never a gap.
 export async function updateMemoryLayout(): Promise<void> {
   if (refreshRunning) throw new Error("Memory is being organised. Try again in a moment.");
-  refreshRunning = true;
+  setRefreshRunning(true);
   try {
     await withMemoryRefreshLock(async () => {
       const tree = await getMemoryTree();
@@ -742,7 +753,7 @@ export async function updateMemoryLayout(): Promise<void> {
     });
     storeVersion(LAYOUT_KEY);
   } finally {
-    refreshRunning = false;
+    setRefreshRunning(false);
   }
   memoryChanged.emit();
 }
@@ -752,7 +763,7 @@ export async function refreshProjectMemory(
   setBrief: (chatId: string, brief: string) => Promise<void>
 ): Promise<void> {
   if (refreshRunning) return;
-  refreshRunning = true;
+  setRefreshRunning(true);
   try {
     await withMemoryRefreshLock(async () => {
       const project = await getProject(projectId);
@@ -786,7 +797,7 @@ export async function refreshProjectMemory(
       chatsChanged.emit();
     });
   } finally {
-    refreshRunning = false;
+    setRefreshRunning(false);
   }
 }
 

@@ -375,11 +375,31 @@ export function pendingQuestions(data: MessageData[], skipped: string | null): {
   return { id: last.id, questions: last.questions };
 }
 
+let openChatEnclave: (() => void) | null = null;
+
+/** Opens the enclave panel of the chat on screen; false when no chat is on screen. */
+export function showChatEnclave(): boolean {
+  openChatEnclave?.();
+  return openChatEnclave !== null;
+}
+
 /** An open artifact takes the enclave panel's place; opening the panel closes the artifact. */
 export function useEnclave(model: string, streaming: boolean, artifact?: { open: boolean; close: () => void }): EnclaveState | undefined {
   const verified = useSyncExternalStore(onPhalaVerified, isPhalaVerified, () => false);
   const [open, setOpen] = useState(false);
+  const closeArtifact = artifact?.close;
   const provider = getModelProvider(model);
+  useEffect(() => {
+    if (!provider) return;
+    const show = (): void => {
+      closeArtifact?.();
+      setOpen(true);
+    };
+    openChatEnclave = show;
+    return () => {
+      if (openChatEnclave === show) openChatEnclave = null;
+    };
+  }, [closeArtifact, provider]);
   if (!provider) return undefined;
   return {
     provider: PROVIDERS[provider].name,
