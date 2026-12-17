@@ -37,6 +37,7 @@ export const MEMORY_REWRITE_PROMPT = `You reorganise the user's long-term memory
 - Every fact in the current tree must appear in the new tree. Merge duplicates into one, keep the newer of two facts that contradict each other, and drop nothing else.
 - The one exception is an entry that only records something the user once asked about or "expressed interest in obtaining", such as a single piece of software. That is a question, not a fact about the user: drop it.
 - Keep a category or file as it is when it already follows the rules below.
+- Always call rewrite_memory with the whole tree, even when nothing needs to change: a file you keep goes in unchanged. A missing file counts as lost.
 
 ${MEMORY_LAYOUT_RULES}`;
 

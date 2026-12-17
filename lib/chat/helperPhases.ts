@@ -524,9 +524,11 @@ export async function rewriteMemoryE2E(
   );
 
   const categories = parseRewrittenTree(toolCalls);
+  if (categories.length === 0) throw new Error("The model returned no memory to save, so nothing was changed. Try again.");
   const before = tree.flatMap((c) => c.files).filter((f) => shown.has(f.fileId)).reduce((n, f) => n + f.content.trim().length, 0);
   const after = categories.flatMap((c) => c.files).reduce((n, f) => n + f.content.trim().length, 0);
-  if (categories.length === 0 || after < before * REWRITE_MIN_KEPT_RATIO) {
+  if (after < before * REWRITE_MIN_KEPT_RATIO) {
+    console.warn(`[karui] memory rewrite kept ${after} of ${before} characters`);
     throw new Error("The update would have lost part of your memory, so nothing was changed. Try again.");
   }
   return { categories, replaced: shown };
