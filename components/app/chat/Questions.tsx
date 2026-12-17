@@ -4,6 +4,7 @@ import * as React from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Cross, Label } from "@/components/kit/Frame";
 import { ArrowUp, Check, ChevronLeft, Pencil, X } from "@/components/kit/icons";
+import { answerText } from "@/lib/messages/questions";
 import { cx } from "@/lib/ui/cx";
 
 export type QuestionData = { question: string; options: string[]; multiple?: boolean };
@@ -19,11 +20,6 @@ export type QuestionsData = {
 const spring = { type: "spring", bounce: 0, duration: 0.35 } as const;
 // Keys typed in the moment the card replaces the composer were meant for the composer, not for picking an option.
 const KEY_GUARD_MS = 800;
-
-export function answerText(questions: QuestionData[], picks: string[][]): string {
-  if (questions.length === 1) return picks[0].join(", ");
-  return questions.map((q, i) => `${q.question} — ${picks[i].join(", ")}`).join("\n");
-}
 
 const row =
   "flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left text-[14.5px] transition-[background-color,color,transform] duration-150 hover:bg-surface active:scale-[0.99]";

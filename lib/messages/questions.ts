@@ -36,6 +36,11 @@ function parseBlock(json: string): Question[] {
     .slice(0, QUESTION_LIMITS.questions);
 }
 
+export function answerText(questions: Question[], picks: string[][]): string {
+  if (questions.length === 1) return picks[0].join(", ");
+  return questions.map((q, i) => `${q.question} — ${picks[i].join(", ")}`).join("\n");
+}
+
 /**
  * Karui's clarifying questions, asked in a block at the end of its answer. Run it on the answer alone, so a block
  * the model only thought about stays hidden. A broken block yields no questions; a block still streaming stays hidden.
