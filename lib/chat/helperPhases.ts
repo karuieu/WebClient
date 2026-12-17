@@ -417,34 +417,31 @@ export interface MemoryOperation {
 }
 
 // The model must see file ids, or it cannot point at a file to update and creates duplicates. Only files it saw in full may be updated, since update_file replaces the whole content.
+// The tree is JSON with the keys the tools answer in: shown a file's content as an unlabelled element body, Gemma
+// wrote it back without its "content" key.
 function serializeMemoryTree(tree: MemoryTreeCategory[]): { block: string; shown: Set<string> } {
-  const parts: string[] = ["<current_memory_tree>"];
   const shown = new Set<string>();
   let budget = MEMORY_TREE_MAX_CHARS;
   let omitted = false;
-  for (const category of tree) {
-    parts.push(`<category name=${JSON.stringify(category.name)}>`);
-    for (const file of category.files) {
-      const attrs = `id=${JSON.stringify(file.fileId)} name=${JSON.stringify(file.name)} description=${JSON.stringify(file.description)}`;
-      const full = `<file ${attrs}>${file.content}</file>`;
-      if (full.length <= budget) {
-        parts.push(full);
-        budget -= full.length;
-        shown.add(file.fileId);
-      } else {
-        parts.push(`<file ${attrs} content_omitted="true"/>`);
+  const categories = tree.map((category) => ({
+    name: category.name,
+    files: category.files.map((file) => {
+      const head = { id: file.fileId, name: file.name, description: file.description };
+      const full = { ...head, content: file.content };
+      const size = JSON.stringify(full).length;
+      if (size > budget) {
         omitted = true;
+        return { ...head, content_omitted: true };
       }
-    }
-    parts.push("</category>");
-  }
-  if (omitted) {
-    parts.push(
-      `<note>Files marked content_omitted="true" were too long to show. They exist: don't create duplicates of them, and don't update them in this pass.</note>`
-    );
-  }
-  parts.push("</current_memory_tree>");
-  return { block: parts.join("\n"), shown };
+      budget -= size;
+      shown.add(file.fileId);
+      return full;
+    }),
+  }));
+  const note = omitted
+    ? `\n<note>Files marked "content_omitted": true were too long to show. They exist: don't create duplicates of them, and don't update them in this pass.</note>`
+    : "";
+  return { block: `<current_memory_tree>\n${JSON.stringify({ categories })}${note}\n</current_memory_tree>`, shown };
 }
 
 // Validates operations: a missing field would otherwise pass downstream as an empty category or a nameless file.
