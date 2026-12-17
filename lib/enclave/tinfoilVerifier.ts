@@ -105,8 +105,8 @@ async function verifyTinfoil(): Promise<string> {
 
 // SHA-256 of the TLS key of Tinfoil's verified router. Checking a session's channel binding against it is what ties
 // the gateway's route to this verification.
-export function tinfoilFingerprint(): Promise<string> {
-  if (verified && verified.staleAfter > Date.now() / 1000) return Promise.resolve(verified.fingerprint);
+export function tinfoilFingerprint(recheck = false): Promise<string> {
+  if (!recheck && verified && verified.staleAfter > Date.now() / 1000) return Promise.resolve(verified.fingerprint);
   if (!pending) {
     const run = verifyTinfoil().finally(() => {
       if (pending === run) pending = null;

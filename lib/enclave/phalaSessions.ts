@@ -41,12 +41,17 @@ async function routesToVerifiedTinfoil(id: string, fingerprint: string): Promise
   );
 }
 
+// Each Tinfoil release brings its router a new key, and Phala binds that key within minutes, so the router this
+// browser checked earlier can be gone; then it checks the router that runs now.
 async function verifiedTinfoilHosts(ids: string[]): Promise<string[]> {
-  const fingerprint = await tinfoilFingerprint();
-  const checked = await Promise.all(ids.map((id) => routesToVerifiedTinfoil(id, fingerprint)));
-  const verified = ids.filter((_, i) => checked[i]);
-  if (verified.length === 0) throw new Error("Tinfoil's attestation didn't verify in your browser, so nothing was sent.");
-  return verified;
+  for (const recheck of [false, true]) {
+    const fingerprint = await tinfoilFingerprint(recheck);
+    const checked = await Promise.all(ids.map((id) => routesToVerifiedTinfoil(id, fingerprint)));
+    const verified = ids.filter((_, i) => checked[i]);
+    if (verified.length > 0) return verified;
+    console.warn("[karui] Tinfoil hosts: none bound to the checked router", fingerprint);
+  }
+  throw new Error("Tinfoil's attestation didn't verify in your browser, so nothing was sent.");
 }
 
 async function findRoute(model: string): Promise<{ route: ModelRoute; staleAfter: number }> {
