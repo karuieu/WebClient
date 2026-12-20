@@ -1,7 +1,6 @@
 "use client";
 
 import { Button } from "@/components/kit/Button";
-import { Label } from "@/components/kit/Frame";
 import { Rise } from "@/components/kit/Rise";
 import { cx } from "@/lib/ui/cx";
 import { FormAlert } from "@/components/auth/FormAlert";
@@ -24,10 +23,7 @@ export function CheckEmailView({
   return (
     <div>
       <Rise>
-        <Label>Verify email</Label>
-      </Rise>
-      <Rise delay={0.06}>
-        <h1 className="text-title mt-6 text-balance">Check your inbox.</h1>
+        <h1 className="text-title text-balance">Check your inbox.</h1>
       </Rise>
       <Rise delay={0.12}>
         <p className="mt-4 text-pretty text-[1.0625rem] leading-relaxed text-muted">

@@ -26,6 +26,11 @@ const RELATIVE_DYNAMIC_IMPORT = {
   message: ALIAS_MESSAGE,
 };
 
+const SIDE_RAILS = {
+  selector: "Literal[value=/\\bborder-x\\b/]",
+  message: "The page has no side rails: run the line full width and align the content with `shell`.",
+};
+
 // The files that may use localStorage or sessionStorage, and what each one keeps.
 const browserStorageFiles = [
   // Per-account settings: mode switches and choices, no content.
@@ -125,6 +130,7 @@ const config = [
         "error",
         { selector: ZERO_DELAY_TIMER, message: ZERO_DELAY_MESSAGE },
         RELATIVE_DYNAMIC_IMPORT,
+        SIDE_RAILS,
       ],
     },
   },

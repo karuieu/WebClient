@@ -4,7 +4,6 @@ import Link from "next/link";
 import { LANDING_URL } from "@/app/siteUrl";
 import { Button } from "@/components/kit/Button";
 import { Checkbox, Field } from "@/components/kit/Field";
-import { Label } from "@/components/kit/Frame";
 import { Rise } from "@/components/kit/Rise";
 import { FormAlert, PendingStatus } from "@/components/auth/FormAlert";
 
@@ -38,10 +37,7 @@ export function RegisterView({
   return (
     <div>
       <Rise>
-        <Label>Create account</Label>
-      </Rise>
-      <Rise delay={0.06}>
-        <h1 className="text-title mt-6 text-balance">Private from the first message.</h1>
+        <h1 className="text-title text-balance">Private from the first message.</h1>
       </Rise>
       <Rise delay={0.12}>
         <p className="mt-4 text-pretty text-[1.0625rem] leading-relaxed text-muted">

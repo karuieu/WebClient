@@ -93,7 +93,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }): 
 
   if (appPaused) return (
     <AuthShell>
-      <StatusView label="App access" state="error" title="Karui is paused." text="The app is temporarily unavailable. Please try again later." />
+      <StatusView state="error" title="Karui is paused." text="The app is temporarily unavailable. Please try again later." />
     </AuthShell>
   );
 

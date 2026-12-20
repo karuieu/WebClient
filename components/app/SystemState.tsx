@@ -1,10 +1,8 @@
 import { Decrypt } from "@/components/kit/Decrypt";
-import { Label } from "@/components/kit/Frame";
 import { Rise } from "@/components/kit/Rise";
 import { cx } from "@/lib/ui/cx";
 
 export function SystemState({
-  label,
   centered,
   title,
   titleMuted,
@@ -12,7 +10,6 @@ export function SystemState({
   detail,
   actions,
 }: {
-  label: string;
   centered?: boolean;
   title: string;
   titleMuted?: string;
@@ -23,10 +20,7 @@ export function SystemState({
   return (
     <div className={centered ? "text-center" : undefined}>
       <Rise>
-        <Label className={centered ? "justify-center" : undefined}>{label}</Label>
-      </Rise>
-      <Rise delay={0.06}>
-        <h1 className={cx(centered ? "text-display" : "text-title", "mt-6 text-balance")}>
+        <h1 className={cx(centered ? "text-display" : "text-title", "text-balance")}>
           {title}
           {titleMuted && (
             <>

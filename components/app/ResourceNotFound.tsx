@@ -3,21 +3,18 @@ import { SystemState } from "@/components/app/SystemState";
 
 const COPY = {
   chat: {
-    label: "Chat not found",
     title: "This chat",
     titleMuted: "isn't here.",
     text: "We couldn't find a chat with this ID on your account.",
     caption: "Chat ID",
   },
   project: {
-    label: "Project not found",
     title: "This project",
     titleMuted: "isn't here.",
     text: "We couldn't find a project with this ID on your account.",
     caption: "Project ID",
   },
   page: {
-    label: "Not found",
     title: "This page",
     titleMuted: "wandered off.",
     text: undefined,

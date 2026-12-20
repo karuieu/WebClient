@@ -70,7 +70,7 @@ export default function LoginPage(): React.JSX.Element | null {
   if (redirecting) return null;
 
   if (controls?.login_enabled === false) {
-    return <StatusView label="Sign in" state="error" title="Karui is paused." text="Sign-in is temporarily unavailable. Please try again later." />;
+    return <StatusView state="error" title="Karui is paused." text="Sign-in is temporarily unavailable. Please try again later." />;
   }
 
   if (challenge) {

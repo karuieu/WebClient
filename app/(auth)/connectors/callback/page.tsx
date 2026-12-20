@@ -28,7 +28,6 @@ export default function ConnectorCallbackPage(): React.JSX.Element {
 
   return (
     <StatusView
-      label="Connectors"
       state={status}
       title={status === "working" ? "Finishing sign-in…" : status === "success" ? "You're signed in" : "Sign-in didn't finish"}
       text={status === "working" ? null : "You can close this window and go back to Karui."}

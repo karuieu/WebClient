@@ -1,7 +1,6 @@
 "use client";
 
 import { Button, ButtonLink } from "@/components/kit/Button";
-import { Label } from "@/components/kit/Frame";
 import { Rise } from "@/components/kit/Rise";
 import { StatusView } from "@/components/auth/StatusView";
 
@@ -20,7 +19,6 @@ export function DeleteAccountView({
   if (state === "success")
     return (
       <StatusView
-        label="Delete account"
         state="success"
         title="Account deleted."
         text="Your account and everything in it have been permanently deleted."
@@ -30,7 +28,6 @@ export function DeleteAccountView({
   if (state === "error")
     return (
       <StatusView
-        label="Delete account"
         state="error"
         title="That didn't work."
         text={error}
@@ -40,10 +37,7 @@ export function DeleteAccountView({
   return (
     <div>
       <Rise>
-        <Label>Delete account</Label>
-      </Rise>
-      <Rise delay={0.06}>
-        <h1 className="text-title mt-6 text-balance">Delete your account?</h1>
+        <h1 className="text-title text-balance">Delete your account?</h1>
       </Rise>
       <Rise delay={0.12}>
         <p className="mt-4 text-pretty text-[1.0625rem] leading-relaxed text-muted">

@@ -32,8 +32,8 @@ const columns = [
 
 export function SiteFooter(): React.JSX.Element {
   return (
-    <footer className="mx-4 max-w-[1240px] border-x border-t border-line sm:mx-6 xl:mx-auto">
-      <div className="grid gap-12 px-5 py-16 md:grid-cols-12 md:px-10">
+    <footer className="border-t border-line">
+      <div className="shell grid gap-12 px-5 py-16 md:grid-cols-12 md:px-10">
         <div className="md:col-span-5">
           <Logo />
           <p className="mt-4 max-w-xs text-[0.9375rem] text-muted">Private AI, sealed in hardware.</p>
@@ -58,9 +58,11 @@ export function SiteFooter(): React.JSX.Element {
           </nav>
         ))}
       </div>
-      <div className="flex flex-col gap-4 border-t border-line px-5 py-6 font-mono text-[11px] text-muted sm:flex-row sm:items-center sm:justify-between md:px-10">
-        <p>© 2026 Karui · Antoni Krzykowski · All rights reserved</p>
-        <ThemeToggle />
+      <div className="border-t border-line">
+        <div className="shell flex flex-col gap-4 px-5 py-6 font-mono text-[11px] text-muted sm:flex-row sm:items-center sm:justify-between md:px-10">
+          <p>© 2026 Karui · Antoni Krzykowski · All rights reserved</p>
+          <ThemeToggle />
+        </div>
       </div>
     </footer>
   );

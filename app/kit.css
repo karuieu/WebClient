@@ -212,6 +212,12 @@ body {
   --code-weight: 600;
 }
 
+@utility shell {
+  width: 100%;
+  max-width: 85rem;
+  margin-inline: auto;
+}
+
 @utility text-display {
   font-size: clamp(2.75rem, 1.4rem + 5.6vw, 6rem);
   line-height: 0.98;

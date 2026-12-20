@@ -2,7 +2,6 @@
 
 import { Button, ButtonLink } from "@/components/kit/Button";
 import { Field, TextAreaField } from "@/components/kit/Field";
-import { Label } from "@/components/kit/Frame";
 import { Rise } from "@/components/kit/Rise";
 import { Segmented } from "@/components/kit/Segmented";
 import { FormAlert } from "@/components/auth/FormAlert";
@@ -38,10 +37,7 @@ export function ResetPasswordView({
   return (
     <div>
       <Rise>
-        <Label>Reset password</Label>
-      </Rise>
-      <Rise delay={0.06}>
-        <h1 className="text-title mt-6 text-balance">Choose a new password.</h1>
+        <h1 className="text-title text-balance">Choose a new password.</h1>
       </Rise>
       <Rise delay={0.12}>
         <p className="mt-4 text-pretty text-[1.0625rem] leading-relaxed text-muted">

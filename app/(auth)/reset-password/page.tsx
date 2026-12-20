@@ -8,11 +8,9 @@ import { takeLinkToken } from "@/lib/account/linkToken";
 import { StatusView } from "@/components/auth/StatusView";
 import { ResetPasswordView, type ResetErrors, type ResetMode, type ResetValues } from "@/components/auth/ResetPasswordView";
 
-const LABEL = "Reset password";
-
 export default function ResetPasswordPage(): React.JSX.Element {
   return (
-    <Suspense fallback={<StatusView label={LABEL} state="working" title="Opening your link…" />}>
+    <Suspense fallback={<StatusView state="working" title="Opening your link…" />}>
       <ResetPasswordContent />
     </Suspense>
   );
@@ -34,7 +32,6 @@ function ResetPasswordContent() {
 function ResetDone() {
   return (
     <StatusView
-      label={LABEL}
       state="success"
       title="Password changed."
       text="Your chats are just as you left them. You've been signed out everywhere else."
@@ -97,7 +94,6 @@ function ResetForm() {
   if (linkError) {
     return (
       <StatusView
-        label={LABEL}
         state="error"
         title="That link didn't work."
         text={linkError}
@@ -105,7 +101,7 @@ function ResetForm() {
       />
     );
   }
-  if (!start) return <StatusView label={LABEL} state="working" title="Opening your link…" />;
+  if (!start) return <StatusView state="working" title="Opening your link…" />;
 
   return (
     <ResetPasswordView

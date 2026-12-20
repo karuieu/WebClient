@@ -56,7 +56,7 @@ export default function RegisterPage(): React.JSX.Element | null {
   if (redirecting) return null;
 
   if (controls?.registration_enabled === false) {
-    return <StatusView label="Create account" state="error" title="Registrations are paused." text="Creating an account is temporarily unavailable. Please try again later." />;
+    return <StatusView state="error" title="Registrations are paused." text="Creating an account is temporarily unavailable. Please try again later." />;
   }
 
   if (pendingEmail) {

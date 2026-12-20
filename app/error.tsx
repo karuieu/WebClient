@@ -14,7 +14,6 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
   return (
     <AuthShell>
       <SystemState
-        label="Error"
         title="This page"
         titleMuted="didn't load."
         text={

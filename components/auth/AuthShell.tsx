@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { LANDING_URL } from "@/app/siteUrl";
 import { CipherField } from "@/components/kit/CipherField";
-import { Cross } from "@/components/kit/Frame";
 import { SiteFooter } from "@/components/kit/SiteFooter";
 import { Logo } from "@/components/kit/Logo";
 import { ThemeToggle } from "@/components/kit/ThemeToggle";
@@ -22,39 +21,25 @@ export function AuthShell({ children, variant = "form" }: { children: React.Reac
         Skip to content
       </a>
 
-      <header className="px-4 sm:px-6">
-        {/* Same inset as the frame below and the landing nav, so the logo lines up with both. */}
-        <div className="mx-auto flex h-16 w-full max-w-[1240px] items-center justify-between border-x border-transparent px-5 md:px-10">
-          <Link href={LANDING_URL} aria-label="Karui home" className="rounded-lg">
-            <Logo />
-          </Link>
-          <ThemeToggle />
-        </div>
+      <header className="shell flex h-16 items-center justify-between px-5 md:px-10">
+        <Link href={LANDING_URL} aria-label="Karui home" className="rounded-lg">
+          <Logo />
+        </Link>
+        <ThemeToggle />
       </header>
 
-      <div className="flex flex-1 flex-col px-4 sm:px-6">
-        <main
-          id="main"
-          className="relative mx-auto grid w-full max-w-[1240px] flex-1 place-items-center border-x border-t border-line px-5 py-14 md:py-20"
-        >
-          <Cross className="-left-[6px] -top-[6px]" />
-          <Cross className="-right-[6px] -top-[6px]" />
-          {system && (
-            <CipherField className="absolute inset-0 opacity-70 [mask-image:radial-gradient(ellipse_at_center,transparent_20%,black_80%)]" />
-          )}
-          <div className={cx("w-full", system ? "relative max-w-3xl" : "max-w-[26rem]")}>{children}</div>
-        </main>
-      </div>
+      <main id="main" className="relative grid flex-1 place-items-center px-5 py-14 md:py-20">
+        {system && (
+          <CipherField className="absolute inset-0 opacity-70 [mask-image:radial-gradient(ellipse_at_center,transparent_20%,black_80%)]" />
+        )}
+        <div className={cx("w-full", system ? "relative max-w-3xl" : "max-w-[26rem]")}>{children}</div>
+      </main>
 
       {system ? (
-        <div>
-          <SiteFooter />
-        </div>
+        <SiteFooter />
       ) : (
-        <footer className="px-4 sm:px-6">
-          <div className="relative mx-auto flex h-14 w-full max-w-[1240px] items-center justify-between gap-4 border-x border-t border-line px-5 md:px-10">
-            <Cross className="-left-[6px] -top-[6px]" />
-            <Cross className="-right-[6px] -top-[6px]" />
+        <footer className="border-t border-line">
+          <div className="shell flex h-14 items-center justify-between gap-4 px-5 md:px-10">
             <p className="text-label text-muted">© {new Date().getFullYear()} Karui</p>
             <nav aria-label="Legal" className="flex items-center gap-5">
               <Link href={`${LANDING_URL}/terms`} className="text-label text-muted transition-colors duration-150 hover:text-fg">
