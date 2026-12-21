@@ -1,9 +1,6 @@
 import { accountSettingKey } from "@/lib/account/session";
 import { modelFacts } from "@/lib/models/catalog";
 
-// Chat models have a fixed provider. HELPER_PROVIDER runs memory, compression and
-// the other helper phases. Settings are local (localStorage, per device).
-
 export type ProviderId = "phala";
 
 interface ProviderInfo {
@@ -40,22 +37,22 @@ export const DEFAULT_PROVIDER_SETTINGS: ProviderSettings = {
 };
 
 function readLegacySettings(): Partial<ProviderSettings> {
-  const out: Partial<ProviderSettings> = {};
+  const settings: Partial<ProviderSettings> = {};
   try {
     const rawAuto = window.localStorage.getItem(LEGACY_AUTO_SEARCH_KEY);
-    if (rawAuto !== null) out.autoWebSearch = rawAuto === "1";
+    if (rawAuto !== null) settings.autoWebSearch = rawAuto === "1";
   } catch {}
 
-  return out;
+  return settings;
 }
 
 function normalizeSettings(raw: unknown): ProviderSettings {
-  const s = { ...DEFAULT_PROVIDER_SETTINGS };
+  const settings = { ...DEFAULT_PROVIDER_SETTINGS };
   if (raw && typeof raw === "object") {
-    const r = raw as Partial<ProviderSettings>;
-    if (typeof r.autoWebSearch === "boolean") s.autoWebSearch = r.autoWebSearch;
+    const stored = raw as Partial<ProviderSettings>;
+    if (typeof stored.autoWebSearch === "boolean") settings.autoWebSearch = stored.autoWebSearch;
   }
-  return s;
+  return settings;
 }
 
 export function getProviderSettings(): ProviderSettings {

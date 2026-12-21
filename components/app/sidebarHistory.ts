@@ -8,18 +8,21 @@ type RecentMode = "none" | "dates";
 
 export function useRecentMode(): [RecentMode, (mode: RecentMode) => void] {
   const [mode, setMode] = React.useState<RecentMode>("dates");
+
   React.useEffect(() => {
     try {
       const stored = localStorage.getItem(RECENT_MODE_KEY);
       if (stored === "none" || stored === "dates") setMode(stored);
     } catch {}
   }, []);
+
   const update = React.useCallback((next: RecentMode) => {
     setMode(next);
     try {
       localStorage.setItem(RECENT_MODE_KEY, next);
     } catch {}
   }, []);
+
   return [mode, update];
 }
 
@@ -27,6 +30,20 @@ const dateLabel = new Intl.DateTimeFormat("en-US", { month: "short", day: "numer
 
 function calendarDay(date: Date): number {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
+}
+
+function groupId(days: number, date: Date): string {
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 7) return `day-${calendarDay(date)}`;
+  return "older";
+}
+
+function groupLabel(days: number, date: Date): string {
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return dateLabel.format(date);
+  return "Older";
 }
 
 export function groupChats<T extends { id: string; updatedAt?: string }>(
@@ -37,10 +54,13 @@ export function groupChats<T extends { id: string; updatedAt?: string }>(
     const time = Date.parse(chat.updatedAt ?? "");
     return Number.isFinite(time) ? time : -Infinity;
   };
+
   const sorted = [...chats].sort((a, b) => timestamp(b) - timestamp(a));
-  if (!now || sorted.every((chat) => !Number.isFinite(timestamp(chat)))) {
+  const hasDatedChats = sorted.some((chat) => Number.isFinite(timestamp(chat)));
+  if (!now || !hasDatedChats) {
     return sorted.length ? [{ id: "recent", label: "Recent", chats: sorted }] : [];
   }
+
   const groups = new Map<string, { id: string; label: string; chats: T[] }>();
   const undated: T[] = [];
   for (const chat of sorted) {
@@ -51,10 +71,10 @@ export function groupChats<T extends { id: string; updatedAt?: string }>(
     }
     const date = new Date(time);
     const days = calendarDay(now) - calendarDay(date);
-    const id = days <= 0 ? "today" : days === 1 ? "yesterday" : days < 7 ? `day-${calendarDay(date)}` : "older";
+    const id = groupId(days, date);
     let group = groups.get(id);
     if (!group) {
-      const label = days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? dateLabel.format(date) : "Older";
+      const label = groupLabel(days, date);
       group = { id, label, chats: [] };
       groups.set(id, group);
     }

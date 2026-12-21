@@ -32,17 +32,35 @@ export interface ModelRate {
   rates: UsdNanosPerToken;
 }
 
+interface CatalogResponse {
+  models: {
+    id: string;
+    provider_rates?: Partial<Record<ProviderId, UsdNanosPerToken>>;
+  }[];
+}
+
+interface HelperModelsResponse {
+  models: Partial<Record<ProviderId, { model: string; rates: UsdNanosPerToken }>>;
+}
+
 export async function getModelRates(signal?: AbortSignal): Promise<ModelRate[]> {
   const [catalog, helpers] = await Promise.all([
-    apiJSON<{ models: { id: string; provider_rates?: Partial<Record<ProviderId, UsdNanosPerToken>> }[] }>("/api/ai/models", { method: "GET", signal }),
-    apiJSON<{ models: Partial<Record<ProviderId, { model: string; rates: UsdNanosPerToken }>> }>("/api/ai/helper-models", { method: "GET", signal }),
+    apiJSON<CatalogResponse>("/api/ai/models", { method: "GET", signal }),
+    apiJSON<HelperModelsResponse>("/api/ai/helper-models", { method: "GET", signal }),
   ]);
-  const rates: ModelRate[] = catalog.models.flatMap((m) => {
-    const provider = getModelProvider(m.id);
-    const r = provider && m.provider_rates?.[provider];
-    return provider && r ? [{ model: m.id, provider, helper: false, rates: r }] : [];
-  });
+
+  const rates: ModelRate[] = [];
+  for (const model of catalog.models) {
+    const provider = getModelProvider(model.id);
+    const providerRates = provider ? model.provider_rates?.[provider] : undefined;
+    if (!provider || !providerRates) continue;
+    rates.push({ model: model.id, provider, helper: false, rates: providerRates });
+  }
+
   const helper = helpers.models[HELPER_PROVIDER];
-  if (helper) rates.push({ model: helper.model, provider: HELPER_PROVIDER, helper: true, rates: helper.rates });
+  if (helper) {
+    rates.push({ model: helper.model, provider: HELPER_PROVIDER, helper: true, rates: helper.rates });
+  }
+
   return rates;
 }

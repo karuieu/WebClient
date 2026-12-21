@@ -8,8 +8,13 @@ const EDGE = 6;
 
 const noise = (length: number) => Array.from({ length }, () => B64[(Math.random() * 64) | 0]).join("");
 
+type DecryptProps = { text: string; delay?: number; duration?: number };
 
-export function Decrypt({ text, delay = 0, duration = 900 }: { text: string; delay?: number; duration?: number }): React.JSX.Element {
+export function Decrypt({
+  text,
+  delay = 0,
+  duration = 900,
+}: DecryptProps): React.JSX.Element {
   const reduce = useReducedMotion();
   const [shown, setShown] = React.useState(text);
 
@@ -23,7 +28,9 @@ export function Decrypt({ text, delay = 0, duration = 900 }: { text: string; del
       let out = "";
       for (let i = 0; i < text.length; i++) {
         const edge = p * (text.length + EDGE) - i;
-        out += edge > EDGE ? text[i] : edge > 0 ? B64[(Math.random() * 64) | 0] : sealed[i];
+        if (edge > EDGE) out += text[i];
+        else if (edge > 0) out += B64[(Math.random() * 64) | 0];
+        else out += sealed[i];
       }
       setShown(out);
       if (p < 1) raf = requestAnimationFrame(frame);

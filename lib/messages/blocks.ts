@@ -71,7 +71,11 @@ export const UNVERIFIED_NOTICE = noticeBlock({ kind: "unverified" });
 export const REPETITION_NOTICE = noticeBlock({ kind: "repetition_stopped" });
 
 function blockPattern(tags: readonly BlockTag[]): RegExp {
-  return new RegExp(tags.map((tag) => `<${tag}>[\\s\\S]*?${STREAMED_TAGS.has(tag) ? `(?:</${tag}>|$)` : `</${tag}>`}`).join("|"), "g");
+  const parts = tags.map((tag) => {
+    const close = STREAMED_TAGS.has(tag) ? `(?:</${tag}>|$)` : `</${tag}>`;
+    return `<${tag}>[\\s\\S]*?${close}`;
+  });
+  return new RegExp(parts.join("|"), "g");
 }
 
 export function removeBlocks(content: string, tags: readonly BlockTag[]): string {
@@ -79,17 +83,21 @@ export function removeBlocks(content: string, tags: readonly BlockTag[]): string
 }
 
 export function blocksOf(content: string, tag: WrittenTag): string[] {
-  return [...content.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g"))].map((match) => match[1]);
+  const pattern = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g");
+  return [...content.matchAll(pattern)].map((match) => match[1]);
 }
 
 export function splitThought(inner: string): { thought: string; leak: string | null } {
   const cut = inner.indexOf(THINK_CLOSE);
+  const thoughtPart = cut === -1 ? inner : inner.slice(0, cut);
   return {
-    thought: (cut === -1 ? inner : inner.slice(0, cut)).replace(/^\s*<think>/, "").trim(),
+    thought: thoughtPart.replace(/^\s*<think>/, "").trim(),
     leak: cut === -1 ? null : inner.slice(cut + THINK_CLOSE.length),
   };
 }
 
 export function stripReasoning(content: string): string {
-  return content.replace(/<reasoning>([\s\S]*?)(?:<\/reasoning>|$)/g, (_, inner: string) => splitThought(inner).leak ?? "");
+  return content.replace(/<reasoning>([\s\S]*?)(?:<\/reasoning>|$)/g, (_, inner: string) => {
+    return splitThought(inner).leak ?? "";
+  });
 }

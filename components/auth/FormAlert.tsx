@@ -34,7 +34,10 @@ export function FormAlert({ message }: { message?: string | null }): React.JSX.E
 
 export function PendingStatus({ text }: { text?: string | null }): React.JSX.Element {
   return (
-    <p aria-live="polite" className="flex min-h-5 items-center justify-center gap-2 font-mono text-xs text-muted">
+    <p
+      aria-live="polite"
+      className="flex min-h-5 items-center justify-center gap-2 font-mono text-xs text-muted"
+    >
       <AnimatePresence mode="wait" initial={false}>
         {text && (
           <motion.span

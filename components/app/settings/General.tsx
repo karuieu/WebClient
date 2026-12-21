@@ -22,15 +22,12 @@ type GeneralSettingsProps = {
   onArtifacts: (v: boolean) => void;
   tabNames: boolean;
   onTabNames: (v: boolean) => void;
-  /** The release tag, missing on a build that isn't exactly on one (beta, local). */
   version?: string;
-  /** Missing when the build had no git checkout to read from. */
   commit?: { hash: string; url: string };
 };
 
-function inputClass() {
-  return "h-10 w-full rounded-xl border border-line-strong bg-bg px-3 text-[14.5px] tracking-[-0.01em] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-subtle focus:border-fg focus:shadow-[0_0_0_3px_var(--line)]";
-}
+const inputClass =
+  "h-10 w-full rounded-xl border border-line-strong bg-bg px-3 text-[14.5px] tracking-[-0.01em] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-subtle focus:border-fg focus:shadow-[0_0_0_3px_var(--line)]";
 
 export function GeneralSettings(p: GeneralSettingsProps): React.JSX.Element {
   const { preference, setPreference } = useTheme();
@@ -53,7 +50,7 @@ export function GeneralSettings(p: GeneralSettingsProps): React.JSX.Element {
             maxLength={p.nameMax}
             autoComplete="given-name"
             onChange={(e) => setName(e.target.value)}
-            className={inputClass()}
+            className={inputClass}
           />
         </Row>
         <Row label="Full name" htmlFor="settings-full-name">
@@ -64,9 +61,14 @@ export function GeneralSettings(p: GeneralSettingsProps): React.JSX.Element {
             maxLength={p.nameMax}
             autoComplete="name"
             onChange={(e) => setFull(e.target.value)}
-            className={inputClass()}
+            className={inputClass}
           />
-          <div className={cx("flex justify-end overflow-hidden transition-[max-height,opacity,margin] duration-300", profileDirty ? "mt-3 max-h-12 opacity-100" : "max-h-0 opacity-0")}>
+          <div
+            className={cx(
+              "flex justify-end overflow-hidden transition-[max-height,opacity,margin] duration-300",
+              profileDirty ? "mt-3 max-h-12 opacity-100" : "max-h-0 opacity-0",
+            )}
+          >
             <Button
               loading={p.savingProfile}
               disabled={!profileDirty}

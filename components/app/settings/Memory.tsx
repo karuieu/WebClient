@@ -7,7 +7,16 @@ import { Dialog } from "@/components/kit/Dialog";
 import { Field } from "@/components/kit/Field";
 import { Kbd } from "@/components/kit/Shortcut";
 import { Stepper, Switch } from "@/components/kit/Controls";
-import { ChevronDown, Ellipsis, Folder, Lock, MessageSquare, Pencil, Plus, Trash } from "@/components/kit/icons";
+import {
+  ChevronDown,
+  Ellipsis,
+  Folder,
+  Lock,
+  MessageSquare,
+  Pencil,
+  Plus,
+  Trash,
+} from "@/components/kit/icons";
 import { Menu, type MenuItem } from "@/components/kit/Menu";
 import { Spinner } from "@/components/kit/Spinner";
 import { cx } from "@/lib/ui/cx";
@@ -15,15 +24,24 @@ import { PAGE_ACTION, PageActions } from "@/components/app/PageActions";
 import { Group, LIST_FRAME, Row, SectionIntro } from "@/components/app/settings/Layout";
 
 type MemoryPrefs = { enabled: boolean; flagsPerPass: number; liveWrites: boolean };
-/** `undecryptable`: saved in a form this device can't open (usually an older format); the text fields are empty. */
-export type MemoryFileItem = { id: string; name: string; description: string; content: string; undecryptable?: boolean };
-export type MemoryCategoryItem = { id: string; name: string; files: MemoryFileItem[]; undecryptable?: boolean };
+export type MemoryFileItem = {
+  id: string;
+  name: string;
+  description: string;
+  content: string;
+  undecryptable?: boolean;
+};
+export type MemoryCategoryItem = {
+  id: string;
+  name: string;
+  files: MemoryFileItem[];
+  undecryptable?: boolean;
+};
 
 export type MemoryActions = {
   createCategory: (name: string) => void;
   renameCategory: (id: string, name: string) => void;
   deleteCategory: (id: string) => void;
-  /** Returns the new file's id, so the dialog can move on to its memory. */
   createFile: (categoryId: string, name: string, description: string) => Promise<string | null>;
   updateFile: (id: string, patch: Omit<MemoryFileItem, "id">) => void;
   deleteFile: (id: string) => void;
@@ -41,15 +59,23 @@ type MemorySettingsProps = {
 type MemoryFilesProps = {
   categories: MemoryCategoryItem[] | null;
   actions: MemoryActions;
-  /** Memory is switched off: the files stay readable and editable, but chats don't use them. */
   off: boolean;
   onTurnOn: () => void;
   onTalkWithKarui: () => void;
-  /** Offered once: memory saved under the old rules can be rewritten under the new ones. */
   layoutUpdate?: { running: boolean; onRun: () => void } | null;
 };
 
 const spring = { type: "spring", bounce: 0, duration: 0.35 } as const;
+
+type CategoryDialogProps = {
+  open: boolean;
+  title: string;
+  initial?: string;
+  confirm: string;
+  isTaken: (name: string) => boolean;
+  onSave: (name: string) => void;
+  onClose: () => void;
+};
 
 function CategoryDialog({
   open,
@@ -59,20 +85,14 @@ function CategoryDialog({
   isTaken,
   onSave,
   onClose,
-}: {
-  open: boolean;
-  title: string;
-  initial?: string;
-  confirm: string;
-  isTaken: (name: string) => boolean;
-  onSave: (name: string) => void;
-  onClose: () => void;
-}) {
+}: CategoryDialogProps) {
   const formId = React.useId();
   const [name, setName] = React.useState(initial);
+
   React.useEffect(() => {
     if (open) setName(initial);
   }, [open, initial]);
+
   const trimmed = name.trim();
   const taken = trimmed !== initial.trim() && isTaken(trimmed);
 
@@ -118,10 +138,18 @@ function CategoryDialog({
 
 const FIELD_LABEL = "block px-4 pt-3 font-mono text-[10.5px] uppercase tracking-[0.08em] text-muted";
 
-/**
- * Creating asks only for a name and what the file is for; the same dialog then switches to the new
- * file so its memory can be written straight away. The parent decides when it closes.
- */
+type MemoryFileFields = Omit<MemoryFileItem, "id">;
+
+type FileDialogProps = {
+  open: boolean;
+  category: string;
+  file?: MemoryFileItem;
+  justCreated?: boolean;
+  onSave: (fields: MemoryFileFields) => void;
+  onDelete?: () => void;
+  onClose: () => void;
+};
+
 function FileDialog({
   open,
   category,
@@ -130,31 +158,33 @@ function FileDialog({
   onSave,
   onDelete,
   onClose,
-}: {
-  open: boolean;
-  category: string;
-  file?: MemoryFileItem;
-  /** The file was created a moment ago in this dialog: focus goes to its memory. */
-  justCreated?: boolean;
-  onSave: (fields: Omit<MemoryFileItem, "id">) => void;
-  onDelete?: () => void;
-  onClose: () => void;
-}) {
+}: FileDialogProps) {
   const formId = React.useId();
   const contentRef = React.useRef<HTMLTextAreaElement>(null);
   const [name, setName] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [content, setContent] = React.useState("");
+
   React.useEffect(() => {
     if (!open) return;
     setName(file?.name ?? "");
     setDescription(file?.description ?? "");
     setContent(file?.content ?? "");
   }, [open, file]);
+
   React.useEffect(() => {
     if (justCreated) contentRef.current?.focus();
   }, [justCreated, file]);
-  const dirty = name !== (file?.name ?? "") || description !== (file?.description ?? "") || content !== (file?.content ?? "");
+
+  const original = {
+    name: file?.name ?? "",
+    description: file?.description ?? "",
+    content: file?.content ?? "",
+  };
+  const dirty =
+    name !== original.name ||
+    description !== original.description ||
+    content !== original.content;
   const canSave = !!name.trim() && dirty;
 
   const submit = () => {
@@ -286,15 +316,43 @@ function RowMenu({ label, items }: { label: string; items: MenuItem[] }) {
   );
 }
 
-export function MemorySettings({ prefs, onPrefs, pending, refreshing, onRefresh, onOpenFiles }: MemorySettingsProps): React.JSX.Element {
+function describeOrganise(
+  pending?: number,
+  refreshing?: { batch: number; total: number } | null,
+): string {
+  if (refreshing) {
+    return refreshing.total
+      ? `Working through batch ${refreshing.batch} of ${refreshing.total}…`
+      : "Checking for flagged facts…";
+  }
+  if (pending) return `${pending} flagged ${pending === 1 ? "fact" : "facts"} waiting.`;
+  return "Everything is up to date.";
+}
+
+export function MemorySettings({
+  prefs,
+  onPrefs,
+  pending,
+  refreshing,
+  onRefresh,
+  onOpenFiles,
+}: MemorySettingsProps): React.JSX.Element {
   const off = !prefs.enabled;
+  const organiseDescription = describeOrganise(pending, refreshing);
+
   return (
     <>
       <Group>
         <Row
           label="Use memory"
           description="Chats can read from memory and suggest what to add."
-          control={<Switch checked={prefs.enabled} onChange={(v) => onPrefs({ enabled: v })} label="Use memory" />}
+          control={
+            <Switch
+              checked={prefs.enabled}
+              onChange={(v) => onPrefs({ enabled: v })}
+              label="Use memory"
+            />
+          }
         />
         <Row
           label="Your memory"
@@ -307,31 +365,46 @@ export function MemorySettings({ prefs, onPrefs, pending, refreshing, onRefresh,
         />
       </Group>
 
-      <div className={cx("mt-9 transition-opacity duration-300", off && "pointer-events-none opacity-40")} aria-disabled={off}>
+      <div
+        className={cx("mt-9 transition-opacity duration-300", off && "pointer-events-none opacity-40")}
+        aria-disabled={off}
+      >
         <Group title="Organising">
           <Row
             label="Save when I ask"
             description="Say “remember that…” in a chat and it's written straight away."
-            control={<Switch checked={prefs.liveWrites} onChange={(v) => onPrefs({ liveWrites: v })} label="Save when I ask" disabled={off} />}
+            control={
+              <Switch
+                checked={prefs.liveWrites}
+                onChange={(v) => onPrefs({ liveWrites: v })}
+                label="Save when I ask"
+                disabled={off}
+              />
+            }
           />
           <Row
             label="Organise after"
             description="Chats flag facts worth keeping. Memory is organised once this many are waiting."
-            control={<Stepper label="flagged facts before organising" value={prefs.flagsPerPass} min={1} max={20} onChange={(v) => onPrefs({ flagsPerPass: v })} />}
+            control={
+              <Stepper
+                label="flagged facts before organising"
+                value={prefs.flagsPerPass}
+                min={1}
+                max={20}
+                onChange={(v) => onPrefs({ flagsPerPass: v })}
+              />
+            }
           />
           <Row
             label="Organise now"
-            description={
-              refreshing
-                ? refreshing.total
-                  ? `Working through batch ${refreshing.batch} of ${refreshing.total}…`
-                  : "Checking for flagged facts…"
-                : pending
-                  ? `${pending} flagged ${pending === 1 ? "fact" : "facts"} waiting.`
-                  : "Everything is up to date."
-            }
+            description={organiseDescription}
             control={
-              <Button variant="secondary" onClick={onRefresh} disabled={!!refreshing || off} aria-busy={!!refreshing || undefined}>
+              <Button
+                variant="secondary"
+                onClick={onRefresh}
+                disabled={!!refreshing || off}
+                aria-busy={!!refreshing || undefined}
+              >
                 {refreshing ? <Spinner className="size-3.5" /> : null}
                 {refreshing ? "Organising" : "Organise"}
               </Button>
@@ -351,7 +424,20 @@ function preview(file: MemoryFileItem): string {
   return file.description || file.content.split("\n").find((line) => line.trim())?.trim() || "Empty";
 }
 
-function FileRow({ file, onEdit, onDelete }: { file: MemoryFileItem; onEdit: () => void; onDelete: () => void }) {
+type FileRowProps = { file: MemoryFileItem; onEdit: () => void; onDelete: () => void };
+
+function FileRow({ file, onEdit, onDelete }: FileRowProps) {
+  const editItems: MenuItem[] = file.undecryptable
+    ? []
+    : [
+      { label: "Edit", icon: <Pencil className="size-3.5" />, onSelect: onEdit },
+      { type: "separator" },
+    ];
+  const menuItems: MenuItem[] = [
+    ...editItems,
+    { label: "Delete file", icon: <Trash className="size-3.5" />, danger: true, onSelect: onDelete },
+  ];
+
   return (
     <div className="group/row flex items-center gap-1 pr-3 transition-colors duration-150 hover:bg-surface">
       {file.undecryptable ? (
@@ -359,28 +445,36 @@ function FileRow({ file, onEdit, onDelete }: { file: MemoryFileItem; onEdit: () 
           <Undecryptable />
         </div>
       ) : (
-        <button type="button" onClick={onEdit} className="min-h-[4.25rem] min-w-0 flex-1 cursor-pointer px-4 py-3 text-left">
+        <button
+          type="button"
+          onClick={onEdit}
+          className="min-h-[4.25rem] min-w-0 flex-1 cursor-pointer px-4 py-3 text-left"
+        >
           <span className="block truncate text-[15px] tracking-[-0.01em]">{file.name}</span>
           <span className="mt-1 block truncate text-[13px] text-muted">{preview(file)}</span>
         </button>
       )}
       <RowMenu
         label={file.undecryptable ? "Actions for this file" : `Actions for ${file.name}`}
-        items={[
-          ...(file.undecryptable ? [] : [{ label: "Edit", icon: <Pencil className="size-3.5" />, onSelect: onEdit }, { type: "separator" as const }]),
-          { label: "Delete file", icon: <Trash className="size-3.5" />, danger: true, onSelect: onDelete },
-        ]}
+        items={menuItems}
       />
     </div>
   );
 }
 
-function Files({ category, onAdd, onEdit, onDelete }: { category: MemoryCategoryItem; onAdd: () => void; onEdit: (file: MemoryFileItem) => void; onDelete: (id: string) => void }) {
+type FilesProps = {
+  category: MemoryCategoryItem;
+  onAdd: () => void;
+  onEdit: (file: MemoryFileItem) => void;
+  onDelete: (id: string) => void;
+};
+
+function Files({ category, onAdd, onEdit, onDelete }: FilesProps) {
   return (
     <ul className="flex flex-col pb-2 pl-10 pr-2">
-      {category.files.map((f) => (
-        <li key={f.id} className="overflow-hidden rounded-xl">
-          <FileRow file={f} onEdit={() => onEdit(f)} onDelete={() => onDelete(f.id)} />
+      {category.files.map((file) => (
+        <li key={file.id} className="overflow-hidden rounded-xl">
+          <FileRow file={file} onEdit={() => onEdit(file)} onDelete={() => onDelete(file.id)} />
         </li>
       ))}
       <li>
@@ -397,12 +491,18 @@ function Files({ category, onAdd, onEdit, onDelete }: { category: MemoryCategory
   );
 }
 
-function Category({ category, actions, isTaken }: { category: MemoryCategoryItem; actions: MemoryActions; isTaken: (name: string) => boolean }) {
+type CategoryProps = {
+  category: MemoryCategoryItem;
+  actions: MemoryActions;
+  isTaken: (name: string) => boolean;
+};
+
+function Category({ category, actions, isTaken }: CategoryProps) {
   const [open, setOpen] = React.useState(false);
-  // "new" while creating a file; otherwise the file being edited.
   const [fileDialog, setFileDialog] = React.useState<MemoryFileItem | "new" | null>(null);
   const [justCreated, setJustCreated] = React.useState(false);
   const [renaming, setRenaming] = React.useState(false);
+
   const label = category.undecryptable ? "this category" : category.name;
   const editing = fileDialog !== "new" ? fileDialog ?? undefined : undefined;
 
@@ -411,6 +511,28 @@ function Category({ category, actions, isTaken }: { category: MemoryCategoryItem
     setFileDialog("new");
   };
   const closeFile = () => setFileDialog(null);
+  const editFile = (file: MemoryFileItem) => {
+    setJustCreated(false);
+    setFileDialog(file);
+  };
+  const saveFile = async (fields: MemoryFileFields) => {
+    setOpen(true);
+    if (editing) {
+      actions.updateFile(editing.id, fields);
+      closeFile();
+      return;
+    }
+    const id = await actions.createFile(category.id, fields.name, fields.description);
+    if (!id) return;
+    setJustCreated(true);
+    setFileDialog({ id, ...fields, content: "" });
+  };
+  const deleteEditing = editing
+    ? () => {
+      actions.deleteFile(editing.id);
+      closeFile();
+    }
+    : undefined;
 
   return (
     <div>
@@ -421,7 +543,12 @@ function Category({ category, actions, isTaken }: { category: MemoryCategoryItem
           onClick={() => setOpen((o) => !o)}
           className="flex min-h-[4.25rem] min-w-0 flex-1 cursor-pointer items-center gap-3 px-4 text-left"
         >
-          <ChevronDown className={cx("size-3.5 shrink-0 text-muted transition-transform duration-300 ease-out-soft", !open && "-rotate-90")} />
+          <ChevronDown
+            className={cx(
+              "size-3.5 shrink-0 text-muted transition-transform duration-300 ease-out-soft",
+              !open && "-rotate-90",
+            )}
+          />
           {!category.undecryptable && <Folder className="size-4 shrink-0 text-muted" />}
           <span className="min-w-0 flex-1">
             <span className="flex text-[15px] tracking-[-0.01em]">
@@ -446,7 +573,12 @@ function Category({ category, actions, isTaken }: { category: MemoryCategoryItem
             { label: "Add file", icon: <Plus className="size-3.5" />, onSelect: addFile },
             { label: "Rename", icon: <Pencil className="size-3.5" />, onSelect: () => setRenaming(true) },
             { type: "separator" },
-            { label: "Delete category", icon: <Trash className="size-3.5" />, danger: true, onSelect: () => actions.deleteCategory(category.id) },
+            {
+              label: "Delete category",
+              icon: <Trash className="size-3.5" />,
+              danger: true,
+              onSelect: () => actions.deleteCategory(category.id),
+            },
           ]}
         />
       </div>
@@ -463,10 +595,7 @@ function Category({ category, actions, isTaken }: { category: MemoryCategoryItem
             <Files
               category={category}
               onAdd={addFile}
-              onEdit={(f) => {
-                setJustCreated(false);
-                setFileDialog(f);
-              }}
+              onEdit={editFile}
               onDelete={actions.deleteFile}
             />
           </motion.div>
@@ -478,26 +607,8 @@ function Category({ category, actions, isTaken }: { category: MemoryCategoryItem
         category={category.name}
         file={editing}
         justCreated={justCreated}
-        onSave={async (fields) => {
-          setOpen(true);
-          if (editing) {
-            actions.updateFile(editing.id, fields);
-            closeFile();
-            return;
-          }
-          const id = await actions.createFile(category.id, fields.name, fields.description);
-          if (!id) return;
-          setJustCreated(true);
-          setFileDialog({ id, ...fields, content: "" });
-        }}
-        onDelete={
-          editing
-            ? () => {
-                actions.deleteFile(editing.id);
-                closeFile();
-              }
-            : undefined
-        }
+        onSave={saveFile}
+        onDelete={deleteEditing}
         onClose={closeFile}
       />
       <CategoryDialog
@@ -513,20 +624,65 @@ function Category({ category, actions, isTaken }: { category: MemoryCategoryItem
   );
 }
 
-export function MemoryFiles({ categories, actions, off, onTurnOn, onTalkWithKarui, layoutUpdate }: MemoryFilesProps): React.JSX.Element {
+export function MemoryFiles({
+  categories,
+  actions,
+  off,
+  onTurnOn,
+  onTalkWithKarui,
+  layoutUpdate,
+}: MemoryFilesProps): React.JSX.Element {
   const [adding, setAdding] = React.useState(false);
-  const isTaken = (name: string) => !!categories?.some((c) => c.name.trim().toLowerCase() === name.toLowerCase());
+
+  const isTaken = (name: string) =>
+    !!categories?.some((category) => category.name.trim().toLowerCase() === name.toLowerCase());
+  let content: React.ReactNode;
+  if (categories === null) {
+    content = (
+      <ul aria-label="Loading memory" className="flex flex-col gap-1">
+        {[40, 55, 35].map((w, i) => (
+          <li key={i} className="flex min-h-[4.25rem] flex-col justify-center gap-2 px-4">
+            <span className="h-3 animate-pulse rounded-full bg-surface-2" style={{ width: `${w}%` }} />
+            <span className="h-2.5 w-16 animate-pulse rounded-full bg-surface-2" />
+          </li>
+        ))}
+      </ul>
+    );
+  } else if (categories.length === 0) {
+    content = <p className="px-4 py-6 text-[15px] text-muted">Nothing saved yet.</p>;
+  } else {
+    content = (
+      <ul className={LIST_FRAME}>
+        {categories.map((c) => (
+          <li key={c.id}>
+            <Category category={c} actions={actions} isTaken={isTaken} />
+          </li>
+        ))}
+      </ul>
+    );
+  }
 
   return (
     <>
-      <CategoryDialog open={adding} title="New category" confirm="Create" isTaken={isTaken} onSave={actions.createCategory} onClose={() => setAdding(false)} />
+      <CategoryDialog
+        open={adding}
+        title="New category"
+        confirm="Create"
+        isTaken={isTaken}
+        onSave={actions.createCategory}
+        onClose={() => setAdding(false)}
+      />
 
       <PageActions>
         <Menu
           label="New"
           sheetTitle="New"
           items={[
-            { label: "Talk with Karui", icon: <MessageSquare className="size-3.5" />, onSelect: onTalkWithKarui },
+            {
+              label: "Talk with Karui",
+              icon: <MessageSquare className="size-3.5" />,
+              onSelect: onTalkWithKarui,
+            },
             { label: "New category", icon: <Folder className="size-3.5" />, onSelect: () => setAdding(true) },
           ]}
         >
@@ -534,7 +690,12 @@ export function MemoryFiles({ categories, actions, off, onTurnOn, onTalkWithKaru
             <Button {...triggerProps} disabled={categories === null} className={PAGE_ACTION}>
               <Plus className="size-3.5" />
               New
-              <ChevronDown className={cx("size-3.5 transition-transform duration-200 ease-out-soft", open && "rotate-180")} />
+              <ChevronDown
+                className={cx(
+                  "size-3.5 transition-transform duration-200 ease-out-soft",
+                  open && "rotate-180",
+                )}
+              />
             </Button>
           )}
         </Menu>
@@ -551,34 +712,22 @@ export function MemoryFiles({ categories, actions, off, onTurnOn, onTalkWithKaru
 
       {layoutUpdate && (
         <div className="mb-8 flex items-center justify-between gap-3 rounded-2xl border border-line-strong py-2.5 pl-4 pr-2.5">
-          <span className="text-[14.5px] tracking-[-0.01em]">Memory got an update. Update yours to match.</span>
-          <Button variant="secondary" onClick={layoutUpdate.onRun} disabled={layoutUpdate.running} aria-busy={layoutUpdate.running || undefined}>
+          <span className="text-[14.5px] tracking-[-0.01em]">
+            Memory got an update. Update yours to match.
+          </span>
+          <Button
+            variant="secondary"
+            onClick={layoutUpdate.onRun}
+            disabled={layoutUpdate.running}
+            aria-busy={layoutUpdate.running || undefined}
+          >
             {layoutUpdate.running ? <Spinner className="size-3.5" /> : null}
             {layoutUpdate.running ? "Updating" : "Update it"}
           </Button>
         </div>
       )}
 
-      {categories === null ? (
-        <ul aria-label="Loading memory" className="flex flex-col gap-1">
-          {[40, 55, 35].map((w, i) => (
-            <li key={i} className="flex min-h-[4.25rem] flex-col justify-center gap-2 px-4">
-              <span className="h-3 animate-pulse rounded-full bg-surface-2" style={{ width: `${w}%` }} />
-              <span className="h-2.5 w-16 animate-pulse rounded-full bg-surface-2" />
-            </li>
-          ))}
-        </ul>
-      ) : categories.length === 0 ? (
-        <p className="px-4 py-6 text-[15px] text-muted">Nothing saved yet.</p>
-      ) : (
-        <ul className={LIST_FRAME}>
-          {categories.map((c) => (
-            <li key={c.id}>
-              <Category category={c} actions={actions} isTaken={isTaken} />
-            </li>
-          ))}
-        </ul>
-      )}
+      {content}
     </>
   );
 }

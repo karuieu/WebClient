@@ -16,16 +16,16 @@ import {
 } from "@/components/kit/icons";
 import { LogoMark } from "@/components/kit/Logo";
 import { Spinner } from "@/components/kit/Spinner";
-import { codeLanguageOf, type ArtifactType } from "@/lib/artifacts/artifacts";
+import { type ArtifactType, codeLanguageOf } from "@/lib/artifacts/artifacts";
 import { cx } from "@/lib/ui/cx";
 import { composerCodeBlocks } from "@/lib/ui/composerCode";
 import { composerListItems } from "@/lib/ui/composerLists";
 import { webLinks } from "@/lib/ui/webLinks";
 import { AttachmentViewer, FileTile, type ViewerAttachment } from "@/components/app/chat/AttachmentViewer";
 import { Markdown, MessageLink } from "@/components/app/chat/Markdown";
-import { writeMentionClipboard, type CopiedPart } from "@/components/app/mentionClipboard";
+import { type CopiedPart, writeMentionClipboard } from "@/components/app/mentionClipboard";
 import { PageCard, type PageCardData } from "@/components/app/chat/PageCard";
-import { PhotoTile, type PhotoSource } from "@/components/app/chat/Photo";
+import { type PhotoSource, PhotoTile } from "@/components/app/chat/Photo";
 import { Processing } from "@/components/app/chat/Processing";
 import { Preparation } from "@/components/app/chat/Preparation";
 import type { MessageStep, PreparationSegment } from "@/lib/messages/messageBlocks";
@@ -42,8 +42,21 @@ type UserMessageData = {
   decryptionFailed?: boolean;
 };
 
-export type ArtifactMention = { at: number; label: string; kind: "artifact"; chatId: string; path: string; type: ArtifactType };
-export type MessageMention = { at: number; label: string; kind: "skill"; id: string; source: "user" | "karui" } | ArtifactMention;
+export type ArtifactMention = {
+  at: number;
+  label: string;
+  kind: "artifact";
+  chatId: string;
+  path: string;
+  type: ArtifactType;
+};
+export type MessageMention = {
+  at: number;
+  label: string;
+  kind: "skill";
+  id: string;
+  source: "user" | "karui";
+} | ArtifactMention;
 
 function splitMentions(text: string, mentions: MessageMention[] = []): (string | MessageMention)[] {
   const parts: (string | MessageMention)[] = [];
@@ -60,20 +73,19 @@ export type ArtifactData = {
   id: string;
   title: string;
   type: ArtifactType;
-  /** For code, the file's extension names its language. */
   path?: string;
   files?: number;
   slides?: number;
   streaming?: boolean;
-  /** An edit carries only the changes, not a document: there's nothing to download or open from the message. */
   edit?: boolean;
-  /** Project chats only. */
   library?: { path: string; saved: boolean; saving?: boolean; change?: ArtifactChange };
-  /** Other chats: which version of the chat's file this is (none for an edit that didn't apply), and what an edit did. */
   chat?: { version?: number; change?: ArtifactChange };
 };
 
-export type ArtifactChange = { kind: "updated" } | { kind: "edited"; count: number } | { kind: "failed"; reason: string };
+export type ArtifactChange =
+  | { kind: "updated" }
+  | { kind: "edited"; count: number }
+  | { kind: "failed"; reason: string };
 
 export type SkillDraftData = {
   id: string;
@@ -110,7 +122,13 @@ export type MessageData = UserMessageData | AssistantMessageData;
 
 const spring = { type: "spring", bounce: 0, duration: 0.45 } as const;
 
-function ActionButton({ label, onClick, children }: { label: string; onClick?: () => void; children: React.ReactNode }) {
+interface ActionButtonProps {
+  label: string;
+  onClick?: () => void;
+  children: React.ReactNode;
+}
+
+function ActionButton({ label, onClick, children }: ActionButtonProps) {
   return (
     <button
       type="button"
@@ -132,10 +150,12 @@ function CopyButton({ text, html }: { text: string; html?: string }) {
       onClick={async () => {
         try {
           if (html) {
-            await navigator.clipboard.write([new ClipboardItem({
-              "text/plain": new Blob([text], { type: "text/plain" }),
-              "text/html": new Blob([html], { type: "text/html" }),
-            })]);
+            await navigator.clipboard.write([
+              new ClipboardItem({
+                "text/plain": new Blob([text], { type: "text/plain" }),
+                "text/html": new Blob([html], { type: "text/html" }),
+              }),
+            ]);
           } else {
             await navigator.clipboard.writeText(text);
           }
@@ -173,7 +193,10 @@ function linkMessageText(text: string): React.ReactNode {
   const parts: React.ReactNode[] = [];
   let offset = 0;
   for (const { start, end, href } of webLinks(text)) {
-    parts.push(text.slice(offset, start), <MessageLink href={href} key={start}>{text.slice(start, end)}</MessageLink>);
+    parts.push(
+      text.slice(offset, start),
+      <MessageLink href={href} key={start}>{text.slice(start, end)}</MessageLink>,
+    );
     offset = end;
   }
   if (parts.length === 0) return text;
@@ -181,14 +204,15 @@ function linkMessageText(text: string): React.ReactNode {
   return parts;
 }
 
-/**
- * Shows the list items the composer formats the way the composer and the answers show lists. Like the composer, a line
- * with a mention is not a list item.
- */
-function userMessageText(text: string, mentionAts: number[], renderInline: (from: number, to: number) => React.ReactNode): React.ReactNode {
+function userMessageText(
+  text: string,
+  mentionAts: number[],
+  renderInline: (from: number, to: number) => React.ReactNode,
+): React.ReactNode {
   const parts: React.ReactNode[] = [];
   let offset = 0;
-  for (const { start, markerStart, markerEnd, end } of composerListItems(text, composerCodeBlocks(text), mentionAts)) {
+  const listItems = composerListItems(text, composerCodeBlocks(text), mentionAts);
+  for (const { start, markerStart, markerEnd, end } of listItems) {
     const marker = text.slice(markerStart, markerEnd).trimEnd();
     const bullet = /^[-*+]/.test(marker);
     parts.push(
@@ -196,7 +220,14 @@ function userMessageText(text: string, mentionAts: number[], renderInline: (from
       <span key={`item-${start}`} className="flex [&+&]:mt-1.5">
         <span className="shrink-0 whitespace-pre">{text.slice(start, markerStart)}</span>
         <span className="min-w-6 shrink-0 whitespace-pre pr-1.5 text-right text-muted">
-          {bullet ? <><span className="text-subtle">•</span>{marker.slice(1)}</> : <span className="font-mono text-[0.85em]">{marker}</span>}
+          {bullet ? (
+            <>
+              <span className="text-subtle">•</span>
+              {marker.slice(1)}
+            </>
+          ) : (
+            <span className="font-mono text-[0.85em]">{marker}</span>
+          )}
         </span>
         <span className="min-w-0">{renderInline(markerEnd, end)}</span>
       </span>,
@@ -208,16 +239,79 @@ function userMessageText(text: string, mentionAts: number[], renderInline: (from
   return parts;
 }
 
-export function UserMessage({ message, enter = true, onOpenArtifact }: { message: UserMessageData; enter?: boolean; onOpenArtifact?: (mention: ArtifactMention) => void }): React.JSX.Element {
+function ArtifactGlyph({ type }: { type: ArtifactType }): React.JSX.Element {
+  if (type === "code") {
+    return (
+      <div
+        aria-hidden="true"
+        className="flex h-16 w-14 shrink-0 flex-col gap-1.5 rounded-lg border border-line bg-bg p-2"
+      >
+        <span className="h-1 w-1/2 rounded-full bg-line-strong" />
+        <span className="ml-2 h-1 w-2/3 rounded-full bg-line" />
+        <span className="ml-2 h-1 w-1/2 rounded-full bg-line" />
+        <span className="ml-4 h-1 w-1/3 rounded-full bg-line" />
+        <span className="h-1 w-2/5 rounded-full bg-line-strong" />
+        <span className="ml-2 h-1 w-3/5 rounded-full bg-line" />
+      </div>
+    );
+  }
+  if (type === "slides") {
+    return (
+      <div
+        aria-hidden="true"
+        className="flex h-16 w-14 shrink-0 flex-col justify-center gap-1.5 rounded-lg border border-line bg-bg px-1.5"
+      >
+        {[0, 1].map((i) => (
+          <span
+            key={i}
+            className="flex aspect-video w-full flex-col justify-center gap-0.5 rounded-[3px] border border-line-strong px-1"
+          >
+            <span className="h-0.5 w-3/5 rounded-full bg-line-strong" />
+            <span className="h-0.5 w-2/5 rounded-full bg-line" />
+          </span>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div
+      aria-hidden="true"
+      className="flex h-16 w-14 shrink-0 flex-col gap-1.5 rounded-lg border border-line bg-bg p-2"
+    >
+      <span className="h-1.5 w-3/4 rounded-full bg-line-strong" />
+      <span className="h-1 w-full rounded-full bg-line" />
+      <span className="h-1 w-5/6 rounded-full bg-line" />
+      <span className="h-1 w-full rounded-full bg-line" />
+      <span className="h-1 w-2/3 rounded-full bg-line" />
+    </div>
+  );
+}
+
+interface UserMessageProps {
+  message: UserMessageData;
+  enter?: boolean;
+  onOpenArtifact?: (mention: ArtifactMention) => void;
+}
+
+export function UserMessage({
+  message,
+  enter = true,
+  onOpenArtifact,
+}: UserMessageProps): React.JSX.Element {
   const reduce = useReducedMotion();
   const [previewed, setPreviewed] = React.useState<number | null>(null);
   const parts = splitMentions(message.text, message.mentions);
   const mentions = parts.filter((part) => typeof part !== "string");
   const renderMention = (part: MessageMention, key: string): React.ReactNode => {
     if (part.kind === "skill") return <span key={key} className="text-link">{part.label}</span>;
-    if (!onOpenArtifact) return <span key={key} className="text-link underline decoration-link/40 underline-offset-[3px]">{part.label}</span>;
+    if (!onOpenArtifact) {
+      return (
+        <span key={key} className="text-link underline decoration-link/40 underline-offset-[3px]">
+          {part.label}
+        </span>
+      );
+    }
     return (
-      // A span, not a button: a button wraps as one block and breaks the line around a long title.
       <span
         key={key}
         role="button"
@@ -238,11 +332,24 @@ export function UserMessage({ message, enter = true, onOpenArtifact }: { message
   let nextMention = 0;
   const renderInline = (from: number, to: number): React.ReactNode[] => {
     const nodes: React.ReactNode[] = [];
-    for (let mention = mentions[nextMention]; mention && mention.at <= to; mention = mentions[++nextMention]) {
-      nodes.push(<React.Fragment key={`text-${nextMention}`}>{linkMessageText(message.text.slice(from, mention.at))}</React.Fragment>, renderMention(mention, `mention-${nextMention}`));
+    for (
+      let mention = mentions[nextMention];
+      mention && mention.at <= to;
+      mention = mentions[++nextMention]
+    ) {
+      nodes.push(
+        <React.Fragment key={`text-${nextMention}`}>
+          {linkMessageText(message.text.slice(from, mention.at))}
+        </React.Fragment>,
+        renderMention(mention, `mention-${nextMention}`),
+      );
       from = mention.at;
     }
-    nodes.push(<React.Fragment key={`text-${nextMention}`}>{linkMessageText(message.text.slice(from, to))}</React.Fragment>);
+    nodes.push(
+      <React.Fragment key={`text-${nextMention}`}>
+        {linkMessageText(message.text.slice(from, to))}
+      </React.Fragment>,
+    );
     return nodes;
   };
   const copied = writeMentionClipboard(parts.map((part): CopiedPart => {
@@ -257,35 +364,42 @@ export function UserMessage({ message, enter = true, onOpenArtifact }: { message
 
   return (
     <motion.div
-      initial={!enter ? false : reduce ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.98 }}
+      initial={enter && (reduce ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.98 })}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={spring}
       className="group/msg flex flex-col items-end gap-2"
     >
       {attachments.length > 0 && (
         <div className="flex max-w-[85%] flex-wrap justify-end gap-2">
-          {attachments.map((a, i) =>
-            a.kind === "image" ? (
-              <PhotoTile key={i} photo={a} onOpen={() => setPreviewed(i)} />
+          {attachments.map((attachment, index) =>
+            attachment.kind === "image" ? (
+              <PhotoTile key={index} photo={attachment} onOpen={() => setPreviewed(index)} />
             ) : (
               <button
-                key={i}
+                key={index}
                 type="button"
-                onClick={() => setPreviewed(i)}
-                aria-label={`Preview ${a.name}`}
+                onClick={() => setPreviewed(index)}
+                aria-label={`Preview ${attachment.name}`}
                 className="block cursor-pointer rounded-2xl transition-[filter] duration-150 hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
               >
-                <FileTile name={a.name} content={a.content} meta={a.meta} />
+                <FileTile name={attachment.name} content={attachment.content} meta={attachment.meta} />
               </button>
             ),
           )}
-          <AttachmentViewer attachments={attachments} index={previewed} onIndexChange={setPreviewed} onClose={() => setPreviewed(null)} />
+          <AttachmentViewer
+            attachments={attachments}
+            index={previewed}
+            onIndexChange={setPreviewed}
+            onClose={() => setPreviewed(null)}
+          />
         </div>
       )}
 
       <div className="flex max-w-[85%] items-end gap-1">
         <div className="opacity-0 transition-opacity duration-150 group-hover/msg:opacity-100 group-focus-within/msg:opacity-100">
-          {!message.decryptionFailed && <CopyButton text={copied.text} html={message.mentions?.length ? copied.html : undefined} />}
+          {!message.decryptionFailed && (
+            <CopyButton text={copied.text} html={message.mentions?.length ? copied.html : undefined} />
+          )}
         </div>
         <div className="min-w-0 origin-bottom-right rounded-[20px] rounded-br-md bg-surface-2 px-4 py-2.5 text-[0.9375rem] leading-relaxed">
           {message.decryptionFailed ? (
@@ -293,9 +407,13 @@ export function UserMessage({ message, enter = true, onOpenArtifact }: { message
           ) : (
             <>
               {message.quote && (
-                <p className="mb-2 line-clamp-3 border-l-2 border-line-strong pl-3 text-[13.5px] text-muted">{message.quote}</p>
+                <p className="mb-2 line-clamp-3 border-l-2 border-line-strong pl-3 text-[13.5px] text-muted">
+                  {message.quote}
+                </p>
               )}
-              <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{userMessageText(message.text, mentions.map(({ at }) => at), renderInline)}</p>
+              <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                {userMessageText(message.text, mentions.map(({ at }) => at), renderInline)}
+              </p>
             </>
           )}
         </div>
@@ -322,7 +440,9 @@ function formatOf({ type, path, files, slides }: ArtifactData): string {
 function artifactStatus(artifact: ArtifactData): string {
   const { type, streaming, edit, library, chat } = artifact;
   const kind = KIND[type];
-  if (streaming) return library?.change ? "Changing the Library file…" : `${edit ? "Changing" : "Writing"} ${kind.toLowerCase()}…`;
+  if (streaming) {
+    return library?.change ? "Changing the Library file…" : `${edit ? "Changing" : "Writing"} ${kind.toLowerCase()}…`;
+  }
   if (chat?.change) return changeStatus(chat.change, `v${chat.version}`);
   if (chat?.version && chat.version > 1) return `${kind} · v${chat.version}`;
   if (!library) return `${kind} · ${formatOf(artifact)}`;
@@ -348,40 +468,13 @@ function ArtifactCard({
   const { library } = artifact;
   const status = artifactStatus(artifact);
   const failed = (library ?? artifact.chat)?.change?.kind === "failed";
-  // A chat's change that didn't apply has no file behind it: nothing to open or download.
   const chatFailed = !library && failed;
-  // A change lives in the Library file: without it there's nothing to open, and nothing to save.
   const canSave = library && !library.saved && !library.change && onSave;
-  const canOpen = onOpen && !chatFailed && (!(artifact.edit || library?.change) || library?.saved);
+  const changesExisting = artifact.edit || library?.change;
+  const canOpen = onOpen && !chatFailed && (!changesExisting || library?.saved);
   return (
     <div className="my-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-line bg-elevated p-3 pr-4 shadow-soft">
-      {artifact.type === "code" ? (
-        <div aria-hidden="true" className="flex h-16 w-14 shrink-0 flex-col gap-1.5 rounded-lg border border-line bg-bg p-2">
-          <span className="h-1 w-1/2 rounded-full bg-line-strong" />
-          <span className="ml-2 h-1 w-2/3 rounded-full bg-line" />
-          <span className="ml-2 h-1 w-1/2 rounded-full bg-line" />
-          <span className="ml-4 h-1 w-1/3 rounded-full bg-line" />
-          <span className="h-1 w-2/5 rounded-full bg-line-strong" />
-          <span className="ml-2 h-1 w-3/5 rounded-full bg-line" />
-        </div>
-      ) : artifact.type === "slides" ? (
-        <div aria-hidden="true" className="flex h-16 w-14 shrink-0 flex-col justify-center gap-1.5 rounded-lg border border-line bg-bg px-1.5">
-          {[0, 1].map((i) => (
-            <span key={i} className="flex aspect-video w-full flex-col justify-center gap-0.5 rounded-[3px] border border-line-strong px-1">
-              <span className="h-0.5 w-3/5 rounded-full bg-line-strong" />
-              <span className="h-0.5 w-2/5 rounded-full bg-line" />
-            </span>
-          ))}
-        </div>
-      ) : (
-        <div aria-hidden="true" className="flex h-16 w-14 shrink-0 flex-col gap-1.5 rounded-lg border border-line bg-bg p-2">
-          <span className="h-1.5 w-3/4 rounded-full bg-line-strong" />
-          <span className="h-1 w-full rounded-full bg-line" />
-          <span className="h-1 w-5/6 rounded-full bg-line" />
-          <span className="h-1 w-full rounded-full bg-line" />
-          <span className="h-1 w-2/3 rounded-full bg-line" />
-        </div>
-      )}
+      <ArtifactGlyph type={artifact.type} />
       <div className="min-w-[9rem] flex-1">
         <p className="truncate text-[14.5px] font-medium tracking-[-0.01em]">{artifact.title}</p>
         <p
@@ -398,7 +491,10 @@ function ArtifactCard({
       {!artifact.streaming && (
         <div className="ml-auto flex items-center gap-1">
           {onDownload && !artifact.edit && !chatFailed && (
-            <ActionButton label="Download" onClick={() => onDownload(artifact)}>
+            <ActionButton
+              label="Download"
+              onClick={() => onDownload(artifact)}
+            >
               <Download className="size-3.5" />
             </ActionButton>
           )}
@@ -429,27 +525,36 @@ function ArtifactCard({
   );
 }
 
-const SKILL_STATUS = { new: "Skill · not saved", update: "Skill · replaces yours", saved: "Skill · in your skills" } as const;
+const SKILL_STATUS = {
+  new: "Skill · not saved",
+  update: "Skill · replaces yours",
+  saved: "Skill · in your skills",
+} as const;
 const LONG_SKILL = 480;
 
 function SkillCard({ skill, onSave }: { skill: SkillDraftData; onSave?: (s: SkillDraftData) => void }) {
   const [expanded, setExpanded] = React.useState(false);
   const long = skill.content.length > LONG_SKILL;
+  let status = "Skill";
+  if (skill.streaming) status = "Writing skill…";
+  else if (onSave) status = SKILL_STATUS[skill.status];
   return (
     <div className="my-5 overflow-hidden rounded-2xl border border-line bg-elevated shadow-soft">
       <div className="flex items-center gap-4 p-3 pr-4">
-        <div aria-hidden="true" className="grid h-16 w-14 shrink-0 place-items-center rounded-lg border border-line bg-bg">
+        <div
+          aria-hidden="true"
+          className="grid h-16 w-14 shrink-0 place-items-center rounded-lg border border-line bg-bg"
+        >
           <BookOpen className="size-5 text-muted" />
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[14.5px] font-medium tracking-[-0.01em]">{skill.name}</p>
           <p className={cx("mt-0.5 font-mono text-[11.5px] text-muted", skill.streaming && "text-shimmer")}>
-            {skill.streaming ? "Writing skill…" : onSave ? SKILL_STATUS[skill.status] : "Skill"}
+            {status}
           </p>
         </div>
-        {onSave &&
-          !skill.streaming &&
-          (skill.status === "saved" ? (
+        {onSave && !skill.streaming && (
+          skill.status === "saved" ? (
             <span className="flex h-8 items-center gap-1.5 px-1 text-[13px] text-muted">
               <Check className="size-3.5" />
               Saved
@@ -465,7 +570,8 @@ function SkillCard({ skill, onSave }: { skill: SkillDraftData; onSave?: (s: Skil
               {skill.saving && <Spinner tone="inverse" className="size-3.5" />}
               {skill.status === "update" ? "Update skill" : "Save skill"}
             </button>
-          ))}
+          )
+        )}
       </div>
       {!skill.streaming && (
         <div className="border-t border-line px-4 pb-2 pt-3.5">
@@ -480,14 +586,17 @@ function SkillCard({ skill, onSave }: { skill: SkillDraftData; onSave?: (s: Skil
               {skill.content}
             </pre>
             {long && !expanded && (
-              <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-elevated" />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-elevated"
+              />
             )}
           </div>
           {long ? (
             <button
               type="button"
               aria-expanded={expanded}
-              onClick={() => setExpanded((e) => !e)}
+              onClick={() => setExpanded((open) => !open)}
               className="mt-1 h-8 cursor-pointer text-[13px] font-medium text-muted transition-colors duration-150 hover:text-fg"
             >
               {expanded ? "Show less" : "Show all"}
@@ -529,17 +638,16 @@ export function AssistantMessage({
   onOpenArtifact?: (a: ArtifactData) => void;
   onDownloadArtifact?: (a: ArtifactData) => void;
   onSaveArtifact?: (a: ArtifactData) => void;
-  /** Absent in incognito, where nothing is saved to the account. */
   onSaveSkill?: (s: SkillDraftData) => void;
 }): React.JSX.Element {
   const reduce = useReducedMotion();
   const busy = message.streaming;
-  const v = message.variant;
+  const variant = message.variant;
   const pages = message.pages ?? [];
 
   return (
     <motion.div
-      initial={!enter ? false : reduce ? { opacity: 0 } : { opacity: 0, y: 10 }}
+      initial={enter && (reduce ? { opacity: 0 } : { opacity: 0, y: 10 })}
       animate={{ opacity: 1, y: 0 }}
       transition={spring}
       className="group/msg flex gap-4"
@@ -553,12 +661,13 @@ export function AssistantMessage({
           <Processing steps={message.steps ?? []} status={busy ? message.status : null} />
         )}
 
-        {message.decryptionFailed ? (
-          <Undecryptable />
-        ) : (
+        {message.decryptionFailed ? <Undecryptable /> : (
           <div
             data-answer
-            className={cx("text-[0.9375rem] leading-[1.75] [overflow-wrap:anywhere]", busy && message.text && "stream-caret")}
+            className={cx(
+              "text-[0.9375rem] leading-[1.75] [overflow-wrap:anywhere]",
+              busy && message.text && "stream-caret",
+            )}
           >
             {message.text ? <Markdown>{message.text}</Markdown> : busy && !message.status && <Caret />}
           </div>
@@ -566,19 +675,21 @@ export function AssistantMessage({
 
         {pages.length > 0 && (
           <div className="my-5 flex flex-col gap-2">
-            {pages.map((p) => (
-              <PageCard key={p.url} url={p.url} card={p.card} />
-            ))}
+            {pages.map((p) => <PageCard key={p.url} url={p.url} card={p.card} />)}
           </div>
         )}
 
-        {message.artifacts?.map((a) => (
-          <ArtifactCard key={a.id} artifact={a} onOpen={onOpenArtifact} onDownload={onDownloadArtifact} onSave={onSaveArtifact} />
+        {message.artifacts?.map((artifact) => (
+          <ArtifactCard
+            key={artifact.id}
+            artifact={artifact}
+            onOpen={onOpenArtifact}
+            onDownload={onDownloadArtifact}
+            onSave={onSaveArtifact}
+          />
         ))}
 
-        {message.skills?.map((s) => (
-          <SkillCard key={s.id} skill={s} onSave={onSaveSkill} />
-        ))}
+        {message.skills?.map((s) => <SkillCard key={s.id} skill={s} onSave={onSaveSkill} />)}
 
         {message.error && (
           <div className="mt-4 flex items-center justify-between gap-4 rounded-2xl border border-danger/40 bg-danger/[0.06] py-2.5 pl-4 pr-2 text-[13.5px]">
@@ -602,7 +713,9 @@ export function AssistantMessage({
           <div
             className={cx(
               "-ml-2 mt-3 flex flex-wrap items-center gap-0.5 transition-opacity duration-150",
-              isLast ? "opacity-100" : "opacity-0 group-hover/msg:opacity-100 group-focus-within/msg:opacity-100",
+              isLast
+                ? "opacity-100"
+                : "opacity-0 group-hover/msg:opacity-100 group-focus-within/msg:opacity-100",
             )}
           >
             {!message.decryptionFailed && <CopyButton text={message.copyText ?? message.text} />}
@@ -611,13 +724,13 @@ export function AssistantMessage({
                 <RotateCcw className="size-3.5" />
               </ActionButton>
             )}
-            {v && v.total > 1 && (
+            {variant && variant.total > 1 && (
               <div className="ml-1 flex items-center font-mono text-[11.5px] text-muted">
                 <ActionButton label="Previous answer" onClick={() => onVariant?.(-1)}>
                   <ChevronLeft className="size-3.5" />
                 </ActionButton>
                 <span className="min-w-8 text-center tabular-nums">
-                  {v.index}/{v.total}
+                  {variant.index}/{variant.total}
                 </span>
                 <ActionButton label="Next answer" onClick={() => onVariant?.(1)}>
                   <ChevronRight className="size-3.5" />
@@ -626,7 +739,9 @@ export function AssistantMessage({
             )}
             {(message.model || message.stopped) && (
               <span className="ml-2 font-mono text-[11.5px] text-muted">
-                {[message.model, message.stopped ? "You stopped this answer." : undefined].filter(Boolean).join(" · ")}
+                {[message.model, message.stopped ? "You stopped this answer." : undefined]
+                  .filter(Boolean)
+                  .join(" · ")}
               </span>
             )}
           </div>

@@ -22,18 +22,20 @@ const capTheme = {
   "--cap-invalid-border-color": "var(--danger)",
 } as React.CSSProperties;
 
-/** Create the checkbox after its custom element is registered so captcha code reads an upgraded widget. */
 export function CaptchaCheckbox(): React.JSX.Element | null {
   const hostRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host || !CAPTCHA_ENDPOINT) return;
+
     let widget: CapWidget | null = null;
     let cancelled = false;
+
     loadCap()
       .then(() => {
         if (cancelled) return;
+
         widget = document.createElement("cap-widget");
         widget.setAttribute("data-cap-api-endpoint", CAPTCHA_ENDPOINT);
         widget.style.display = "block";
@@ -41,6 +43,7 @@ export function CaptchaCheckbox(): React.JSX.Element | null {
         attachCaptchaWidget(widget);
       })
       .catch(() => {});
+
     return () => {
       cancelled = true;
       if (widget) {

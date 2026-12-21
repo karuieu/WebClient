@@ -9,7 +9,17 @@ import { Segmented } from "@/components/kit/Segmented";
 type IdentityCheck = "password" | "two_factor";
 type CodeSource = "app" | "backup";
 
-/** Asked when the server wants a fresh confirmation before a deletion; one confirmation covers the next five minutes. */
+interface ConfirmIdentityDialogProps {
+  open: boolean;
+  check: IdentityCheck;
+  purpose?: "delete" | "settings";
+  error?: string | null;
+  loading?: boolean;
+  onConfirm: (secret: string, source: CodeSource) => void;
+  onClose: () => void;
+}
+
+/** Asked when the server wants a fresh confirmation before a deletion; one covers the next five minutes. */
 export function ConfirmIdentityDialog({
   open,
   check,
@@ -18,16 +28,7 @@ export function ConfirmIdentityDialog({
   loading,
   onConfirm,
   onClose,
-}: {
-  open: boolean;
-  check: IdentityCheck;
-  /** "settings": changing what deleting asks for, which needs the same confirmation. */
-  purpose?: "delete" | "settings";
-  error?: string | null;
-  loading?: boolean;
-  onConfirm: (secret: string, source: CodeSource) => void;
-  onClose: () => void;
-}): React.JSX.Element {
+}: ConfirmIdentityDialogProps): React.JSX.Element {
   const formId = React.useId();
   const [source, setSource] = React.useState<CodeSource>("app");
   const [secret, setSecret] = React.useState("");
@@ -42,13 +43,16 @@ export function ConfirmIdentityDialog({
   const password = check === "password";
   const digits = !password && source === "app";
   const ready = digits ? secret.length === 6 : secret.trim().length > 0;
+  const prompt = password ? "Enter your password" : "Enter a code from your authenticator app";
+  const goal = purpose === "settings" ? "to change what deleting asks for." : "to delete this.";
+  const description = `${prompt} ${goal}`;
 
   return (
     <Dialog
       open={open}
       onClose={onClose}
       title="Confirm it's you"
-      description={`${password ? "Enter your password" : "Enter a code from your authenticator app"} ${purpose === "settings" ? "to change what deleting asks for." : "to delete this."}`}
+      description={description}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -113,7 +117,9 @@ export function ConfirmIdentityDialog({
             />
           </>
         )}
-        <p className="text-[12.5px] leading-relaxed text-muted">Deleting won&apos;t ask again for the next 5 minutes.</p>
+        <p className="text-[12.5px] leading-relaxed text-muted">
+          Deleting won&apos;t ask again for the next 5 minutes.
+        </p>
       </form>
     </Dialog>
   );

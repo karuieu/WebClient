@@ -13,7 +13,7 @@ interface UseIsInViewOptions {
 function useIsInView<T extends HTMLElement = HTMLElement>(
   ref: React.Ref<T> | undefined,
   options: UseIsInViewOptions = {}
-): { ref: React.RefObject<T | null>; isInView: boolean; } {
+): { ref: React.RefObject<T | null>; isInView: boolean } {
   const {
     inView,
     inViewOnce = true,

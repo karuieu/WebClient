@@ -3,6 +3,7 @@ import type { TurnRequest } from "@/lib/chat/chat";
 import { unsentMessage } from "@/lib/core/events";
 
 let unsent: TurnRequest | null = null;
+
 onSessionCleared(() => {
   unsent = null;
 });

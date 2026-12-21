@@ -88,7 +88,6 @@ type TypingTextProps = Omit<React.ComponentProps<"span">, "children"> & {
   holdCaret?: boolean;
 } & UseIsInViewOptions;
 
-/** TypingText exposes the full sentence to assistive technology and honors prefers-reduced-motion. */
 function TypingText({
   ref,
   text,

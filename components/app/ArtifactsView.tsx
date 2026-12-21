@@ -9,7 +9,12 @@ import { Menu, type MenuItem } from "@/components/kit/Menu";
 import type { ArtifactType } from "@/lib/artifacts/artifacts";
 import { cx } from "@/lib/ui/cx";
 import { SearchField } from "@/components/app/ChatsView";
-import { ARTIFACT_TYPES, ArtifactGallery, type ArtifactItem, type OpenArtifact } from "@/components/app/artifacts/ArtifactGallery";
+import {
+  ARTIFACT_TYPES,
+  ArtifactGallery,
+  type ArtifactItem,
+  type OpenArtifact,
+} from "@/components/app/artifacts/ArtifactGallery";
 
 export type ArtifactFilter = "all" | ArtifactType;
 
@@ -26,12 +31,32 @@ type ArtifactsViewProps = {
   onNew: () => void;
 };
 
-const labelOf = (f: ArtifactFilter): string => (f === "all" ? "All types" : (ARTIFACT_TYPES.find((t) => t.id === f)?.label ?? ""));
+const labelOf = (filter: ArtifactFilter): string => {
+  if (filter === "all") return "All types";
+  return ARTIFACT_TYPES.find((type) => type.id === filter)?.label ?? "";
+};
 
-function TypeMenu({ value, onChange }: { value: ArtifactFilter; onChange: (v: ArtifactFilter) => void }) {
-  const item = (v: ArtifactFilter): MenuItem => ({ label: labelOf(v), checked: v === value, onSelect: () => onChange(v) });
+interface TypeMenuProps {
+  value: ArtifactFilter;
+  onChange: (value: ArtifactFilter) => void;
+}
+
+function TypeMenu({ value, onChange }: TypeMenuProps): React.JSX.Element {
+  const toItem = (filterKey: ArtifactFilter): MenuItem => ({
+    label: labelOf(filterKey),
+    checked: filterKey === value,
+    onSelect: () => onChange(filterKey),
+  });
   return (
-    <Menu label="Type" sheetTitle="Type" items={[item("all"), { type: "separator" }, ...ARTIFACT_TYPES.map((t) => item(t.id))]}>
+    <Menu
+      label="Type"
+      sheetTitle="Type"
+      items={[
+        toItem("all"),
+        { type: "separator" },
+        ...ARTIFACT_TYPES.map((type) => toItem(type.id)),
+      ]}
+    >
       {({ open, triggerProps }) => (
         <button
           {...triggerProps}
@@ -42,7 +67,12 @@ function TypeMenu({ value, onChange }: { value: ArtifactFilter; onChange: (v: Ar
           )}
         >
           {labelOf(value)}
-          <ChevronDown className={cx("size-3.5 text-muted transition-transform duration-200 ease-out-soft", open && "rotate-180")} />
+          <ChevronDown
+            className={cx(
+              "size-3.5 text-muted transition-transform duration-200 ease-out-soft",
+              open && "rotate-180",
+            )}
+          />
         </button>
       )}
     </Menu>
@@ -51,9 +81,12 @@ function TypeMenu({ value, onChange }: { value: ArtifactFilter; onChange: (v: Ar
 
 function Loading() {
   return (
-    <ul aria-label="Loading artifacts" className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-      {[0, 1, 2].map((i) => (
-        <li key={i}>
+    <ul
+      aria-label="Loading artifacts"
+      className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3"
+    >
+      {[0, 1, 2].map((index) => (
+        <li key={index}>
           <span className="block aspect-[4/3] animate-pulse rounded-2xl bg-surface-2" />
           <span className="mt-3.5 block h-3 w-3/4 animate-pulse rounded-full bg-surface-2" />
           <span className="mt-2 block h-2 w-24 animate-pulse rounded-full bg-surface-2" />
@@ -72,11 +105,20 @@ function Message({ children, action }: { children: React.ReactNode; action?: Rea
   );
 }
 
-export function ArtifactsView(p: ArtifactsViewProps): React.JSX.Element {
-  const { artifacts, total, filter, query } = p;
+export function ArtifactsView({
+  artifacts,
+  total,
+  error,
+  onRetry,
+  filter,
+  onFilter,
+  query,
+  onQuery,
+  onOpen,
+  onNew,
+}: ArtifactsViewProps): React.JSX.Element {
   const reduce = useReducedMotion();
 
-  // Tiles cascade in the first time they show; after that, type switches crossfade and search just filters.
   const revealed = React.useRef(false);
   const cascadeIn = !revealed.current;
   React.useEffect(() => {
@@ -84,25 +126,33 @@ export function ArtifactsView(p: ArtifactsViewProps): React.JSX.Element {
   }, [artifacts]);
 
   const newButton = (
-    <Button onClick={p.onNew}>
+    <Button onClick={onNew}>
       <Plus className="size-3.5" />
       New artifact
     </Button>
   );
 
   let content: React.ReactNode;
-  if (p.error) {
+  if (error) {
     content = (
-      <Message action={p.onRetry && <Button variant="secondary" onClick={p.onRetry}>Try again</Button>}>Your artifacts couldn&apos;t be loaded.</Message>
+      <Message action={onRetry && <Button variant="secondary" onClick={onRetry}>Try again</Button>}>
+        Your artifacts couldn&apos;t be loaded.
+      </Message>
     );
   } else if (artifacts === null) {
     content = <Loading />;
   } else if (total === 0) {
     content = <Message>Docs, sites and code Karui makes for you will show up here.</Message>;
   } else if (!artifacts.length) {
-    content = <Message>{query ? `Nothing matches “${query}”.` : `No ${labelOf(filter).toLowerCase()} yet.`}</Message>;
+    content = (
+      <Message>
+        {query ? `Nothing matches “${query}”.` : `No ${labelOf(filter).toLowerCase()} yet.`}
+      </Message>
+    );
   } else {
-    content = <ArtifactGallery artifacts={artifacts} onOpen={p.onOpen} cascadeFrom={cascadeIn ? 0 : undefined} />;
+    content = (
+      <ArtifactGallery artifacts={artifacts} onOpen={onOpen} cascadeFrom={cascadeIn ? 0 : undefined} />
+    );
   }
 
   return (
@@ -111,17 +161,24 @@ export function ArtifactsView(p: ArtifactsViewProps): React.JSX.Element {
         <div className="flex flex-wrap items-end justify-between gap-6">
           <h1 className="text-title">Artifacts</h1>
           <div className="flex items-center gap-2 pb-1.5">
-            {total > 0 && <span className="mr-2 font-mono text-[12px] text-muted tabular-nums">{total} artifacts</span>}
+            {total > 0 && (
+              <span className="mr-2 font-mono text-[12px] text-muted tabular-nums">{total} artifacts</span>
+            )}
             {newButton}
           </div>
         </div>
       </Enter>
 
-      {(total > 0 || query) && !p.error && (
+      {(total > 0 || query) && !error && (
         <Enter delay={60}>
           <div className="mt-10 flex gap-2">
-            <SearchField value={query} onChange={p.onQuery} placeholder="Search artifacts" label="Search artifacts" />
-            <TypeMenu value={filter} onChange={p.onFilter} />
+            <SearchField
+              value={query}
+              onChange={onQuery}
+              placeholder="Search artifacts"
+              label="Search artifacts"
+            />
+            <TypeMenu value={filter} onChange={onFilter} />
           </div>
         </Enter>
       )}

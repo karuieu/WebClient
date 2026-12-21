@@ -1,4 +1,3 @@
-
 import { getChat, renameChat } from "@/lib/chat/chat";
 import { accountSettingKey } from "@/lib/account/session";
 import { chatRenamed, chatsChanged } from "@/lib/core/events";
@@ -32,7 +31,6 @@ function clipTitle(text: string): string {
   return oneLine.slice(0, TITLE_MAX_CHARS).trimEnd() + "…";
 }
 
-/** Update only default-titled chats so manual names are preserved; failures leave "New chat" unchanged. */
 export async function applyChatTitle(chatId: string, title: string): Promise<void> {
   const cleaned = clipTitle(title);
   if (!cleaned) return;
@@ -43,8 +41,7 @@ export async function applyChatTitle(chatId: string, title: string): Promise<voi
     await renameChat(chatId, cleaned);
     chatRenamed.emit({ id: chatId, title: cleaned });
     chatsChanged.emit();
-  } catch {
-  }
+  } catch {}
 }
 
 export async function fallbackTitleChat(

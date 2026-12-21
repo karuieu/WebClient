@@ -11,10 +11,25 @@ import type { ConnectorRoute } from "@/lib/connectors/connectors";
 import { BrandLogo, type BrandLogoId } from "@/components/app/settings/BrandLogo";
 import { PAGE_ACTION, PageActions } from "@/components/app/PageActions";
 import { LIST_FRAME } from "@/components/app/settings/Layout";
-import { ConnectorRow, host, routeLabel, routeOptions, spring, type ConnectorItem } from "@/components/app/settings/ConnectorParts";
-import { ConnectorDetail, ConnectorsDiscover, type ConnectHandler } from "@/components/app/settings/ConnectorsDiscover";
+import {
+  type ConnectorItem,
+  ConnectorRow,
+  host,
+  routeLabel,
+  routeOptions,
+  spring,
+} from "@/components/app/settings/ConnectorParts";
+import {
+  type ConnectHandler,
+  ConnectorDetail,
+  ConnectorsDiscover,
+} from "@/components/app/settings/ConnectorsDiscover";
 
-export { ConnectError, type ConnectorItem, type ConnectorStatus } from "@/components/app/settings/ConnectorParts";
+export {
+  ConnectError,
+  type ConnectorItem,
+  type ConnectorStatus,
+} from "@/components/app/settings/ConnectorParts";
 export type { ConnectHandler } from "@/components/app/settings/ConnectorsDiscover";
 
 type NewConnector = { name: string; url: string; route: ConnectorRoute; token?: string };
@@ -23,17 +38,12 @@ type ConnectorsSettingsProps = {
   locked?: boolean;
   onUpgrade?: () => void;
   connectors: ConnectorItem[];
-  /** false shows Discover as coming soon. */
   discover?: boolean;
-  /** false shows the Karui Enclave route as coming soon. */
   serverRoute?: boolean;
-  /** Runs the sign-in; the signal aborts when the user cancels. Rejecting shows the error in the dialog. */
   onConnect?: ConnectHandler;
   onDisconnect: (id: string) => void;
   onRoute: (id: string, route: ConnectorRoute) => void;
-  /** Rejecting keeps the dialog open and shows the error's message. */
   onAdd?: (connector: NewConnector) => void | Promise<void>;
-  /** When tools wait for "Allow"; omitted hides the choice. */
   approval?: { mode: ToolApprovalMode; onChange: (mode: ToolApprovalMode) => void };
 };
 
@@ -79,15 +89,14 @@ function Yours({
 
   return (
     <ul className={LIST_FRAME}>
-      {connectors.map((c) => (
-        <li key={c.id}>
-          <ConnectorRow
-            connector={c}
-            meta={`${c.status === "expired" ? "Signed out" : (c.account ?? host(c.url))} · ${routeLabel(c.route)}`}
-            onOpen={onOpen}
-          />
-        </li>
-      ))}
+      {connectors.map((c) => {
+        const meta = c.status === "expired" ? "Signed out" : (c.account ?? host(c.url));
+        return (
+          <li key={c.id}>
+            <ConnectorRow connector={c} meta={`${meta} · ${routeLabel(c.route)}`} onOpen={onOpen} />
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -162,7 +171,10 @@ function AddDialog({
       setError("That doesn't look like an address. It should start with https://");
       return;
     }
-    if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsed.hostname))) {
+    const isSecure = parsed.protocol === "https:";
+    const isLocalHttp =
+      parsed.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsed.hostname);
+    if (!isSecure && !isLocalHttp) {
       setError("Use an https:// address.");
       return;
     }
@@ -185,7 +197,9 @@ function AddDialog({
   return (
     <Dialog
       open={open}
-      onClose={() => !busy && onClose()}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
       title="Add your own"
       description="Any app with an MCP server. You'll find the address in its settings or docs."
       footer={
@@ -238,7 +252,14 @@ function AddDialog({
         />
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <span className="text-sm font-medium tracking-[-0.01em]">Connection</span>
-          <Segmented id={`${formId}-route`} label="Connection" size="sm" options={routeOptions(serverRoute)} value={route} onChange={setRoute} />
+          <Segmented
+            id={`${formId}-route`}
+            label="Connection"
+            size="sm"
+            options={routeOptions(serverRoute)}
+            value={route}
+            onChange={setRoute}
+          />
         </div>
       </form>
     </Dialog>
@@ -250,7 +271,9 @@ function Marketplace(p: ConnectorsSettingsProps) {
   const discover = p.discover !== false;
   const serverRoute = p.serverRoute !== false;
   const connected = p.connectors.filter((c) => c.status !== "available");
-  const [view, setView] = React.useState<View>(() => (!discover || connected.length > 0 ? "yours" : "discover"));
+  const [view, setView] = React.useState<View>(
+    () => (!discover || connected.length > 0 ? "yours" : "discover"),
+  );
   const [detailId, setDetailId] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
   const [disconnecting, setDisconnecting] = React.useState<ConnectorItem | null>(null);
@@ -271,6 +294,32 @@ function Marketplace(p: ConnectorsSettingsProps) {
     pendingDisconnect.current = null;
     setConfirmingDisconnect(false);
   };
+
+  let detailView: React.ReactNode;
+  if (detail) {
+    detailView = (
+      <ConnectorDetail
+        connector={detail}
+        backLabel={view === "yours" ? "Yours" : "Discover"}
+        serverRoute={serverRoute}
+        onBack={() => setDetailId(null)}
+        onConnect={p.onConnect}
+        onRoute={p.onRoute}
+        onDisconnect={requestDisconnect}
+      />
+    );
+  } else if (view === "yours") {
+    detailView = (
+      <Yours
+        connectors={connected}
+        discover={discover}
+        onOpen={setDetailId}
+        onDiscover={() => setView("discover")}
+      />
+    );
+  } else {
+    detailView = <ConnectorsDiscover connectors={p.connectors} onOpen={setDetailId} onAddOwn={addOwn} />;
+  }
 
   return (
     <>
@@ -299,21 +348,7 @@ function Marketplace(p: ConnectorsSettingsProps) {
           exit={{ opacity: 0, transition: { duration: 0.1 } }}
           transition={spring}
         >
-          {detail ? (
-            <ConnectorDetail
-              connector={detail}
-              backLabel={view === "yours" ? "Yours" : "Discover"}
-              serverRoute={serverRoute}
-              onBack={() => setDetailId(null)}
-              onConnect={p.onConnect}
-              onRoute={p.onRoute}
-              onDisconnect={requestDisconnect}
-            />
-          ) : view === "yours" ? (
-            <Yours connectors={connected} discover={discover} onOpen={setDetailId} onDiscover={() => setView("discover")} />
-          ) : (
-            <ConnectorsDiscover connectors={p.connectors} onOpen={setDetailId} onAddOwn={addOwn} />
-          )}
+          {detailView}
         </motion.div>
       </AnimatePresence>
 
@@ -322,10 +357,19 @@ function Marketplace(p: ConnectorsSettingsProps) {
           <div className="min-w-0">
             <p className="text-[15px] tracking-[-0.01em]">Ask before a tool runs</p>
             <p className="mt-1 text-[13px] text-muted">
-              {p.approval.mode === "always" ? "Every tool asks first." : "Changes always ask. Reads ask once a chat has web or tool results."}
+              {p.approval.mode === "always"
+                ? "Every tool asks first."
+                : "Changes always ask. Reads ask once a chat has web or tool results."}
             </p>
           </div>
-          <Segmented id="connectors-approval" label="Ask before a tool runs" size="sm" options={approvalOptions} value={p.approval.mode} onChange={p.approval.onChange} />
+          <Segmented
+            id="connectors-approval"
+            label="Ask before a tool runs"
+            size="sm"
+            options={approvalOptions}
+            value={p.approval.mode}
+            onChange={p.approval.onChange}
+          />
         </div>
       )}
 
@@ -346,11 +390,9 @@ function Marketplace(p: ConnectorsSettingsProps) {
         open={confirmingDisconnect}
         onClose={closeDisconnect}
         title={`Disconnect ${disconnecting?.name ?? "this connector"}?`}
-        description={
-          disconnecting?.custom
-            ? "Chats won't be able to use this connector. Its saved connection will be removed. You can add it again later."
-            : "Chats won't be able to use this connector until you connect it again."
-        }
+        description={disconnecting?.custom
+          ? "Chats won't be able to use this connector. Its saved connection will be removed. You can add it again later."
+          : "Chats won't be able to use this connector until you connect it again."}
         className="max-h-[90dvh] overflow-y-auto [&_h2]:[overflow-wrap:anywhere]"
         footer={
           <>

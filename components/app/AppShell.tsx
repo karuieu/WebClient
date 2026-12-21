@@ -30,7 +30,8 @@ function usePeek() {
   const scheduleClose = React.useCallback(() => {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
-      const editing = panel.current?.contains(document.activeElement) && document.activeElement?.tagName === "INPUT";
+      const editing = panel.current?.contains(document.activeElement) &&
+        document.activeElement?.tagName === "INPUT";
       if (!over.current && menus.current === 0 && !editing) setPeek(false);
     }, 200);
   }, []);
@@ -41,7 +42,6 @@ function usePeek() {
     setPeek(false);
   }, []);
 
-  // Right after hiding, the cursor sits exactly where the show button appears; ignore it until it leaves.
   const disarm = React.useCallback(() => {
     armed.current = false;
   }, []);
@@ -75,14 +75,20 @@ function usePeek() {
         scheduleClose();
       },
     },
-    onMenuOpenChange: (o: boolean) => {
-      menus.current = Math.max(0, menus.current + (o ? 1 : -1));
-      if (!o) scheduleClose();
+    onMenuOpenChange: (isOpen: boolean) => {
+      menus.current = Math.max(0, menus.current + (isOpen ? 1 : -1));
+      if (!isOpen) scheduleClose();
     },
   };
 }
 
-export function AppShell({ sidebar, banner, children }: { sidebar: SidebarProps; banner?: React.ReactNode; children: React.ReactNode }): React.JSX.Element {
+interface AppShellProps {
+  sidebar: SidebarProps;
+  banner?: React.ReactNode;
+  children: React.ReactNode;
+}
+
+export function AppShell({ sidebar, banner, children }: AppShellProps): React.JSX.Element {
   const reduce = useReducedMotion();
   const router = useRouter();
   const [hidden, setHidden] = React.useState(false);
@@ -99,25 +105,30 @@ export function AppShell({ sidebar, banner, children }: { sidebar: SidebarProps;
   React.useEffect(() => {
     if (!drawer) return;
     const previousFocus = document.activeElement as HTMLElement | null;
-    const focusable = () => Array.from(drawerRef.current?.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), input:not([disabled]), [tabindex="0"]',
-    ) ?? []).filter((element) => element.getClientRects().length > 0);
+    const focusable = () =>
+      Array.from(
+        drawerRef.current?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), [tabindex="0"]',
+        ) ?? [],
+      ).filter((element) => element.getClientRects().length > 0);
     const frame = requestAnimationFrame(() => focusable()[0]?.focus());
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDrawer(false);
-      if (e.key !== "Tab" || !drawerRef.current?.contains(e.target as Node)) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDrawer(false);
+      if (event.key !== "Tab" || !drawerRef.current?.contains(event.target as Node)) return;
       const elements = focusable();
       const first = elements[0];
       const last = elements[elements.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
         last?.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
         first?.focus();
       }
     };
-    const onResize = () => window.innerWidth >= 768 && setDrawer(false);
+    const onResize = () => {
+      if (window.innerWidth >= 768) setDrawer(false);
+    };
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     window.addEventListener("keydown", onKey);
@@ -131,36 +142,32 @@ export function AppShell({ sidebar, banner, children }: { sidebar: SidebarProps;
     };
   }, [drawer]);
 
-  const setHiddenPersist = (h: boolean) => {
-    setHidden(h);
+  const setHiddenPersist = (nextHidden: boolean) => {
+    setHidden(nextHidden);
     peek.close();
-    if (h) peek.disarm();
+    if (nextHidden) peek.disarm();
     try {
-      localStorage.setItem(HIDDEN_KEY, h ? "1" : "0");
+      localStorage.setItem(HIDDEN_KEY, nextHidden ? "1" : "0");
     } catch {}
   };
 
-  // Ctrl on Linux/Windows, Cmd on macOS. Comma is matched by e.code because Shift turns e.key into "<".
-  // Ctrl+Shift+I only ever opens incognito: on /new?incognito a conversation may be under way, and leaving wipes it.
+  // Ctrl on Linux/Windows, Cmd on macOS; comma is matched by e.code because Shift turns e.key into "<".
+  // Ctrl+Shift+I only ever opens incognito: on /new?incognito a conversation may be under way, and leaving
+  // wipes it.
   React.useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-      const key = e.key.toLowerCase();
-      const run =
-        e.shiftKey && key === "o"
-          ? () => router.push("/new")
-          : e.shiftKey && key === "i"
-            ? () => router.push("/new?incognito")
-            : e.shiftKey && e.code === "Comma"
-              ? sidebar.onOpenSettings
-              : !e.shiftKey && key === "b"
-                ? () => (window.innerWidth >= 768 ? setHiddenPersist(!hidden) : setDrawer((d) => !d))
-                : !e.shiftKey && key === "k"
-                  ? sidebar.onOpenSearch
-                  : null;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      let run: (() => void) | null | undefined = null;
+      if (event.shiftKey && key === "o") run = () => router.push("/new");
+      else if (event.shiftKey && key === "i") run = () => router.push("/new?incognito");
+      else if (event.shiftKey && event.code === "Comma") run = sidebar.onOpenSettings;
+      else if (!event.shiftKey && key === "b") {
+        run = () => (window.innerWidth >= 768 ? setHiddenPersist(!hidden) : setDrawer((open) => !open));
+      } else if (!event.shiftKey && key === "k") run = sidebar.onOpenSearch;
       if (!run) return;
-      e.preventDefault();
-      if (!e.repeat) run();
+      event.preventDefault();
+      if (!event.repeat) run();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -192,7 +199,11 @@ export function AppShell({ sidebar, banner, children }: { sidebar: SidebarProps;
 
       {hidden && (
         <>
-          <div aria-hidden="true" className="fixed inset-y-0 left-0 z-30 hidden w-2 md:block" {...peek.triggerProps} />
+          <div
+            aria-hidden="true"
+            className="fixed inset-y-0 left-0 z-30 hidden w-2 md:block"
+            {...peek.triggerProps}
+          />
           <button
             type="button"
             aria-label="Show sidebar"
@@ -250,7 +261,9 @@ export function AppShell({ sidebar, banner, children }: { sidebar: SidebarProps;
               aria-label="Sidebar"
               initial={reduce ? { opacity: 0 } : { x: "-100%" }}
               animate={reduce ? { opacity: 1 } : { x: 0 }}
-              exit={reduce ? { opacity: 0 } : { x: "-100%", transition: { type: "spring", bounce: 0, duration: 0.3 } }}
+              exit={reduce
+                ? { opacity: 0 }
+                : { x: "-100%", transition: { type: "spring", bounce: 0, duration: 0.3 } }}
               transition={{ type: "spring", bounce: 0, duration: 0.4 }}
               className="fixed inset-y-0 left-0 z-50 flex shadow-soft md:hidden"
             >
@@ -295,8 +308,6 @@ export function AppShell({ sidebar, banner, children }: { sidebar: SidebarProps;
 
         <ShellContext.Provider value={{ sidebarHidden: hidden }}>
           {banner}
-          {/* Keeps the scrollbar's space, so a short page (Connectors with few rows) doesn't shift sideways.
-              Views that scroll their own container (data-own-scroll) would leave that space empty. */}
           <main
             id="main"
             className="flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-gutter:stable] has-[[data-own-scroll]]:[scrollbar-gutter:auto]"

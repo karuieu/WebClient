@@ -4,12 +4,11 @@ import type { ConnectorApi, ConnectorApp, ConnectorInfo, ConnectorRoute } from "
 import { appTokenFetch, connectorFetch } from "@/lib/connectors/connectorRelay";
 import type { RelayResponse } from "@/lib/connectors/mcpSandbox";
 
-// Every request goes through the connector's route, so the app's connect-src stays locked to our API. Apps that need Karui's client secret ('app')
-// exchange codes where the secret is: in Karui's enclave (connectorRelay.ts).
+// Every request goes through the connector's route, so the app's connect-src stays locked to our API. Apps
+// that need Karui's client secret exchange codes in Karui's enclave (connectorRelay.ts).
 
 export type OAuthGrant = {
   clientId: string;
-  // Some servers issue a secret even to a client that registered without one.
   clientSecret?: string;
   tokenAuth?: TokenAuth;
   tokenEndpoint: string;
@@ -45,20 +44,37 @@ type ServerMetadata = {
   grant_types_supported?: string[];
 };
 
+type SignInMessage = { state?: string; code?: string; error?: string; description?: string };
+
+const TOKEN_AUTH_METHODS: readonly TokenAuth[] = ["none", "client_secret_post", "client_secret_basic"];
+
 const NATIVE_OAUTH = {
-  google: { authorization_endpoint: "https://accounts.google.com/o/oauth2/v2/auth", token_endpoint: "https://oauth2.googleapis.com/token" },
+  google: {
+    authorization_endpoint: "https://accounts.google.com/o/oauth2/v2/auth",
+    token_endpoint: "https://oauth2.googleapis.com/token",
+  },
   microsoft: {
     authorization_endpoint: "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
     token_endpoint: "https://login.microsoftonline.com/common/oauth2/v2.0/token",
   },
-  dropbox: { authorization_endpoint: "https://www.dropbox.com/oauth2/authorize", token_endpoint: "https://api.dropboxapi.com/oauth2/token" },
+  dropbox: {
+    authorization_endpoint: "https://www.dropbox.com/oauth2/authorize",
+    token_endpoint: "https://api.dropboxapi.com/oauth2/token",
+  },
 } satisfies Partial<Record<ConnectorApp, ServerMetadata>>;
 const BOX_OAUTH = {
   authorization_endpoint: "https://account.box.com/api/oauth2/authorize",
   token_endpoint: "https://api.box.com/oauth2/token",
 };
 
-type TokenReply = { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string; error?: string; error_description?: string };
+type TokenReply = {
+  access_token?: string;
+  refresh_token?: string;
+  expires_in?: number;
+  scope?: string;
+  error?: string;
+  error_description?: string;
+};
 
 type SignInRequest = {
   name: string;
@@ -98,12 +114,15 @@ async function getJSON(route: ConnectorRoute, url: string): Promise<unknown> {
 
 export function parseChallenge(header: string): Record<string, string> {
   const params: Record<string, string> = {};
-  for (const [, key, value] of header.matchAll(/(\w+)="([^"]*)"/g)) params[key] = value;
+  for (const [, key, value] of header.matchAll(/(\w+)="([^"]*)"/g)) {
+    params[key] = value;
+  }
   return params;
 }
 
 function isResourceMetadata(value: unknown): value is ResourceMetadata {
-  return !!value && typeof value === "object" && Array.isArray((value as ResourceMetadata).authorization_servers);
+  return !!value && typeof value === "object" &&
+    Array.isArray((value as ResourceMetadata).authorization_servers);
 }
 
 function isServerMetadata(value: unknown): value is ServerMetadata {
@@ -115,15 +134,25 @@ function pathOf(url: URL): string {
   return url.pathname === "/" ? "" : url.pathname;
 }
 
-// The 401 to an unauthenticated call names the resource metadata; servers that answer without a token, or don't
-// name it, are looked up at the well-known paths.
-async function resourceMetadata(serverUrl: string, route: ConnectorRoute): Promise<{ metadata?: ResourceMetadata; scope?: string }> {
+async function resourceMetadata(
+  serverUrl: string,
+  route: ConnectorRoute,
+): Promise<{ metadata?: ResourceMetadata; scope?: string }> {
   let challenge: Record<string, string> = {};
   try {
     const res = await connectorFetch(route, {
       url: serverUrl,
       headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 0, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "Karui", version: "1.0.0" } } }),
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 0,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "Karui", version: "1.0.0" },
+        },
+      }),
     });
     challenge = parseChallenge(res.wwwAuthenticate);
   } catch {
@@ -144,7 +173,12 @@ async function resourceMetadata(serverUrl: string, route: ConnectorRoute): Promi
 export function serverMetadataURLs(issuer: string): string[] {
   const url = new URL(issuer);
   const path = pathOf(url).replace(/\/$/, "");
-  if (!path) return [`${url.origin}/.well-known/oauth-authorization-server`, `${url.origin}/.well-known/openid-configuration`];
+  if (!path) {
+    return [
+      `${url.origin}/.well-known/oauth-authorization-server`,
+      `${url.origin}/.well-known/openid-configuration`,
+    ];
+  }
   return [
     `${url.origin}/.well-known/oauth-authorization-server${path}`,
     `${url.origin}/.well-known/openid-configuration${path}`,
@@ -162,28 +196,46 @@ async function serverMetadata(issuer: string, route: ConnectorRoute): Promise<Se
 
 type Client = Pick<OAuthGrant, "clientId" | "clientSecret" | "tokenAuth">;
 
-// Re-registering would orphan the grants made under the old client, so a client from an earlier sign-in is reused.
-async function clientFor(request: SignInRequest, metadata: ServerMetadata, route: ConnectorRoute): Promise<Client> {
+// Re-registering would orphan the grants made under the old client, so a client from an earlier sign-in is
+// reused.
+async function clientFor(
+  request: SignInRequest,
+  metadata: ServerMetadata,
+  route: ConnectorRoute,
+): Promise<Client> {
   const { previous, app } = request;
   if (request.credentials) return { ...request.credentials, tokenAuth: "client_secret_post" };
   if (previous && previous.tokenEndpoint === metadata.token_endpoint && previous.app === app) {
-    return { clientId: previous.clientId, clientSecret: previous.clientSecret, tokenAuth: previous.tokenAuth };
+    return {
+      clientId: previous.clientId,
+      clientSecret: previous.clientSecret,
+      tokenAuth: previous.tokenAuth,
+    };
   }
   if (app) {
     const { client_ids } = await apiJSON<{ client_ids: Record<string, string> }>("/api/connectors/apps");
     if (!client_ids[app]) throw new Error(`Signing in to ${request.name} isn't set up yet.`);
     return { clientId: client_ids[app] };
   }
-  // The document lists only the production callback, so other origins register instead.
-  if (request.registration !== "dynamic" && metadata.client_id_metadata_document_supported && window.location.origin === new URL(CLIENT_METADATA_URL).origin) {
+  if (
+    request.registration !== "dynamic" &&
+    metadata.client_id_metadata_document_supported &&
+    window.location.origin === new URL(CLIENT_METADATA_URL).origin
+  ) {
     return { clientId: CLIENT_METADATA_URL };
   }
-  if (!metadata.registration_endpoint) throw new Error(`${request.name} doesn't let Karui sign in on its own. Add it with a token instead.`);
+  if (!metadata.registration_endpoint) {
+    throw new Error(
+      `${request.name} doesn't let Karui sign in on its own. Add it with a token instead.`,
+    );
+  }
 
   const methods = metadata.token_endpoint_auth_methods_supported;
-  const tokenAuth: TokenAuth = (["none", "client_secret_post", "client_secret_basic"] as const)
-    .find((method) => Array.isArray(methods) && methods.includes(method)) ?? "none";
+  const tokenAuth = TOKEN_AUTH_METHODS.find(
+    (method) => Array.isArray(methods) && methods.includes(method),
+  ) ?? "none";
   const grantTypes = metadata.grant_types_supported;
+  const supportsRefresh = Array.isArray(grantTypes) && grantTypes.includes("refresh_token");
   const res = await connectorFetch(route, {
     url: metadata.registration_endpoint,
     method: "POST",
@@ -192,15 +244,19 @@ async function clientFor(request: SignInRequest, metadata: ServerMetadata, route
       client_name: "Karui",
       client_uri: window.location.origin,
       redirect_uris: [redirectUri()],
-      grant_types: Array.isArray(grantTypes) && !grantTypes.includes("refresh_token") ? ["authorization_code"] : ["authorization_code", "refresh_token"],
+      grant_types: supportsRefresh ? ["authorization_code", "refresh_token"] : ["authorization_code"],
       response_types: ["code"],
       token_endpoint_auth_method: tokenAuth,
     }),
   });
   const data = parseJSON(res.body) as { client_id?: unknown; client_secret?: unknown } | null;
-  if (res.status >= 300 || typeof data?.client_id !== "string") throw new Error(`${request.name} didn't let Karui register for sign-in.`);
+  if (res.status >= 300 || typeof data?.client_id !== "string") {
+    throw new Error(`${request.name} didn't let Karui register for sign-in.`);
+  }
   const clientSecret = typeof data.client_secret === "string" ? data.client_secret : undefined;
-  if (tokenAuth !== "none" && !clientSecret) throw new Error(`${request.name} didn't return the secret for its OAuth client.`);
+  if (tokenAuth !== "none" && !clientSecret) {
+    throw new Error(`${request.name} didn't return the secret for its OAuth client.`);
+  }
   return { clientId: data.client_id, clientSecret, tokenAuth };
 }
 
@@ -232,7 +288,7 @@ function waitForCode(state: string, signal: AbortSignal): Promise<string> {
       finish();
       reject(new Error("Signing in took too long. Try again."));
     }, SIGN_IN_TIMEOUT_MS);
-    channel.onmessage = (event: MessageEvent<{ state?: string; code?: string; error?: string; description?: string } | null>) => {
+    channel.onmessage = (event: MessageEvent<SignInMessage | null>) => {
       if (event.data?.state !== state) return;
       finish();
       if (event.data.code) resolve(event.data.code);
@@ -245,17 +301,28 @@ function waitForCode(state: string, signal: AbortSignal): Promise<string> {
 
 function tokenReply(res: RelayResponse): TokenReply & { ok: boolean; status: number } {
   const data = (parseJSON(res.body) ?? {}) as TokenReply;
-  return { ...data, status: res.status, ok: res.status < 300 && typeof data.access_token === "string" && !data.error };
+  return {
+    ...data,
+    status: res.status,
+    ok: res.status < 300 && typeof data.access_token === "string" && !data.error,
+  };
 }
 
 function basicCredential(value: string): string {
   return new URLSearchParams({ value }).toString().slice("value=".length);
 }
 
-async function requestToken(grant: Client & Pick<OAuthGrant, "app" | "tokenEndpoint">, route: ConnectorRoute, params: Record<string, string>) {
+async function requestToken(
+  grant: Client & Pick<OAuthGrant, "app" | "tokenEndpoint">,
+  route: ConnectorRoute,
+  params: Record<string, string>,
+) {
   if (grant.app) return tokenReply(await appTokenFetch(grant.app, params));
   const form = new URLSearchParams({ ...params, client_id: grant.clientId });
-  const headers: Record<string, string> = { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" };
+  const headers: Record<string, string> = {
+    "Content-Type": "application/x-www-form-urlencoded",
+    Accept: "application/json",
+  };
   if (grant.clientSecret && grant.tokenAuth === "client_secret_basic") {
     const credentials = `${basicCredential(grant.clientId)}:${basicCredential(grant.clientSecret)}`;
     headers.Authorization = `Basic ${btoa(credentials)}`;
@@ -269,7 +336,7 @@ async function requestToken(grant: Client & Pick<OAuthGrant, "app" | "tokenEndpo
       method: "POST",
       headers,
       body: form.toString(),
-    })
+    }),
   );
 }
 
@@ -284,15 +351,22 @@ function withTokens(base: Omit<OAuthGrant, "accessToken">, reply: TokenReply): O
 
 export async function signIn(request: SignInRequest): Promise<OAuthGrant> {
   const { popup, signal, app, credentials } = request;
-  // Our app's metadata and tokens may not answer a browser, and those requests go through our server anyway.
   const route: ConnectorRoute = app || credentials ? "server" : request.route;
 
-  const native = credentials ? BOX_OAUTH
-    : app === "microsoft" || app === "dropbox" ? NATIVE_OAUTH[app]
-    : request.api ? NATIVE_OAUTH.google
-    : undefined;
+  let native: ServerMetadata | undefined;
+  if (credentials) {
+    native = BOX_OAUTH;
+  } else if (app === "microsoft" || app === "dropbox") {
+    native = NATIVE_OAUTH[app];
+  } else if (request.api) {
+    native = NATIVE_OAUTH.google;
+  }
   const { metadata: resource, scope } = native ? {} : await resourceMetadata(request.serverUrl, route);
-  const metadata = native ?? await serverMetadata(resource?.authorization_servers?.[0] ?? new URL(request.serverUrl).origin, route);
+  let metadata = native;
+  if (!metadata) {
+    const issuer = resource?.authorization_servers?.[0] ?? new URL(request.serverUrl).origin;
+    metadata = await serverMetadata(issuer, route);
+  }
   const client = await clientFor(request, metadata, route);
   signal.throwIfAborted();
   if (popup.closed) throw new Error("The sign-in window was closed. Try again.");
@@ -308,15 +382,22 @@ export async function signIn(request: SignInRequest): Promise<OAuthGrant> {
     code_challenge: await codeChallenge(verifier),
     code_challenge_method: "S256",
     state,
-    ...(app ? AUTHORIZE_EXTRAS[app] : credentials ? {} : { resource: resourceUrl }),
   };
+  if (app) Object.assign(params, AUTHORIZE_EXTRAS[app]);
+  else if (!credentials) params.resource = resourceUrl;
   const scopes = request.scopes ?? scope ?? resource?.scopes_supported?.join(" ");
   if (scopes) params.scope = app === "microsoft" ? `${scopes} offline_access` : scopes;
   for (const [key, value] of Object.entries(params)) authorize.searchParams.set(key, value);
 
   const code = waitForCode(state, signal);
   popup.location.href = authorize.toString();
-  const base = { ...client, tokenEndpoint: metadata.token_endpoint, app, resource: app || credentials ? undefined : resourceUrl };
+
+  const base = {
+    ...client,
+    tokenEndpoint: metadata.token_endpoint,
+    app,
+    resource: app || credentials ? undefined : resourceUrl,
+  };
   const reply = await requestToken(base, route, {
     grant_type: "authorization_code",
     code: await code,
@@ -324,17 +405,27 @@ export async function signIn(request: SignInRequest): Promise<OAuthGrant> {
     redirect_uri: redirectUri(),
     ...(base.resource ? { resource: base.resource } : {}),
   });
-  if (!reply.ok) throw new Error(reply.error_description || `${request.name} didn't accept the sign-in. Try again.`);
-  const normalizeScope = app === "microsoft" ? (value: string) => value.toLowerCase().replace(/^https:\/\/graph\.microsoft\.com\//, "") : (value: string) => value;
+  if (!reply.ok) {
+    throw new Error(
+      reply.error_description || `${request.name} didn't accept the sign-in. Try again.`,
+    );
+  }
+  const normalizeScope = app === "microsoft"
+    ? (value: string) => value.toLowerCase().replace(/^https:\/\/graph\.microsoft\.com\//, "")
+    : (value: string) => value;
   const granted = reply.scope?.split(/\s+/).map(normalizeScope);
-  if (request.api && granted && request.scopes?.split(/\s+/).some((scope) => !granted.includes(normalizeScope(scope)))) {
+  if (
+    request.api &&
+    granted &&
+    request.scopes?.split(/\s+/).some((scope) => !granted.includes(normalizeScope(scope)))
+  ) {
     throw new Error(`Allow the requested permissions to connect ${request.name}.`);
   }
   return withTokens(base, reply);
 }
 
-// null means the grant is gone (no refresh token, or the app refused it) and the user has to sign in again. An app
-// that is only down throws instead, so a passing outage doesn't sign anyone out.
+// null means the grant is gone (no refresh token, or the app refused it) and the user has to sign in again.
+// An app that is only down throws instead, so a passing outage doesn't sign anyone out.
 export async function refreshGrant(grant: OAuthGrant, route: ConnectorRoute): Promise<OAuthGrant | null> {
   if (!grant.refreshToken) return null;
   const reply = await requestToken(grant, grant.app ? "server" : route, {

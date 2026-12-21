@@ -25,10 +25,10 @@ export function RecoveryPhrase({ words }: { words: string[] }): React.JSX.Elemen
 
   const download = () => {
     const url = URL.createObjectURL(new Blob([`Karui recovery phrase\n\n${text}\n`], { type: "text/plain" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "karui-recovery-phrase.txt";
-    a.click();
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "karui-recovery-phrase.txt";
+    link.click();
     URL.revokeObjectURL(url);
   };
 
@@ -64,7 +64,12 @@ export function RecoveryPhrase({ words }: { words: string[] }): React.JSX.Elemen
       </div>
       <div className="mt-3 flex gap-2">
         {shown && (
-          <Button ref={hideRef} variant="secondary" onClick={() => setShown(false)} className="flex-1">
+          <Button
+            ref={hideRef}
+            variant="secondary"
+            onClick={() => setShown(false)}
+            className="flex-1"
+          >
             <EyeOff />
             Hide
           </Button>

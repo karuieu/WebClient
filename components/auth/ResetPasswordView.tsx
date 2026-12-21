@@ -10,10 +10,7 @@ export type ResetMode = "phrase" | "support";
 export type ResetValues = { phrase: string; password: string; confirm: string };
 export type ResetErrors = Partial<Record<"form" | "password" | "confirm", string | null>>;
 
-/**
- * Only the recovery phrase can reset the password; without it the screen points to support, because an emailed
- * link alone must not be enough to wipe the account.
- */
+/** Only the recovery phrase can reset the password; an emailed link alone must not wipe the account. */
 export function ResetPasswordView({
   mode,
   values,
@@ -72,9 +69,15 @@ export function ResetPasswordView({
           {support ? (
             <>
               <p className="rounded-2xl border border-line bg-surface px-4 py-3.5 text-pretty text-[13.5px] leading-relaxed">
-                We can&apos;t reset your password without the phrase. Write to support@karui.eu from this email address.
+                We can&apos;t reset your password without the phrase. Write to support@karui.eu from this
+                email address.
               </p>
-              <ButtonLink href="mailto:support@karui.eu" size="lg" variant="secondary" className="mt-3 w-full">
+              <ButtonLink
+                href="mailto:support@karui.eu"
+                size="lg"
+                variant="secondary"
+                className="mt-3 w-full"
+              >
                 Email support
               </ButtonLink>
             </>
@@ -113,7 +116,14 @@ export function ResetPasswordView({
                 onChange={(e) => onChange("confirm", e.target.value)}
               />
               <div className="mt-3">
-                <Button type="submit" size="lg" arrow loading={loading} disabled={!canSubmit} className="w-full">
+                <Button
+                  type="submit"
+                  size="lg"
+                  arrow
+                  loading={loading}
+                  disabled={!canSubmit}
+                  className="w-full"
+                >
                   Reset password
                 </Button>
               </div>

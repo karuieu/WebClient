@@ -14,12 +14,11 @@ const MIN_WIDTH = 320;
 const DEFAULT_WIDTH = 400;
 const MIN_CHAT_WIDTH = 360;
 const spring = { type: "spring", bounce: 0, duration: 0.35 } as const;
+const instant = { duration: 0 } as const;
 
 type ProjectPanelState = {
   hidden: boolean;
-
   drawer: boolean;
-
   toggle: () => void;
   show: () => void;
   hide: () => void;
@@ -36,10 +35,10 @@ export function useProjectPanel(): ProjectPanelState {
     } catch {}
   }, []);
 
-  const persist = React.useCallback((h: boolean) => {
-    setHidden(h);
+  const persist = React.useCallback((nextHidden: boolean) => {
+    setHidden(nextHidden);
     try {
-      localStorage.setItem(HIDDEN_KEY, h ? "1" : "0");
+      localStorage.setItem(HIDDEN_KEY, nextHidden ? "1" : "0");
     } catch {}
   }, []);
 
@@ -48,7 +47,7 @@ export function useProjectPanel(): ProjectPanelState {
   return {
     hidden,
     drawer,
-    toggle: () => (desktop() ? persist(!hidden) : setDrawer((d) => !d)),
+    toggle: () => (desktop() ? persist(!hidden) : setDrawer((open) => !open)),
     show: () => (desktop() ? persist(false) : setDrawer(true)),
     hide: () => persist(true),
     closeDrawer: () => setDrawer(false),
@@ -74,9 +73,8 @@ export function ProjectWorkspace({
   const [expanded, setExpanded] = React.useState(false);
   const [dragging, setDragging] = React.useState(false);
   const maxWidth = Math.max(rootWidth - MIN_CHAT_WIDTH, MIN_WIDTH);
-  const clampWidth = (w: number) => Math.round(Math.min(Math.max(w, MIN_WIDTH), maxWidth));
+  const clampWidth = (value: number) => Math.round(Math.min(Math.max(value, MIN_WIDTH), maxWidth));
   const shown = expanded ? rootWidth : Math.min(width, maxWidth);
-  // Width changes from the window or the sliding sidebar don't animate: a lagging spring uncovers the chat.
   const [settledWidth, setSettledWidth] = React.useState(rootWidth);
   const following = settledWidth !== rootWidth;
   React.useEffect(() => setSettledWidth(rootWidth), [rootWidth]);
@@ -103,8 +101,8 @@ export function ProjectWorkspace({
     return () => observer.disconnect();
   }, []);
 
-  const commit = (w: number) => {
-    const clamped = clampWidth(w);
+  const commit = (nextWidth: number) => {
+    const clamped = clampWidth(nextWidth);
     setExpanded(false);
     setWidth(clamped);
     try {
@@ -116,22 +114,23 @@ export function ProjectWorkspace({
     // Without this the drag also selects text, and the browser cancels the pointer to drag that selection.
     e.preventDefault();
     const startX = e.clientX;
-    const startW = shown;
+    const startWidth = shown;
     const handle = e.currentTarget;
     handle.setPointerCapture(e.pointerId);
     setExpanded(false);
     setDragging(true);
-    let next = startW;
-    const move = (m: PointerEvent) => {
-      next = clampWidth(startW + (startX - m.clientX));
-      setWidth(next);
+    let nextWidth = startWidth;
+    const move = (event: PointerEvent) => {
+      nextWidth = clampWidth(startWidth + (startX - event.clientX));
+      setWidth(nextWidth);
     };
-    // Fires after pointerup and pointercancel alike; a cancelled drag sends no pointerup and would leave the panel unclickable.
+    // Fires after pointerup and pointercancel alike; a cancelled drag sends no pointerup and would leave the
+    // panel unclickable.
     const end = () => {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("lostpointercapture", end);
       setDragging(false);
-      commit(next);
+      commit(nextWidth);
     };
     handle.addEventListener("pointermove", move);
     handle.addEventListener("lostpointercapture", end);
@@ -139,8 +138,12 @@ export function ProjectWorkspace({
 
   React.useEffect(() => {
     if (!drawer) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeDrawer();
-    const onResize = () => window.innerWidth >= 768 && closeDrawer();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeDrawer();
+    };
+    const onResize = () => {
+      if (window.innerWidth >= 768) closeDrawer();
+    };
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     window.addEventListener("keydown", onKey);
@@ -161,10 +164,9 @@ export function ProjectWorkspace({
           <motion.div
             key="docked"
             initial={{ width: 0 }}
-            // 100% rather than a measured width, so it follows the sliding sidebar in the same frame.
             animate={{ width: expanded ? "100%" : shown }}
             exit={{ width: 0 }}
-            transition={reduce || dragging || following ? { duration: 0 } : spring}
+            transition={reduce || dragging || following ? instant : spring}
             className="relative hidden shrink-0 overflow-hidden md:flex"
           >
             <div
@@ -187,7 +189,9 @@ export function ProjectWorkspace({
               <span
                 className={cx(
                   "absolute inset-y-0 left-0 w-px transition-[background-color,width] duration-150",
-                  dragging ? "w-0.5 bg-fg/40" : "group-hover:w-0.5 group-hover:bg-fg/25 group-focus-visible:bg-fg/40",
+                  dragging
+                    ? "w-0.5 bg-fg/40"
+                    : "group-hover:w-0.5 group-hover:bg-fg/25 group-focus-visible:bg-fg/40",
                 )}
               />
             </div>
@@ -225,7 +229,9 @@ export function ProjectWorkspace({
               aria-label="Project"
               initial={reduce ? { opacity: 0 } : { x: "100%" }}
               animate={reduce ? { opacity: 1 } : { x: 0 }}
-              exit={reduce ? { opacity: 0 } : { x: "100%", transition: { type: "spring", bounce: 0, duration: 0.3 } }}
+              exit={reduce
+                ? { opacity: 0 }
+                : { x: "100%", transition: { type: "spring", bounce: 0, duration: 0.3 } }}
               transition={{ type: "spring", bounce: 0, duration: 0.4 }}
               className="fixed inset-y-0 right-0 z-50 flex shadow-soft md:hidden"
             >
@@ -254,7 +260,6 @@ export function ProjectHome({
   header: HeaderProject;
   enclave?: EnclaveState;
   composer: React.ComponentProps<typeof Composer>;
-
   libraryNote?: string;
   onAddGoal: () => void;
 }): React.JSX.Element {
@@ -271,7 +276,7 @@ export function ProjectHome({
               className="block truncate"
               initial={{ y: "105%" }}
               animate={{ y: "0%" }}
-              transition={reduce ? { duration: 0 } : { ...rise, delay: 0.05 }}
+              transition={reduce ? instant : { ...rise, delay: 0.05 }}
             >
               {name}
             </motion.span>
@@ -280,11 +285,13 @@ export function ProjectHome({
             data-motion-effect=""
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={reduce ? { duration: 0 } : { duration: 0.5, delay: 0.2 }}
+            transition={reduce ? instant : { duration: 0.5, delay: 0.2 }}
             className="mt-3 px-1"
           >
             {goal ? (
-              <p className="line-clamp-3 max-w-[36rem] text-pretty text-[1.0625rem] leading-relaxed text-muted">{goal}</p>
+              <p className="line-clamp-3 max-w-[36rem] text-pretty text-[1.0625rem] leading-relaxed text-muted">
+                {goal}
+              </p>
             ) : (
               <button
                 type="button"
@@ -300,7 +307,7 @@ export function ProjectHome({
             data-motion-effect=""
             initial={{ opacity: 0, y: 24, scale: 0.99 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={reduce ? { duration: 0 } : { ...rise, duration: 0.9, delay: 0.25 }}
+            transition={reduce ? instant : { ...rise, duration: 0.9, delay: 0.25 }}
             className="mt-10"
           >
             <Composer autoFocus {...composer} />
@@ -310,7 +317,7 @@ export function ProjectHome({
             data-motion-effect=""
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={reduce ? { duration: 0 } : { duration: 0.6, delay: 0.6 }}
+            transition={reduce ? instant : { duration: 0.6, delay: 0.6 }}
             className="mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 font-mono text-[11px] text-muted"
           >
             <span className="flex items-center gap-2 whitespace-nowrap">
@@ -319,7 +326,7 @@ export function ProjectHome({
             </span>
             {libraryNote && (
               <span className="whitespace-nowrap">
-                <span aria-hidden="true">· </span>
+                <span aria-hidden="true">·{" "}</span>
                 {libraryNote}
               </span>
             )}

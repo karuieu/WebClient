@@ -1,11 +1,7 @@
 import { findRanges, fold } from "@/lib/search/searchText";
 
-/**
- * Marks search terms in an opened chat with a CSS Custom Highlight, like
- * quotedHighlight, so React-owned message DOM stays untouched. A match split
- * across elements (half of a word in bold) isn't marked.
- */
-
+// Marks search terms in an opened chat with a CSS Custom Highlight, like quotedHighlight, so React-owned
+// message DOM stays untouched. A match split across elements isn't marked.
 const HIGHLIGHT_NAME = "karui-search";
 
 function isSupported(): boolean {
@@ -18,7 +14,8 @@ export function markSearchTerms(root: Element, terms: string[]): Range | null {
   let first: Range | null = null;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    for (const [start, end] of findRanges(fold(node.nodeValue ?? ""), terms)) {
+    const ranges = findRanges(fold(node.nodeValue ?? ""), terms);
+    for (const [start, end] of ranges) {
       const range = document.createRange();
       range.setStart(node, start);
       range.setEnd(node, end);

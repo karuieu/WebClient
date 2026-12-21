@@ -13,7 +13,16 @@ type FieldProps = Omit<React.ComponentProps<"input">, "id"> & {
   labelAside?: React.ReactNode;
 };
 
-export function Field({ id, label, hint, error, labelAside, type = "text", className, ...props }: FieldProps): React.JSX.Element {
+export function Field({
+  id,
+  label,
+  hint,
+  error,
+  labelAside,
+  type = "text",
+  className,
+  ...props
+}: FieldProps): React.JSX.Element {
   const [reveal, setReveal] = React.useState(false);
   const isPassword = type === "password";
   const hintId = hint && !error ? `${id}-hint` : undefined;
@@ -99,7 +108,10 @@ export function Checkbox({
   ...props
 }: Omit<React.ComponentProps<"input">, "type" | "id"> & { id: string }): React.JSX.Element {
   return (
-    <label htmlFor={id} className={cx("flex cursor-pointer items-start gap-3 text-sm leading-relaxed text-muted", className)}>
+    <label
+      htmlFor={id}
+      className={cx("flex cursor-pointer items-start gap-3 text-sm leading-relaxed text-muted", className)}
+    >
       <span className="relative mt-[3px] grid size-[18px] shrink-0 place-items-center">
         <input
           id={id}
@@ -112,7 +124,14 @@ export function Checkbox({
           aria-hidden="true"
           className="pointer-events-none relative size-3 scale-50 text-on-inverse opacity-0 transition-[opacity,transform] duration-150 ease-out-soft peer-checked:scale-100 peer-checked:opacity-100"
         >
-          <path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+          <path
+            d="M20 6 9 17l-5-5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
       </span>
       <span>{children}</span>
@@ -127,7 +146,11 @@ export function TextAreaField({
   className,
   rows = 4,
   ...props
-}: Omit<React.ComponentProps<"textarea">, "id"> & { id: string; label: string; hint?: React.ReactNode }): React.JSX.Element {
+}: Omit<React.ComponentProps<"textarea">, "id"> & {
+  id: string;
+  label: string;
+  hint?: React.ReactNode;
+}): React.JSX.Element {
   const hintId = hint ? `${id}-hint` : undefined;
   return (
     <div className={cx("flex flex-col gap-2", className)}>

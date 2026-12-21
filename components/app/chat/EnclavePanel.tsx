@@ -14,15 +14,13 @@ import { cx } from "@/lib/ui/cx";
 
 const TITLE = "What your browser checked";
 const WIDTH = 360;
-// Beside the sidebar, a narrower window leaves the chat too little room.
 const DOCKED = "(min-width: 1024px)";
 
-type Fact ={ label: string; value: string; href?: string };
+type Fact = { label: string; value: string; href?: string };
 
 type Section = {
   title: string;
   result: string;
-  /** True only for what this browser checked itself. */
   checked: boolean;
   text: string;
   facts: Fact[];
@@ -42,24 +40,71 @@ function memorySection(memory: EnclaveVerification["phala"] | null): Section {
     };
   }
   const { router } = memory;
-  return router
-    ? {
-        title: "Memory",
-        result: "Tinfoil, AMD SEV-SNP",
-        checked: true,
-        text: `${MEMORY_LEAD} The gateway passes it to Tinfoil's router. Your browser checked AMD's signature on the router's enclave and its release, as for your messages.`,
-        facts: [
-          { label: "Release", value: router.release, href: tinfoilReleaseUrl(router.release) },
-          { label: "TLS key fingerprint", value: router.fingerprint },
-        ],
-      }
-    : {
-        title: "Memory",
-        result: "Checked by Phala",
-        checked: false,
-        text: `${MEMORY_LEAD} The gateway checks that model's enclave; your browser doesn't check it itself.`,
-        facts: [],
-      };
+  if (!router) {
+    return {
+      title: "Memory",
+      result: "Checked by Phala",
+      checked: false,
+      text: `${MEMORY_LEAD} The gateway checks that model's enclave; your browser doesn't check it itself.`,
+      facts: [],
+    };
+  }
+  return {
+    title: "Memory",
+    result: "Tinfoil, AMD SEV-SNP",
+    checked: true,
+    text: `${MEMORY_LEAD} The gateway passes it to Tinfoil's router. Your browser checked AMD's signature on the router's enclave and its release, as for your messages.`,
+    facts: [
+      { label: "Release", value: router.release, href: tinfoilReleaseUrl(router.release) },
+      { label: "TLS key fingerprint", value: router.fingerprint },
+    ],
+  };
+}
+
+function modelSection(router: EnclaveVerification["phala"]["router"]): Section {
+  if (!router) {
+    return {
+      title: "Model",
+      result: "Checked by Phala",
+      checked: false,
+      text: "Phala's gateway checks the model's enclave before it passes your message on. Your browser doesn't check that enclave itself.",
+      facts: [],
+    };
+  }
+  return {
+    title: "Model",
+    result: "Tinfoil, AMD SEV-SNP",
+    checked: true,
+    text:
+      "The gateway passes your message to Tinfoil's router. Your browser checked AMD's signature on its enclave and that it runs a release from Tinfoil's public repository. The router then checks the model's own enclave.",
+    facts: [
+      { label: "Release", value: router.release, href: tinfoilReleaseUrl(router.release) },
+      { label: "TLS key fingerprint", value: router.fingerprint },
+    ],
+  };
+}
+
+function searchSection(karui: EnclaveVerification["karui"]): Section {
+  if (!karui) {
+    return {
+      title: "Web search",
+      result: "Couldn't be checked",
+      checked: false,
+      text: "Karui searches the web and opens pages through our own enclave. Your browser couldn't check it just now, and nothing is sent to it until it can. Your messages to the model don't go through it.",
+      facts: [],
+    };
+  }
+  return {
+    title: "Web search",
+    result: "Karui, AMD SEV-SNP",
+    checked: true,
+    text: "Karui searches the web and opens pages through our own enclave. Your browser checked AMD's signature on it and that it runs a build this app accepts, and encrypts each request to it. The search provider gets the query, but not your IP address or account.",
+    facts: [
+      { label: "Enclave measurement", value: karui.measurement },
+      { label: "Enclave's key", value: karui.encryptionKey },
+      { label: "Checked", value: karui.checkedAt.toLocaleString() },
+    ],
+  };
 }
 
 function sectionsOf({ phala, karui, memory }: EnclaveVerification): Section[] {
@@ -69,7 +114,8 @@ function sectionsOf({ phala, karui, memory }: EnclaveVerification): Section[] {
       title: "Hardware",
       result: "Intel TDX",
       checked: true,
-      text: "Phala's gateway runs in an isolated enclave. Your browser checked Intel's signature on it and that the gateway is Phala's.",
+      text:
+        "Phala's gateway runs in an isolated enclave. Your browser checked Intel's signature on it and that the gateway is Phala's.",
       facts: [
         { label: "Enclave measurement", value: measurement },
         { label: "Checked", value: checkedAt.toLocaleString() },
@@ -79,7 +125,8 @@ function sectionsOf({ phala, karui, memory }: EnclaveVerification): Section[] {
       title: "Encryption",
       result: "In your browser",
       checked: true,
-      text: "Your browser encrypts each message to a key held in Phala's enclave. Karui's servers pass it on without being able to read it.",
+      text:
+        "Your browser encrypts each message to a key held in Phala's enclave. Karui's servers pass it on without being able to read it.",
       facts: [
         { label: "Gateway's key", value: encryptionKey },
         { label: "Cipher", value: "X25519, AES-256-GCM" },
@@ -98,43 +145,8 @@ function sectionsOf({ phala, karui, memory }: EnclaveVerification): Section[] {
       ],
       link: { label: "Phala's release notes", href: releaseNotesUrl(release.composeHash) },
     },
-    router
-      ? {
-          title: "Model",
-          result: "Tinfoil, AMD SEV-SNP",
-          checked: true,
-          text: "The gateway passes your message to Tinfoil's router. Your browser checked AMD's signature on its enclave and that it runs a release from Tinfoil's public repository. The router then checks the model's own enclave.",
-          facts: [
-            { label: "Release", value: router.release, href: tinfoilReleaseUrl(router.release) },
-            { label: "TLS key fingerprint", value: router.fingerprint },
-          ],
-        }
-      : {
-          title: "Model",
-          result: "Checked by Phala",
-          checked: false,
-          text: "Phala's gateway checks the model's enclave before it passes your message on. Your browser doesn't check that enclave itself.",
-          facts: [],
-        },
-    karui
-      ? {
-          title: "Web search",
-          result: "Karui, AMD SEV-SNP",
-          checked: true,
-          text: "Karui searches the web and opens pages through our own enclave. Your browser checked AMD's signature on it and that it runs a build this app accepts, and encrypts each request to it. The search provider gets the query, but not your IP address or account.",
-          facts: [
-            { label: "Enclave measurement", value: karui.measurement },
-            { label: "Enclave's key", value: karui.encryptionKey },
-            { label: "Checked", value: karui.checkedAt.toLocaleString() },
-          ],
-        }
-      : {
-          title: "Web search",
-          result: "Couldn't be checked",
-          checked: false,
-          text: "Karui searches the web and opens pages through our own enclave. Your browser couldn't check it just now, and nothing is sent to it until it can. Your messages to the model don't go through it.",
-          facts: [],
-        },
+    modelSection(router),
+    searchSection(karui),
     ...(memory === undefined ? [] : [memorySection(memory)]),
   ];
 }
@@ -156,7 +168,12 @@ function SectionRow({ section, open, onToggle }: { section: Section; open: boole
           {section.result}
           {section.checked && <Check className="size-3.5 shrink-0 text-ok" />}
         </span>
-        <ChevronDown className={cx("size-3.5 shrink-0 text-muted transition-transform duration-300 ease-out-soft", open && "rotate-180")} />
+        <ChevronDown
+          className={cx(
+            "size-3.5 shrink-0 text-muted transition-transform duration-300 ease-out-soft",
+            open && "rotate-180",
+          )}
+        />
       </button>
       <AnimatePresence initial={false}>
         {open && (
@@ -177,7 +194,12 @@ function SectionRow({ section, open, onToggle }: { section: Section; open: boole
                       <dt className="text-[12px] text-muted">{fact.label}</dt>
                       <dd className="mt-0.5 break-all font-mono text-[12px] leading-relaxed">
                         {fact.href ? (
-                          <a href={fact.href} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
+                          <a
+                            href={fact.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline underline-offset-4"
+                          >
                             {fact.value}
                           </a>
                         ) : (
@@ -218,8 +240,14 @@ function Verification({ verify }: { verify: () => Promise<EnclaveVerification> }
     let current = true;
     setOutcome(null);
     verify().then(
-      (verification) => current && setOutcome({ verification }),
-      (error: unknown) => current && setOutcome({ error: error instanceof Error ? error.message : "Couldn't check the enclave." }),
+      (verification) => {
+        if (current) setOutcome({ verification });
+      },
+      (error: unknown) => {
+        if (!current) return;
+        const message = error instanceof Error ? error.message : "Couldn't check the enclave.";
+        setOutcome({ error: message });
+      },
     );
     return () => {
       current = false;
@@ -238,7 +266,7 @@ function Verification({ verify }: { verify: () => Promise<EnclaveVerification> }
     return (
       <div role="alert" className="px-5 py-4">
         <p className="text-pretty text-[14px] leading-relaxed text-muted">{outcome.error}</p>
-        <Button variant="secondary" className="mt-4" onClick={() => setAttempt((n) => n + 1)}>
+        <Button variant="secondary" className="mt-4" onClick={() => setAttempt((count) => count + 1)}>
           Check again
         </Button>
       </div>
@@ -272,7 +300,9 @@ export function EnclavePanel({ model, verify, open, onOpenChange }: EnclavePanel
 
   React.useEffect(() => {
     if (!open || !docked) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && close();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) close();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, docked, close]);

@@ -5,17 +5,19 @@ import { REVIEWED_GATEWAY_RELEASES } from "@/lib/enclave/reviewedGateway";
 const GATEWAY_REPO = "https://github.com/Dstack-TEE/private-ai-gateway";
 const COMMIT_VALUE = /PRIVATE_AI_GATEWAY_REPO_COMMIT=([0-9a-f]{40})/g;
 
-const NOT_PUBLIC = "Phala's gateway is running code that isn't in its public repository, so nothing was sent.";
+const NOT_PUBLIC =
+  "Phala's gateway is running code that isn't in its public repository, so nothing was sent.";
 
 // Only commits found on main are remembered; main isn't rewritten, so the answer holds.
 const commitsOnMain = new Set<string>();
 
 async function sha256Hex(text: string): Promise<string> {
-  return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return toHex(new Uint8Array(digest));
 }
 
-// GitHub also serves fork commits under the parent repo's URL, so the commit must be on main, not merely fetchable.
-// The app's CSP keeps the browser off GitHub, so our API asks.
+// GitHub also serves fork commits under the parent repo's URL, so the commit must be on main, not merely
+// fetchable. The app's CSP keeps the browser off GitHub, so our API asks.
 async function isOnMain(commit: string): Promise<boolean> {
   if (commitsOnMain.has(commit)) return true;
   const response = await apiFetch(`${API_URL}/api/phala-gateway/commits/${commit}`);
@@ -26,14 +28,13 @@ async function isOnMain(commit: string): Promise<boolean> {
 }
 
 export interface GatewayRelease {
-  // What the compose names. Only a reviewed compose is known to build and run it.
   commit: string;
   composeHash: string;
   reviewed: boolean;
 }
 
-// Takes the app_compose whose measurement the attestation already verified. A release that wasn't reviewed is for the
-// user to decide about; one that doesn't name a commit on the public repo's main is refused outright.
+// Takes the app_compose whose measurement the attestation already verified. A release that wasn't reviewed is
+// for the user to decide about; one that doesn't name a commit on the public repo's main is refused outright.
 export async function gatewayRelease(appCompose: string | undefined): Promise<GatewayRelease> {
   const commits = [...(appCompose ?? "").matchAll(COMMIT_VALUE)];
   if (!appCompose || commits.length !== 1) throw new Error(NOT_PUBLIC);
@@ -44,7 +45,6 @@ export async function gatewayRelease(appCompose: string | undefined): Promise<Ga
   return { commit, composeHash, reviewed };
 }
 
-// Phala's notes for each release list its compose hash, so searching for the hash finds the right one.
 export function releaseNotesUrl(composeHash: string): string {
   return `${GATEWAY_REPO}/releases?q=${composeHash}&expanded=true`;
 }

@@ -41,8 +41,9 @@ export const CONNECTOR_CATEGORIES: { id: ConnectorCategory; label: string }[] = 
   { id: "business", label: "Business" },
 ];
 
-// 'browser' means the service answers CORS preflight from the relay origin, so the browser can call it directly.
-// 'app' means sign-in needs Karui's registered OAuth app, so the code is exchanged in Karui's enclave, which holds the secret.
+// 'browser' means the service answers CORS preflight from the relay origin, so the browser can call it
+// directly. 'app' means sign-in needs Karui's registered OAuth app, so the code is exchanged in Karui's
+// enclave, which holds the secret.
 export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
   {
     id: "gmail",
@@ -54,10 +55,7 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     api: "gmail",
     scopes: "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose",
     category: "everyday",
-    abilities: [
-      { label: "Search and read messages and threads" },
-      { label: "Create drafts", changes: true },
-    ],
+    abilities: [{ label: "Search and read messages and threads" }, { label: "Create drafts", changes: true }],
   },
   {
     id: "google-drive",
@@ -100,7 +98,10 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
       href: "https://docs.slack.dev/ai/slack-mcp-server/",
     },
     category: "business",
-    abilities: [{ label: "Search messages and read threads" }, { label: "Send messages after your approval", changes: true }],
+    abilities: [
+      { label: "Search messages and read threads" },
+      { label: "Send messages after your approval", changes: true },
+    ],
   },
   {
     id: "google-calendar",
@@ -127,7 +128,11 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     browser: false,
     category: "everyday",
     pitch: "Your notes, one question away.",
-    abilities: [{ label: "Search your pages and databases" }, { label: "Read a page" }, { label: "Create and edit pages", changes: true }],
+    abilities: [
+      { label: "Search your pages and databases" },
+      { label: "Read a page" },
+      { label: "Create and edit pages", changes: true },
+    ],
   },
   {
     id: "github",
@@ -151,7 +156,11 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     url: "https://mcp.linear.app/mcp",
     browser: true,
     category: "development",
-    abilities: [{ label: "Find issues and projects" }, { label: "Read comments and status" }, { label: "Create and update issues", changes: true }],
+    abilities: [
+      { label: "Find issues and projects" },
+      { label: "Read comments and status" },
+      { label: "Create and update issues", changes: true },
+    ],
   },
   {
     id: "atlassian",
@@ -164,7 +173,11 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
       href: "https://support.atlassian.com/security-and-access-policies/docs/available-atlassian-rovo-mcp-server-domains/",
     },
     category: "development",
-    abilities: [{ label: "Search tickets and pages" }, { label: "Read a ticket or page" }, { label: "Create tickets and pages", changes: true }],
+    abilities: [
+      { label: "Search tickets and pages" },
+      { label: "Read a ticket or page" },
+      { label: "Create tickets and pages", changes: true },
+    ],
   },
   {
     id: "asana",
@@ -174,7 +187,10 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     browser: false,
     app: "asana",
     category: "everyday",
-    abilities: [{ label: "See your tasks and projects" }, { label: "Create and complete tasks", changes: true }],
+    abilities: [
+      { label: "See your tasks and projects" },
+      { label: "Create and complete tasks", changes: true },
+    ],
   },
   {
     id: "zapier",
@@ -183,7 +199,10 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     url: "https://mcp.zapier.com/api/mcp/mcp",
     browser: false,
     category: "everyday",
-    abilities: [{ label: "See the actions you set up" }, { label: "Run an action in another app", changes: true }],
+    abilities: [
+      { label: "See the actions you set up" },
+      { label: "Run an action in another app", changes: true },
+    ],
   },
   {
     id: "sentry",
@@ -219,7 +238,11 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     browser: false,
     app: "hubspot",
     category: "business",
-    abilities: [{ label: "Look up contacts, companies and deals" }, { label: "Read notes and activity" }, { label: "Update records", changes: true }],
+    abilities: [
+      { label: "Look up contacts, companies and deals" },
+      { label: "Read notes and activity" },
+      { label: "Update records", changes: true },
+    ],
   },
   {
     id: "todoist",
@@ -242,7 +265,10 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
       href: "https://support.atlassian.com/trello/docs/troubleshoot-trello-mcp-connection-errors/",
     },
     category: "everyday",
-    abilities: [{ label: "See boards, lists and cards" }, { label: "Create and update cards", changes: true }],
+    abilities: [
+      { label: "See boards, lists and cards" },
+      { label: "Create and update cards", changes: true },
+    ],
   },
   {
     id: "airtable",
@@ -252,7 +278,10 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     browser: false,
     registration: "dynamic",
     category: "business",
-    abilities: [{ label: "Find records in connected bases" }, { label: "Create and update records", changes: true }],
+    abilities: [
+      { label: "Find records in connected bases" },
+      { label: "Create and update records", changes: true },
+    ],
   },
   {
     id: "miro",
@@ -265,7 +294,10 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
       href: "https://developers.miro.com/docs/miro-mcp-server-frequently-asked-questions",
     },
     category: "business",
-    abilities: [{ label: "Read and summarize boards" }, { label: "Create diagrams and update board content", changes: true }],
+    abilities: [
+      { label: "Read and summarize boards" },
+      { label: "Create diagrams and update board content", changes: true },
+    ],
   },
   {
     id: "clickup",
@@ -288,7 +320,10 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
       href: "https://docs.gitlab.com/user/model_context_protocol/mcp_server/",
     },
     category: "development",
-    abilities: [{ label: "Read merge requests, issues and repository files" }, { label: "Inspect pipelines and jobs" }],
+    abilities: [
+      { label: "Read merge requests, issues and repository files" },
+      { label: "Inspect pipelines and jobs" },
+    ],
   },
   {
     id: "readwise",
@@ -307,7 +342,10 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     url: "https://mcp.vercel.com/",
     browser: false,
     category: "development",
-    abilities: [{ label: "List projects and see deployment status" }, { label: "Read build and runtime logs" }],
+    abilities: [
+      { label: "List projects and see deployment status" },
+      { label: "Read build and runtime logs" },
+    ],
   },
   {
     id: "dropbox",
@@ -335,7 +373,10 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
       href: "https://developer.monday.com/api-reference/docs/mcp-dynamic-client-registration",
     },
     category: "business",
-    abilities: [{ label: "Read workspaces, boards and items" }, { label: "Create and update items", changes: true }],
+    abilities: [
+      { label: "Read workspaces, boards and items" },
+      { label: "Create and update items", changes: true },
+    ],
   },
   {
     id: "box",
@@ -357,7 +398,10 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     description: "Files and calendars on your own Nextcloud instance",
     url: "https://nextcloud.com/",
     browser: false,
-    setup: { urlPlaceholder: "https://cloud.example.com/index.php/apps/app_api/proxy/context_agent/mcp/", tokenLabel: "App password" },
+    setup: {
+      urlPlaceholder: "https://cloud.example.com/index.php/apps/app_api/proxy/context_agent/mcp/",
+      tokenLabel: "App password",
+    },
     notice: {
       text: "Enable Context Agent on your Nextcloud instance and create an app password. The MCP address must be reachable over HTTPS.",
       href: "https://docs.nextcloud.com/server/stable/admin_manual/ai/app_context_agent.html#using-nextcloud-mcp-server",
@@ -371,7 +415,10 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
     description: "Workflows on your own n8n instance",
     url: "https://n8n.io/",
     browser: false,
-    setup: { urlPlaceholder: "https://automation.example.com/mcp-server/http", tokenLabel: "MCP access token" },
+    setup: {
+      urlPlaceholder: "https://automation.example.com/mcp-server/http",
+      tokenLabel: "MCP access token",
+    },
     notice: {
       text: "Enable instance-level MCP in n8n, then copy the server address and access token from its API key tab. Enable each workflow you want Karui to run.",
       href: "https://docs.n8n.io/connect/connect-to-n8n-mcp-server#using-access-token",
@@ -391,7 +438,10 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
       href: "https://vikunja.io/help/mcp/",
     },
     category: "everyday",
-    abilities: [{ label: "Find tasks and projects" }, { label: "Create and update tasks if your token allows it", changes: true }],
+    abilities: [
+      { label: "Find tasks and projects" },
+      { label: "Create and update tasks if your token allows it", changes: true },
+    ],
   },
   {
     id: "outlook-mail",
@@ -459,7 +509,10 @@ export const CONNECTOR_CATALOG: readonly ConnectorInfo[] = [
       href: "https://learn.microsoft.com/en-us/graph/api/channel-list-messages?view=graph-rest-1.0",
     },
     category: "business",
-    abilities: [{ label: "List joined teams and their channels" }, { label: "Read channel posts and replies" }],
+    abilities: [
+      { label: "List joined teams and their channels" },
+      { label: "Read channel posts and replies" },
+    ],
   },
 ];
 

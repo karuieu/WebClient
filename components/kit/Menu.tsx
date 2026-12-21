@@ -11,14 +11,14 @@ import { menuStyles } from "@/components/kit/menuStyles";
 
 export type MenuItem =
   | {
-      type?: "item";
-      label: string;
-      icon?: React.ReactNode;
-      onSelect: () => void;
-      danger?: boolean;
-      hint?: string;
-      checked?: boolean;
-    }
+    type?: "item";
+    label: string;
+    icon?: React.ReactNode;
+    onSelect: () => void;
+    danger?: boolean;
+    hint?: string;
+    checked?: boolean;
+  }
   | { type: "separator" }
   | { type: "header"; content: React.ReactNode };
 
@@ -27,20 +27,35 @@ type Placement = "bottom-end" | "bottom-start" | "top-start" | "top-end";
 const GAP = 6;
 const EDGE = 8;
 
-function position(rect: DOMRect, placement: Placement, panel?: { width: number; height: number }): React.CSSProperties {
-  const [side, align] = placement.split("-") as ["top" | "bottom", "start" | "end"];
-  if (panel) {
-    const below = window.innerHeight - rect.bottom - GAP - EDGE;
-    const above = rect.top - GAP - EDGE;
-    const fromTop = side === "top" ? above >= panel.height || above > below : below < panel.height && above > below;
-    const top = fromTop ? rect.top - GAP - panel.height : rect.bottom + GAP;
-    const left = align === "start" ? rect.left : rect.right - panel.width;
-    return {
-      top: Math.max(EDGE, Math.min(top, window.innerHeight - panel.height - EDGE)),
-      left: Math.max(EDGE, Math.min(left, window.innerWidth - panel.width - EDGE)),
-      transformOrigin: `${fromTop ? "bottom" : "top"} ${align === "start" ? "left" : "right"}`,
-    };
-  }
+type Side = "top" | "bottom";
+type Align = "start" | "end";
+
+function splitPlacement(placement: Placement): [Side, Align] {
+  return placement.split("-") as [Side, Align];
+}
+
+function panelPosition(
+  rect: DOMRect,
+  placement: Placement,
+  panel: { width: number; height: number },
+): React.CSSProperties {
+  const [side, align] = splitPlacement(placement);
+  const below = window.innerHeight - rect.bottom - GAP - EDGE;
+  const above = rect.top - GAP - EDGE;
+  const fromTop = side === "top"
+    ? above >= panel.height || above > below
+    : below < panel.height && above > below;
+  const top = fromTop ? rect.top - GAP - panel.height : rect.bottom + GAP;
+  const left = align === "start" ? rect.left : rect.right - panel.width;
+  return {
+    top: Math.max(EDGE, Math.min(top, window.innerHeight - panel.height - EDGE)),
+    left: Math.max(EDGE, Math.min(left, window.innerWidth - panel.width - EDGE)),
+    transformOrigin: `${fromTop ? "bottom" : "top"} ${align === "start" ? "left" : "right"}`,
+  };
+}
+
+function triggerPosition(rect: DOMRect, placement: Placement): React.CSSProperties {
+  const [side, align] = splitPlacement(placement);
   const style: React.CSSProperties = {};
   if (side === "bottom") style.top = rect.bottom + GAP;
   else style.bottom = window.innerHeight - rect.top + GAP;
@@ -65,7 +80,6 @@ export function Menu({
   placement?: Placement;
   className?: string;
   panelClassName?: string;
-  /** On a phone, opens as a bottom sheet with this title, like the model picker. */
   sheetTitle?: string;
   onOpenChange?: (open: boolean) => void;
   children: (props: { open: boolean; triggerProps: React.ComponentProps<"button"> }) => React.ReactNode;
@@ -83,7 +97,9 @@ export function Menu({
 
   const setOpen = React.useCallback(
     (v: boolean) => {
-      if (v && triggerRef.current) setStyle(position(triggerRef.current.getBoundingClientRect(), placement));
+      if (v && triggerRef.current) {
+        setStyle(triggerPosition(triggerRef.current.getBoundingClientRect(), placement));
+      }
       setOpenState(v);
       onOpenChange?.(v);
     },
@@ -91,32 +107,54 @@ export function Menu({
   );
 
   const focusItem = React.useCallback((dir: 1 | -1 | "first" | "last") => {
-    const els = Array.from(panelRef.current?.querySelectorAll<HTMLButtonElement>("[role^=menuitem]") ?? []);
-    if (!els.length) return;
-    const i = els.indexOf(document.activeElement as HTMLButtonElement);
-    const next = dir === "first" ? 0 : dir === "last" ? els.length - 1 : (i + dir + els.length) % els.length;
-    els[next].focus();
+    const items = Array.from(
+      panelRef.current?.querySelectorAll<HTMLButtonElement>("[role^=menuitem]") ?? [],
+    );
+    if (!items.length) return;
+    const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
+    let nextIndex = (currentIndex + Number(dir) + items.length) % items.length;
+    if (dir === "first") nextIndex = 0;
+    else if (dir === "last") nextIndex = items.length - 1;
+    items[nextIndex].focus();
   }, []);
 
   React.useLayoutEffect(() => {
     if (!open || asSheet || !panelRef.current || !triggerRef.current) return;
     const panel = panelRef.current;
-    setStyle(position(triggerRef.current.getBoundingClientRect(), placement, { width: panel.offsetWidth, height: panel.offsetHeight }));
+    setStyle(
+      panelPosition(triggerRef.current.getBoundingClientRect(), placement, {
+        width: panel.offsetWidth,
+        height: panel.offsetHeight,
+      }),
+    );
   }, [open, asSheet, placement]);
 
-  // Popover only: the sheet closes itself.
   React.useEffect(() => {
     if (!open || asSheet) return;
     const anchor = triggerRef.current?.getBoundingClientRect();
-    const frame = requestAnimationFrame(() => (viaKeyboard.current ? focusItem("first") : panelRef.current?.focus({ preventScroll: true })));
+    const frame = requestAnimationFrame(() => {
+      if (viaKeyboard.current) focusItem("first");
+      else panelRef.current?.focus({ preventScroll: true });
+    });
     const onDown = (e: PointerEvent) => {
-      const t = e.target as Node;
-      if (!panelRef.current?.contains(t) && !triggerRef.current?.contains(t)) setOpen(false);
+      const target = e.target as Node;
+      if (!panelRef.current?.contains(target) && !triggerRef.current?.contains(target)) {
+        setOpen(false);
+      }
     };
     const close = () => setOpen(false);
     const onScroll = () => {
+      if (!anchor) {
+        close();
+        return;
+      }
       const rect = triggerRef.current?.getBoundingClientRect();
-      if (!rect || !anchor || Math.abs(rect.top - anchor.top) > 1 || Math.abs(rect.left - anchor.left) > 1) close();
+      if (!rect) {
+        close();
+        return;
+      }
+      const moved = Math.abs(rect.top - anchor.top) > 1 || Math.abs(rect.left - anchor.left) > 1;
+      if (moved) close();
     };
     document.addEventListener("pointerdown", onDown);
     window.addEventListener("resize", close);
@@ -173,13 +211,16 @@ export function Menu({
         <Sheet open={open} onClose={() => setOpen(false)} title={sheetTitle}>
           <div className="flex flex-col px-2 pt-1">
             {items.map((item, i) => {
-              if (item.type === "separator") return <div key={i} role="separator" className="mx-3 my-1.5 h-px bg-line" />;
-              if (item.type === "header")
+              if (item.type === "separator") {
+                return <div key={i} role="separator" className="mx-3 my-1.5 h-px bg-line" />;
+              }
+              if (item.type === "header") {
                 return (
                   <div key={i} className="px-3 pb-1.5 pt-3">
                     {item.content}
                   </div>
                 );
+              }
               return (
                 <button
                   key={i}
@@ -195,10 +236,16 @@ export function Menu({
                     item.danger ? "text-danger active:bg-danger/10" : "text-fg active:bg-surface",
                   )}
                 >
-                  {item.icon && <span className={cx("grid place-items-center", !item.danger && "text-muted")}>{item.icon}</span>}
+                  {item.icon && (
+                    <span className={cx("grid place-items-center", !item.danger && "text-muted")}>
+                      {item.icon}
+                    </span>
+                  )}
                   <span className="flex-1">{item.label}</span>
                   {item.hint && <span className="font-mono text-[12px] text-muted">{item.hint}</span>}
-                  {item.checked !== undefined && <Check className={cx(item.checked ? "opacity-100" : "opacity-0")} />}
+                  {item.checked !== undefined && (
+                    <Check className={cx(item.checked ? "opacity-100" : "opacity-0")} />
+                  )}
                 </button>
               );
             })}
@@ -230,14 +277,16 @@ export function Menu({
                 )}
               >
                 {items.map((item, i) => {
-                  if (item.type === "separator")
+                  if (item.type === "separator") {
                     return <div key={i} role="separator" className="mx-2 my-1.5 h-px bg-line" />;
-                  if (item.type === "header")
+                  }
+                  if (item.type === "header") {
                     return (
                       <div key={i} className="px-3 pb-2 pt-1.5">
                         {item.content}
                       </div>
                     );
+                  }
                   return (
                     <button
                       key={i}
@@ -261,12 +310,19 @@ export function Menu({
                       )}
                     >
                       {item.icon && (
-                        <span className={cx("grid place-items-center", !item.danger && "text-muted")}>{item.icon}</span>
+                        <span className={cx("grid place-items-center", !item.danger && "text-muted")}>
+                          {item.icon}
+                        </span>
                       )}
                       <span className="flex-1">{item.label}</span>
                       {item.hint && <span className="font-mono text-[11px] text-muted">{item.hint}</span>}
                       {item.checked !== undefined && (
-                        <Check className={cx("transition-opacity duration-150", item.checked ? "opacity-100" : "opacity-0")} />
+                        <Check
+                          className={cx(
+                            "transition-opacity duration-150",
+                            item.checked ? "opacity-100" : "opacity-0",
+                          )}
+                        />
                       )}
                     </button>
                   );

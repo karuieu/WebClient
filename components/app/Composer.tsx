@@ -4,7 +4,21 @@ import * as React from "react";
 import { AnimatePresence, motion } from "motion/react";
 import Image from "next/image";
 import { Switch } from "@/components/kit/Controls";
-import { ArrowUp, BookOpen, Camera, ChevronRight, FileText, Folder, FolderInput, Globe, ImageIcon, Layers, Paperclip, Plus, X } from "@/components/kit/icons";
+import {
+  ArrowUp,
+  BookOpen,
+  Camera,
+  ChevronRight,
+  FileText,
+  Folder,
+  FolderInput,
+  Globe,
+  ImageIcon,
+  Layers,
+  Paperclip,
+  Plus,
+  X,
+} from "@/components/kit/icons";
 import { Menu, type MenuItem } from "@/components/kit/Menu";
 import { Sheet } from "@/components/kit/Sheet";
 import { Spinner } from "@/components/kit/Spinner";
@@ -12,13 +26,28 @@ import { useMediaQuery } from "@/components/kit/useMounted";
 import { cx } from "@/lib/ui/cx";
 import { AttachmentViewer, FileTile, type ViewerAttachment } from "@/components/app/chat/AttachmentViewer";
 import { ModelPicker } from "@/components/app/ModelPicker";
-import { ARTIFACT_KINDS, artifactMentionKey, ComposerCommands, type ComposerArtifacts, type ComposerCommand, type ComposerSkill, type ComposerSkills } from "@/components/app/ComposerCommands";
+import {
+  ARTIFACT_KINDS,
+  artifactMentionKey,
+  type ComposerArtifacts,
+  type ComposerCommand,
+  ComposerCommands,
+  type ComposerSkill,
+  type ComposerSkills,
+} from "@/components/app/ComposerCommands";
 import { skillCommandName } from "@/lib/messages/skillInvocation";
 import { composerCodeBlocks, composerHasText } from "@/lib/ui/composerCode";
-import { ComposerInput, type ComposerInputHandle, type ComposerToken, type TokenItem } from "@/components/app/ComposerInput";
+import {
+  ComposerInput,
+  type ComposerInputHandle,
+  type ComposerToken,
+  type TokenItem,
+} from "@/components/app/ComposerInput";
 import type { CopiedMention } from "@/components/app/mentionClipboard";
 
-export type ComposerAttachment = { id: string } & ({ kind: "image"; name: string; src: string } | Extract<ViewerAttachment, { kind: "file" }>);
+export type ComposerAttachment =
+  & { id: string }
+  & ({ kind: "image"; name: string; src: string } | Extract<ViewerAttachment, { kind: "file" }>);
 
 const spring = { type: "spring", bounce: 0, duration: 0.35 } as const;
 
@@ -29,11 +58,21 @@ const addButtonClass = (open: boolean): string =>
   );
 
 function AddIcon({ open }: { open: boolean }) {
-  return <Plus className={cx("size-[18px] transition-transform duration-300 ease-out-soft", open && "rotate-45")} />;
+  return (
+    <Plus
+      className={cx("size-[18px] transition-transform duration-300 ease-out-soft", open && "rotate-45")}
+    />
+  );
 }
 
-// A non-default setting of this message, shown next to "+"; clicking it undoes the setting.
-function Chip({ icon, label, undo, onClick }: { icon: React.ReactNode; label: string; undo: string; onClick: () => void }) {
+interface ChipProps {
+  icon: React.ReactNode;
+  label: string;
+  undo: string;
+  onClick: () => void;
+}
+
+function Chip({ icon, label, undo, onClick }: ChipProps) {
   return (
     <motion.button
       layout
@@ -54,7 +93,13 @@ function Chip({ icon, label, undo, onClick }: { icon: React.ReactNode; label: st
   );
 }
 
-function SheetRow({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
+interface SheetRowProps {
+  icon: React.ReactNode;
+  label: string;
+  children: React.ReactNode;
+}
+
+function SheetRow({ icon, label, children }: SheetRowProps) {
   return (
     <>
       <span className="text-muted">{icon}</span>
@@ -62,6 +107,33 @@ function SheetRow({ icon, label, children }: { icon: React.ReactNode; label: str
       {children}
     </>
   );
+}
+
+interface ComposerProps {
+  value: string;
+  onChange: (v: string) => void;
+  onSubmit: () => void;
+  sending?: boolean;
+  onStop?: () => void;
+  placeholder?: string;
+  attachments?: ComposerAttachment[];
+  accept?: string;
+  imageAccept?: string;
+  fileAccept?: string;
+  imagesEnabled?: boolean;
+  attachNote?: string;
+  onAttach?: (files: File[]) => void;
+  onRemoveAttachment?: (id: string) => void;
+  webSearch?: { on: boolean; onToggle: () => void };
+  memory?: { on: boolean; onToggle: () => void };
+  project?: { name: string | null; onPick: () => void; onClear?: () => void };
+  model?: React.ComponentProps<typeof ModelPicker>;
+  quote?: string | null;
+  onClearQuote?: () => void;
+  onPaste?: (e: React.ClipboardEvent<HTMLElement>) => void;
+  autoFocus?: boolean;
+  skills?: ComposerSkills;
+  artifacts?: ComposerArtifacts;
 }
 
 export function Composer({
@@ -89,39 +161,13 @@ export function Composer({
   autoFocus,
   skills,
   artifacts,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  onSubmit: () => void;
-  sending?: boolean;
-
-  onStop?: () => void;
-  placeholder?: string;
-  attachments?: ComposerAttachment[];
-  accept?: string;
-  imageAccept?: string;
-  fileAccept?: string;
-  imagesEnabled?: boolean;
-  attachNote?: string;
-  onAttach?: (files: File[]) => void;
-  onRemoveAttachment?: (id: string) => void;
-  webSearch?: { on: boolean; onToggle: () => void };
-  memory?: { on: boolean; onToggle: () => void };
-  /** `onClear` only for a choice not saved yet (new chat): it shows the project chip. */
-  project?: { name: string | null; onPick: () => void; onClear?: () => void };
-  model?: React.ComponentProps<typeof ModelPicker>;
-  quote?: string | null;
-  onClearQuote?: () => void;
-  onPaste?: (e: React.ClipboardEvent<HTMLElement>) => void;
-  autoFocus?: boolean;
-  skills?: ComposerSkills;
-  artifacts?: ComposerArtifacts;
-}): React.JSX.Element {
+}: ComposerProps): React.JSX.Element {
   const inputRef = React.useRef<ComposerInputHandle>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
   const cameraRef = React.useRef<HTMLInputElement>(null);
   const photosRef = React.useRef<HTMLInputElement>(null);
   const docsRef = React.useRef<HTMLInputElement>(null);
+
   const mobile = useMediaQuery("(max-width: 639px)");
   const [addOpen, setAddOpen] = React.useState(false);
   const [previewed, setPreviewed] = React.useState<number | null>(null);
@@ -130,6 +176,7 @@ export function Composer({
   const [commandDismissed, setCommandDismissed] = React.useState(false);
   const [fieldFocused, setFieldFocused] = React.useState(false);
   const [commandNav, setCommandNav] = React.useState({ key: "", index: 0 });
+
   const tokens: ComposerToken[] = [
     ...(skills?.selected ? [{ kind: "skill" as const, ...skills.selected }] : []),
     ...(artifacts?.selected.map((selected) => ({ kind: "artifact" as const, ...selected })) ?? []),
@@ -137,6 +184,7 @@ export function Composer({
   const focusInput = React.useCallback((at?: number) => {
     inputRef.current?.focus(at);
   }, []);
+
   const codeBlocks = composerCodeBlocks(value);
   const caretInCode = codeBlocks.some(({ bodyStart, bodyEnd }) => caret >= bodyStart && caret <= bodyEnd);
   const beforeCaret = value.slice(0, caret);
@@ -153,12 +201,18 @@ export function Composer({
   const commandOpen = pendingCommand && fieldFocused && !sending;
   const catalog = isArtifact ? artifacts?.catalog : skills?.catalog;
   const onOpenArtifacts = artifacts?.onOpen;
+
   React.useEffect(() => {
     if (commandOpen && isArtifact) onOpenArtifacts?.();
   }, [commandOpen, isArtifact, onOpenArtifacts]);
+
   const moveCommand = (index: number) => setCommandNav({ key: commandKey, index });
   const openSkills = () => {
-    inputRef.current?.replaceText(value.length, value.length, value || skills?.selected ? "\n/skill " : "/skill ");
+    inputRef.current?.replaceText(
+      value.length,
+      value.length,
+      value || skills?.selected ? "\n/skill " : "/skill ",
+    );
     setCommandDismissed(false);
     setAddOpen(false);
   };
@@ -175,7 +229,9 @@ export function Composer({
       const { chatId, path, title, type } = mention;
       return artifacts ? { kind: "artifact", artifact: { chatId, path, title, type } } : null;
     }
-    const skill = skills?.catalog.status === "ready" ? skills.catalog.items.find((item) => item.id === mention.id && item.source === mention.source) : undefined;
+    const skill = skills?.catalog.status === "ready"
+      ? skills.catalog.items.find((item) => item.id === mention.id && item.source === mention.source)
+      : undefined;
     return skill ? { kind: "skill", skill } : null;
   };
   const retryCommands = () => {
@@ -184,6 +240,7 @@ export function Composer({
     focusInput();
   };
   const commands: ComposerCommand[] = [];
+
   if (isArtifact && artifacts?.catalog.status === "ready") {
     const selected = new Set(artifacts.selected.map(({ artifact }) => artifactMentionKey(artifact)));
     for (const artifact of artifacts.catalog.items) {
@@ -202,42 +259,77 @@ export function Composer({
       });
     }
   }
-  if (!isArtifact && onAttach && !skillsOnly) commands.push({
-    id: "files",
-    name: "Add files",
-    description: "Attach files to this message.",
-    icon: <Paperclip />,
-    onSelect: () => {
-      consumeCommand();
-      fileRef.current?.click();
-    },
-  });
-  if (!isArtifact && skills?.catalog.status === "ready") commands.push(...skills.catalog.items.map((skill) => ({
-    id: `skill:${skill.id}`,
-    name: skill.name,
-    description: skill.description,
-    icon: <BookOpen />,
-    selected: skills.selected?.skill.id === skill.id,
-    onSelect: () => selectSkill(skill),
-  })));
+
+  if (!isArtifact && onAttach && !skillsOnly) {
+    commands.push({
+      id: "files",
+      name: "Add files",
+      description: "Attach files to this message.",
+      icon: <Paperclip />,
+      onSelect: () => {
+        consumeCommand();
+        fileRef.current?.click();
+      },
+    });
+  }
+
+  if (!isArtifact && skills?.catalog.status === "ready") {
+    commands.push(...skills.catalog.items.map((skill) => ({
+      id: `skill:${skill.id}`,
+      name: skill.name,
+      description: skill.description,
+      icon: <BookOpen />,
+      selected: skills.selected?.skill.id === skill.id,
+      onSelect: () => selectSkill(skill),
+    })));
+  }
+
   const query = commandQuery.trim().toLowerCase();
-  const matchingCommands = commands.filter((item) => item.name.toLowerCase().includes(query) || (!isArtifact && skillCommandName(item.name).slice(1).includes(query)));
-  const activeCommand = matchingCommands.length ? Math.min(commandNav.key === commandKey ? commandNav.index : 0, matchingCommands.length - 1) : -1;
+  const matchingCommands = commands.filter((item) =>
+    item.name.toLowerCase().includes(query) ||
+    (!isArtifact && skillCommandName(item.name).slice(1).includes(query))
+  );
+  const activeCommand = matchingCommands.length
+    ? Math.min(commandNav.key === commandKey ? commandNav.index : 0, matchingCommands.length - 1)
+    : -1;
 
   const projectLabel = project?.name && !project.onClear ? "Move to project" : "Add to project";
   const adds: MenuItem[] = [];
-  if (onAttach)
+  if (onAttach) {
     adds.push({
       label: imagesEnabled ? "Add photos & files" : "Add files",
       icon: <Paperclip />,
       onSelect: () => fileRef.current?.click(),
     });
+  }
   if (project) adds.push({ label: projectLabel, icon: <FolderInput />, onSelect: project.onPick });
   if (skills) adds.push({ label: "Use a skill", icon: <BookOpen />, onSelect: openSkills });
+
   const toggles: MenuItem[] = [];
-  if (webSearch) toggles.push({ label: "Web search", icon: <Globe />, checked: webSearch.on, onSelect: webSearch.onToggle });
-  if (memory) toggles.push({ label: "Use memory", icon: <Layers />, checked: memory.on, onSelect: memory.onToggle });
-  const addItems: MenuItem[] = [...adds, ...(adds.length && toggles.length ? [{ type: "separator" as const }] : []), ...toggles];
+  if (webSearch) {
+    toggles.push({
+      label: "Web search",
+      icon: <Globe />,
+      checked: webSearch.on,
+      onSelect: webSearch.onToggle,
+    });
+  }
+  if (memory) {
+    toggles.push({ label: "Use memory", icon: <Layers />, checked: memory.on, onSelect: memory.onToggle });
+  }
+
+  const addItems: MenuItem[] = [
+    ...adds,
+    ...(adds.length && toggles.length ? [{ type: "separator" as const }] : []),
+    ...toggles,
+  ];
+  const attachActions = onAttach
+    ? [
+      { label: "Camera", icon: <Camera className="size-6" />, ref: cameraRef, show: imagesEnabled },
+      { label: "Photos", icon: <ImageIcon className="size-6" />, ref: photosRef, show: imagesEnabled },
+      { label: "Files", icon: <FileText className="size-6" />, ref: docsRef, show: true },
+    ].filter((action) => action.show)
+    : [];
 
   const pick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -245,7 +337,10 @@ export function Composer({
     e.target.value = "";
     setAddOpen(false);
   };
-  const canSend = !sending && !pendingCommand && !skills?.error && (composerHasText(value, codeBlocks) || !!skills?.selected || attachments.length > 0 || !!artifacts?.selected.length);
+  const canSend = !sending && !pendingCommand && !skills?.error && (
+    composerHasText(value, codeBlocks) || !!skills?.selected || attachments.length > 0 ||
+    !!artifacts?.selected.length
+  );
 
   const submit = () => {
     if (canSend) onSubmit();
@@ -255,7 +350,11 @@ export function Composer({
     if (commandOpen) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
-        if (matchingCommands.length) moveCommand((activeCommand + (event.key === "ArrowDown" ? 1 : -1) + matchingCommands.length) % matchingCommands.length);
+        if (matchingCommands.length) {
+          const step = event.key === "ArrowDown" ? 1 : -1;
+          const next = (activeCommand + step + matchingCommands.length) % matchingCommands.length;
+          moveCommand(next);
+        }
         return;
       }
       if (event.key === "Enter" && !event.shiftKey) {
@@ -284,7 +383,6 @@ export function Composer({
       onClick={(e) => {
         if (e.target === e.currentTarget) focusInput();
       }}
-      // A container: the model picker shortens with the field, which a project panel can narrow on a wide screen.
       className="@container relative rounded-[22px] border border-line-strong bg-elevated shadow-soft transition-[border-color] duration-200 focus-within:border-fg"
     >
       <AnimatePresence initial={false}>
@@ -327,9 +425,9 @@ export function Composer({
           >
             <ul className="flex flex-wrap gap-2 px-3 pt-3">
               <AnimatePresence initial={false} mode="popLayout">
-                {attachments.map((a, i) => (
+                {attachments.map((attachment, index) => (
                   <motion.li
-                    key={a.id}
+                    key={attachment.id}
                     layout
                     initial={{ opacity: 0, scale: 0.92 }}
                     animate={{ opacity: 1, scale: 1 }}
@@ -339,21 +437,29 @@ export function Composer({
                   >
                     <button
                       type="button"
-                      onClick={() => setPreviewed(i)}
-                      aria-label={`Preview ${a.name}`}
+                      onClick={() => setPreviewed(index)}
+                      aria-label={`Preview ${attachment.name}`}
                       className="block cursor-pointer rounded-xl transition-[filter] duration-150 hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
                     >
-                      {a.kind === "image" ? (
-                        <Image unoptimized loading="eager" src={a.src} alt="" width={64} height={64} className="size-16 rounded-xl border border-line object-cover" />
+                      {attachment.kind === "image" ? (
+                        <Image
+                          unoptimized
+                          loading="eager"
+                          src={attachment.src}
+                          alt=""
+                          width={64}
+                          height={64}
+                          className="size-16 rounded-xl border border-line object-cover"
+                        />
                       ) : (
-                        <FileTile name={a.name} content={a.content} small />
+                        <FileTile name={attachment.name} content={attachment.content} small />
                       )}
                     </button>
                     {onRemoveAttachment && (
                       <button
                         type="button"
-                        onClick={() => onRemoveAttachment(a.id)}
-                        aria-label={`Remove ${a.name}`}
+                        onClick={() => onRemoveAttachment(attachment.id)}
+                        aria-label={`Remove ${attachment.name}`}
                         className="absolute -right-1.5 -top-1.5 grid size-6 cursor-pointer place-items-center rounded-full border border-line bg-elevated text-muted shadow-soft transition-[opacity,color,transform] duration-150 hover:text-fg active:scale-90 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/att:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
                       >
                         <X className="size-3" />
@@ -367,7 +473,15 @@ export function Composer({
         )}
       </AnimatePresence>
 
-      {skills?.error && <p id={`${commandListId}-error`} role="alert" className="px-5 pt-3 text-[14px] leading-relaxed text-danger">{skills.error}</p>}
+      {skills?.error && (
+        <p
+          id={`${commandListId}-error`}
+          role="alert"
+          className="px-5 pt-3 text-[14px] leading-relaxed text-danger"
+        >
+          {skills.error}
+        </p>
+      )}
 
       <div
         onBlur={(event) => {
@@ -406,7 +520,11 @@ export function Composer({
             onChange(text);
             const skill = next.find((token) => token.kind === "skill");
             skills?.onSelect(skill ? { skill: skill.skill, at: skill.at } : null);
-            artifacts?.onChange(next.flatMap((token) => (token.kind === "artifact" ? [{ artifact: token.artifact, at: token.at }] : [])));
+            artifacts?.onChange(
+              next.flatMap((token) =>
+                token.kind === "artifact" ? [{ artifact: token.artifact, at: token.at }] : []
+              ),
+            );
           }}
           onCaretChange={setCaret}
           onFocus={() => setFieldFocused(true)}
@@ -419,7 +537,9 @@ export function Composer({
           aria-autocomplete={onAttach || skills || artifacts ? "list" : undefined}
           aria-haspopup={onAttach || skills || artifacts ? "listbox" : undefined}
           aria-controls={commandOpen ? commandListId : undefined}
-          aria-activedescendant={commandOpen && activeCommand >= 0 ? `${commandListId}-${activeCommand}` : undefined}
+          aria-activedescendant={commandOpen && activeCommand >= 0
+            ? `${commandListId}-${activeCommand}`
+            : undefined}
           aria-describedby={skills?.error ? `${commandListId}-error` : undefined}
         />
       </div>
@@ -428,9 +548,30 @@ export function Composer({
         {onAttach && (
           <>
             <input ref={fileRef} type="file" multiple accept={accept} className="hidden" onChange={pick} />
-            <input ref={cameraRef} type="file" accept={imageAccept} capture="environment" className="hidden" onChange={pick} />
-            <input ref={photosRef} type="file" multiple accept={imageAccept} className="hidden" onChange={pick} />
-            <input ref={docsRef} type="file" multiple accept={fileAccept} className="hidden" onChange={pick} />
+            <input
+              ref={cameraRef}
+              type="file"
+              accept={imageAccept}
+              capture="environment"
+              className="hidden"
+              onChange={pick}
+            />
+            <input
+              ref={photosRef}
+              type="file"
+              multiple
+              accept={imageAccept}
+              className="hidden"
+              onChange={pick}
+            />
+            <input
+              ref={docsRef}
+              type="file"
+              multiple
+              accept={fileAccept}
+              className="hidden"
+              onChange={pick}
+            />
           </>
         )}
 
@@ -458,26 +599,22 @@ export function Composer({
         <Sheet open={addOpen && mobile} onClose={() => setAddOpen(false)} title="Add">
           {onAttach && (
             <div className="grid grid-cols-3 gap-2.5 px-4 pt-3">
-              {[
-                { label: "Camera", icon: <Camera className="size-6" />, ref: cameraRef, show: imagesEnabled },
-                { label: "Photos", icon: <ImageIcon className="size-6" />, ref: photosRef, show: imagesEnabled },
-                { label: "Files", icon: <FileText className="size-6" />, ref: docsRef, show: true },
-              ]
-                .filter((t) => t.show)
-                .map((t) => (
-                  <button
-                    key={t.label}
-                    type="button"
-                    onClick={() => t.ref.current?.click()}
-                    className="flex aspect-[5/4] cursor-pointer flex-col items-center justify-center gap-2.5 rounded-2xl bg-surface text-[13.5px] font-medium tracking-[-0.01em] transition-[background-color,transform] duration-150 active:scale-[0.96] active:bg-surface-2"
-                  >
-                    <span className="text-muted">{t.icon}</span>
-                    {t.label}
-                  </button>
-                ))}
+              {attachActions.map((action) => (
+                <button
+                  key={action.label}
+                  type="button"
+                  onClick={() => action.ref.current?.click()}
+                  className="flex aspect-[5/4] cursor-pointer flex-col items-center justify-center gap-2.5 rounded-2xl bg-surface text-[13.5px] font-medium tracking-[-0.01em] transition-[background-color,transform] duration-150 active:scale-[0.96] active:bg-surface-2"
+                >
+                  <span className="text-muted">{action.icon}</span>
+                  {action.label}
+                </button>
+              ))}
             </div>
           )}
-          {onAttach && attachNote && <p className="px-5 pt-3 text-center font-mono text-[11px] text-muted">{attachNote}</p>}
+          {onAttach && attachNote && (
+            <p className="px-5 pt-3 text-center font-mono text-[11px] text-muted">{attachNote}</p>
+          )}
           {(webSearch || memory || project || skills) && (
             <div className="mx-4 mt-4 divide-y divide-line overflow-hidden rounded-2xl bg-surface">
               {skills && (
@@ -515,7 +652,9 @@ export function Composer({
                   className="flex h-14 w-full cursor-pointer items-center gap-3 pl-4 pr-3 text-left transition-colors duration-150 active:bg-surface-2"
                 >
                   <SheetRow icon={<FolderInput className="size-5" />} label={projectLabel}>
-                    {project.name && <span className="max-w-[8rem] truncate text-[14px] text-muted">{project.name}</span>}
+                    {project.name && (
+                      <span className="max-w-[8rem] truncate text-[14px] text-muted">{project.name}</span>
+                    )}
                     <ChevronRight className="size-4 text-muted" />
                   </SheetRow>
                 </button>
@@ -540,7 +679,7 @@ export function Composer({
 
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {model && <ModelPicker {...model} />}
-          {/* Separate keys: a reused <button> turns type="submit" mid-click on Stop and sends the restored draft. */}
+          {/* Separate keys: a reused <button> turns type="submit" mid-click on Stop and sends the draft. */}
           {sending && onStop ? (
             <button
               key="stop"
@@ -567,7 +706,12 @@ export function Composer({
           )}
         </div>
       </div>
-      <AttachmentViewer attachments={attachments} index={previewed} onIndexChange={setPreviewed} onClose={() => setPreviewed(null)} />
+      <AttachmentViewer
+        attachments={attachments}
+        index={previewed}
+        onIndexChange={setPreviewed}
+        onClose={() => setPreviewed(null)}
+      />
     </form>
   );
 }

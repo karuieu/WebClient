@@ -12,7 +12,9 @@ export function Cross({ className }: { className?: string }): React.JSX.Element 
   );
 }
 
-export function Label({ index, children, className }: { index?: string; children: React.ReactNode; className?: string }): React.JSX.Element {
+type LabelProps = { index?: string; children: React.ReactNode; className?: string };
+
+export function Label({ index, children, className }: LabelProps): React.JSX.Element {
   return (
     <p className={cx("text-label flex items-center gap-2 text-muted", className)}>
       {index && <span className="text-fg">{index}</span>}

@@ -3,15 +3,14 @@ const LOOP_MIN_PHRASE = 4;
 const MAX_PHRASE_CHARS = 400;
 const CHECK_EVERY_CHARS = 200;
 
-
 export function findLoopCut(text: string): number {
   for (let phrase = LOOP_MIN_PHRASE; phrase <= MAX_PHRASE_CHARS; phrase++) {
     const span = phrase * LOOP_REPEAT_LIMIT;
     if (span > text.length) continue;
 
-    let i = text.length - span + phrase;
-    while (i < text.length && text[i] === text[i - phrase]) i++;
-    if (i < text.length) continue;
+    let at = text.length - span + phrase;
+    while (at < text.length && text[at] === text[at - phrase]) at++;
+    if (at < text.length) continue;
 
     let loopStart = text.length - span;
     while (loopStart > 0 && text[loopStart - 1] === text[loopStart - 1 + phrase]) loopStart--;
@@ -20,11 +19,10 @@ export function findLoopCut(text: string): number {
   return -1;
 }
 
-// Where a stream client should end the answer (the start of a tool call the model just finished), or -1 to go on.
 export type StopAt = (text: string) => number;
 
-// After a tool call or repetition cut, the stream is read to its end because only a complete answer has a signature.
-// A model that keeps writing longer than this fails the round.
+// After a tool call or repetition cut, the stream is read to its end because only a complete answer has a
+// signature.
 export const CALL_DRAIN_LIMIT_MS = 30_000;
 
 export function createLoopGuard(): (text: string) => number {

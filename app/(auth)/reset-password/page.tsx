@@ -2,11 +2,16 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { completePasswordReset, startPasswordReset, type PasswordResetStart } from "@/lib/account/auth";
+import { completePasswordReset, type PasswordResetStart, startPasswordReset } from "@/lib/account/auth";
 import { HttpError } from "@/lib/core/errors";
 import { takeLinkToken } from "@/lib/account/linkToken";
 import { StatusView } from "@/components/auth/StatusView";
-import { ResetPasswordView, type ResetErrors, type ResetMode, type ResetValues } from "@/components/auth/ResetPasswordView";
+import {
+  type ResetErrors,
+  type ResetMode,
+  ResetPasswordView,
+  type ResetValues,
+} from "@/components/auth/ResetPasswordView";
 
 export default function ResetPasswordPage(): React.JSX.Element {
   return (
@@ -61,11 +66,13 @@ function ResetForm() {
       return;
     }
     startPasswordReset(token)
-      .then((s) => {
-        setStart(s);
-        if (!s.recovery_envelope) setMode("support");
+      .then((resetStart) => {
+        setStart(resetStart);
+        if (!resetStart.recovery_envelope) setMode("support");
       })
-      .catch((e) => setLinkError(e instanceof Error ? e.message : "This link is invalid or has expired."));
+      .catch((error) =>
+        setLinkError(error instanceof Error ? error.message : "This link is invalid or has expired."),
+      );
   }, [token]);
 
   const handleSubmit = async () => {
@@ -82,11 +89,10 @@ function ResetForm() {
     setLoading(true);
     try {
       await completePasswordReset(token, start, values.phrase, values.password);
-      // Reload to clear revoked session caches and remove the spent reset token from browser history.
       window.location.replace("/reset-password?done=phrase");
-    } catch (e) {
-      if (e instanceof HttpError && e.status === 410) setLinkError(e.message);
-      else setErrors({ form: e instanceof Error ? e.message : "Couldn't reset the password" });
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 410) setLinkError(error.message);
+      else setErrors({ form: error instanceof Error ? error.message : "Couldn't reset the password" });
       setLoading(false);
     }
   };
@@ -109,8 +115,8 @@ function ResetForm() {
       values={values}
       errors={errors}
       loading={loading}
-      onModeChange={(m) => {
-        setMode(m);
+      onModeChange={(nextMode) => {
+        setMode(nextMode);
         setErrors({});
       }}
       onChange={(field, value) => setValues((v) => ({ ...v, [field]: value }))}

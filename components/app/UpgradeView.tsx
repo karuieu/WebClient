@@ -12,7 +12,6 @@ import { Logo } from "@/components/kit/Logo";
 import { Spinner } from "@/components/kit/Spinner";
 
 type UpgradeViewProps = {
-  /** The plan on the card. An account on Max always sees Max. */
   plan: "pro" | "max";
   price: string;
   period: string;
@@ -24,16 +23,12 @@ type UpgradeViewProps = {
   settingsHref: string;
   homeHref: string;
   onContinue: () => void;
-  /** Buying a plan asks for it to start at once, so a withdrawal costs the days used (Terms 7.3). */
   startNow: boolean;
   startNowError?: string | null;
   onStartNow: (checked: boolean) => void;
 };
 
-const CONTINUE_SWEEP =
-  "w-full overflow-hidden hover:opacity-100 " +
-  "before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-1/3 before:-translate-x-[130%] before:-skew-x-12 before:bg-gradient-to-r before:from-transparent before:via-bg/25 before:to-transparent before:content-[''] " +
-  "hover:before:translate-x-[330%] hover:before:transition-transform hover:before:duration-700 hover:before:ease-out motion-reduce:before:hidden";
+const CONTINUE_SWEEP = "w-full overflow-hidden hover:opacity-100 before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:w-1/3 before:-translate-x-[130%] before:-skew-x-12 before:bg-gradient-to-r before:from-transparent before:via-bg/25 before:to-transparent before:content-[''] hover:before:translate-x-[330%] hover:before:transition-transform hover:before:duration-700 hover:before:ease-out motion-reduce:before:hidden";
 
 const external = { target: "_blank", rel: "noopener noreferrer" };
 
@@ -56,6 +51,65 @@ export function UpgradeView({
   const owned = current === plan;
   const upgrading = current === "pro" && plan === "max";
   const name = plan === "max" ? "Max" : "Pro";
+
+  let panel: React.ReactNode;
+  if (checkout === "confirming") {
+    panel = (
+      <p role="status" className="flex items-center gap-3 text-[14px] text-muted">
+        <Spinner className="size-3.5" />
+        Confirming your payment with Polar…
+      </p>
+    );
+  } else if (checkout === "pending") {
+    panel = (
+      <p role="status" className="text-[14px] leading-relaxed text-muted">
+        <span className="font-medium text-fg">Payment received.</span> Your plan switches to {name}
+        {" "}
+        as soon as Polar confirms it. This usually takes a minute.
+      </p>
+    );
+  } else if (owned) {
+    panel = (
+      <ButtonLink href={homeHref} size="lg" arrow className="w-full">
+        Start a chat
+      </ButtonLink>
+    );
+  } else {
+    panel = (
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-2">
+          <Checkbox
+            id="start-now"
+            checked={startNow}
+            aria-invalid={startNowError ? true : undefined}
+            aria-describedby={startNowError ? "start-now-error" : undefined}
+            onChange={(e) => onStartNow(e.target.checked)}
+          >
+            {upgrading
+              ? "Start Max right away and charge the difference for this billing period now."
+              : `Start ${name} right away.`}{" "}
+            If I withdraw within 14 days, I pay only for the days I had it.{" "}
+            <Link href={termsHref} {...external} className="text-fg underline underline-offset-4">
+              Terms
+            </Link>
+          </Checkbox>
+        </div>
+        <Button size="lg" arrow loading={loading} onClick={onContinue} className={CONTINUE_SWEEP}>
+          {upgrading ? "Upgrade to Max" : "Continue to payment"}
+        </Button>
+        {startNowError && (
+          <p
+            id="start-now-error"
+            role="alert"
+            className="-mt-2 text-center text-[0.8125rem] text-danger"
+          >
+            {startNowError}
+          </p>
+        )}
+      </div>
+    );
+  }
+
   return (
     <main className="relative grid min-h-dvh place-items-center overflow-hidden bg-bg px-4 py-14 text-fg sm:px-6">
       <CipherField className="absolute inset-0 opacity-40 [mask-image:radial-gradient(ellipse_at_center,transparent_45%,black_100%)]" />
@@ -65,7 +119,10 @@ export function UpgradeView({
             <div className="flex min-h-11 items-center justify-between px-1">
               <Logo />
               {!owned && (
-                <Link href={homeHref} className="-mr-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-[14px] text-muted transition-colors duration-150 hover:text-fg">
+                <Link
+                  href={homeHref}
+                  className="-mr-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-[14px] text-muted transition-colors duration-150 hover:text-fg"
+                >
                   <ArrowLeft className="size-4" />
                   Back to chat
                 </Link>
@@ -83,7 +140,9 @@ export function UpgradeView({
                 </div>
                 {owned ? (
                   <div role="status" className="mt-8 [transform:translateZ(28px)]">
-                    <p className="text-balance text-[2.5rem] font-medium leading-[1.05] tracking-[-0.04em]">{checkout === "done" ? `Welcome to ${name}.` : `You're on ${name}.`}</p>
+                    <p className="text-balance text-[2.5rem] font-medium leading-[1.05] tracking-[-0.04em]">
+                      {checkout === "done" ? `Welcome to ${name}.` : `You're on ${name}.`}
+                    </p>
                     {checkout !== "done" && (
                       <p className="mt-3 font-mono text-[12px] opacity-70">
                         {price} {period}
@@ -92,7 +151,9 @@ export function UpgradeView({
                   </div>
                 ) : (
                   <p className="mt-8 flex items-baseline gap-2 [transform:translateZ(28px)]">
-                    <span className="text-[3.5rem] font-medium leading-none tracking-[-0.05em]">{price}</span>
+                    <span className="text-[3.5rem] font-medium leading-none tracking-[-0.05em]">
+                      {price}
+                    </span>
                     <span className="font-mono text-[12px] opacity-70">{period}</span>
                   </p>
                 )}
@@ -112,47 +173,7 @@ export function UpgradeView({
         </Enter>
 
         <Enter delay={120} blur={false}>
-          <div className="mt-8">
-            {checkout === "confirming" ? (
-              <p role="status" className="flex items-center gap-3 text-[14px] text-muted">
-                <Spinner className="size-3.5" />
-                Confirming your payment with Polar…
-              </p>
-            ) : checkout === "pending" ? (
-              <p role="status" className="text-[14px] leading-relaxed text-muted">
-                <span className="font-medium text-fg">Payment received.</span> Your plan switches to {name} as soon as Polar confirms it. This usually takes a minute.
-              </p>
-            ) : owned ? (
-              <ButtonLink href={homeHref} size="lg" arrow className="w-full">
-                Start a chat
-              </ButtonLink>
-            ) : (
-              <div className="flex flex-col gap-6">
-                <div className="flex flex-col gap-2">
-                  <Checkbox
-                    id="start-now"
-                    checked={startNow}
-                    aria-invalid={startNowError ? true : undefined}
-                    aria-describedby={startNowError ? "start-now-error" : undefined}
-                    onChange={(e) => onStartNow(e.target.checked)}
-                  >
-                    {upgrading ? "Start Max right away and charge the difference for this billing period now." : `Start ${name} right away.`} If I withdraw within 14 days, I pay only for the days I had it.{" "}
-                    <Link href={termsHref} {...external} className="text-fg underline underline-offset-4">
-                      Terms
-                    </Link>
-                  </Checkbox>
-                </div>
-                <Button size="lg" arrow loading={loading} onClick={onContinue} className={CONTINUE_SWEEP}>
-                  {upgrading ? "Upgrade to Max" : "Continue to payment"}
-                </Button>
-                {startNowError && (
-                  <p id="start-now-error" role="alert" className="-mt-2 text-center text-[0.8125rem] text-danger">
-                    {startNowError}
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
+          <div className="mt-8">{panel}</div>
         </Enter>
       </div>
     </main>

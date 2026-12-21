@@ -27,7 +27,9 @@ export function Sheet({
 
   React.useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
@@ -54,7 +56,11 @@ export function Sheet({
             aria-label={title}
             initial={reduce ? { opacity: 0 } : { y: "100%" }}
             animate={reduce ? { opacity: 1 } : { y: 0 }}
-            exit={reduce ? { opacity: 0 } : { y: "100%", transition: { type: "spring", bounce: 0, duration: 0.3 } }}
+            exit={
+              reduce
+                ? { opacity: 0 }
+                : { y: "100%", transition: { type: "spring", bounce: 0, duration: 0.3 } }
+            }
             transition={{ type: "spring", bounce: 0, duration: 0.42 }}
             drag="y"
             dragControls={drag}
@@ -80,7 +86,9 @@ export function Sheet({
                 </button>
               </div>
             </div>
-            <div className="min-h-0 overflow-y-auto overscroll-contain pb-[max(1rem,env(safe-area-inset-bottom))]">{children}</div>
+            <div className="min-h-0 overflow-y-auto overscroll-contain pb-[max(1rem,env(safe-area-inset-bottom))]">
+              {children}
+            </div>
           </motion.div>
         </div>
       )}

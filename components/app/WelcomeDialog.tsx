@@ -11,10 +11,6 @@ import { cx } from "@/lib/ui/cx";
 
 export type WelcomeStep = "phrase" | "memory";
 
-/**
- * Shown once, on the first visit to /new. The phrase step only exists while the
- * browser still holds the phrase made at sign-in; the memory step always does.
- */
 export function WelcomeDialog({
   open,
   step,
@@ -47,7 +43,9 @@ export function WelcomeDialog({
     return (
       <Dialog
         open={open}
-        onClose={() => saved && !saving && onSavePhrase()}
+        onClose={() => {
+          if (saved && !saving) onSavePhrase();
+        }}
         title="Save your recovery phrase"
         description="These 12 words reset your password without losing your chats. Skip it and you can make one later in Settings."
         footer={
@@ -62,11 +60,15 @@ export function WelcomeDialog({
           </>
         }
       >
-        {/* Focus starts here, not on the blurred words, so nothing looks selected on open. */}
         <div tabIndex={-1} data-autofocus data-focus="within">
           <RecoveryPhrase words={words} />
         </div>
-        <Checkbox id="welcome-recovery-saved" checked={saved} onChange={(e) => setSaved(e.target.checked)} className="mt-5">
+        <Checkbox
+          id="welcome-recovery-saved"
+          checked={saved}
+          onChange={(e) => setSaved(e.target.checked)}
+          className="mt-5"
+        >
           <span className="text-fg">I&apos;ve saved my recovery phrase somewhere safe</span>
         </Checkbox>
         {error && (
@@ -92,7 +94,14 @@ export function WelcomeDialog({
         </>
       }
     >
-      <div role="radiogroup" aria-label="Memory" tabIndex={-1} data-autofocus data-focus="within" className="flex flex-col gap-2.5">
+      <div
+        role="radiogroup"
+        aria-label="Memory"
+        tabIndex={-1}
+        data-autofocus
+        data-focus="within"
+        className="flex flex-col gap-2.5"
+      >
         <MemoryChoice
           active={memory}
           onSelect={() => onMemory(true)}

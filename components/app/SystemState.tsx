@@ -37,7 +37,12 @@ export function SystemState({
       )}
       {detail && (
         <Rise delay={0.18}>
-          <dl className={cx("mt-8 flex items-baseline gap-4 border-y border-line py-3.5", centered && "mx-auto max-w-[26rem] justify-center")}>
+          <dl
+            className={cx(
+              "mt-8 flex items-baseline gap-4 border-y border-line py-3.5",
+              centered && "mx-auto max-w-[26rem] justify-center",
+            )}
+          >
             <dt className="text-label shrink-0 text-muted">{detail.caption}</dt>
             <dd className="min-w-0 truncate font-mono text-[13px]">
               <Decrypt text={detail.value} delay={250} />
@@ -47,7 +52,9 @@ export function SystemState({
       )}
       {actions && (
         <Rise delay={0.24}>
-          <div className={cx("mt-10 flex flex-wrap items-center gap-3", centered && "justify-center")}>{actions}</div>
+          <div className={cx("mt-10 flex flex-wrap items-center gap-3", centered && "justify-center")}>
+            {actions}
+          </div>
         </Rise>
       )}
     </div>

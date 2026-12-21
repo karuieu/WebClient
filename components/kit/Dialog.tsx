@@ -6,33 +6,38 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { cx } from "@/lib/ui/cx";
 import { useMounted } from "@/components/kit/useMounted";
 
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), textarea, select, [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]), textarea, select, [tabindex]:not([tabindex="-1"])';
 
-/** Locks page scroll, focuses the panel's [data-autofocus] or first control, and returns focus on close. The handler keeps Tab inside the panel. */
-export function useModalFocus(open: boolean, panelRef: React.RefObject<HTMLElement | null>): (e: React.KeyboardEvent) => void {
+export function useModalFocus(
+  open: boolean,
+  panelRef: React.RefObject<HTMLElement | null>,
+): (e: React.KeyboardEvent) => void {
   const returnFocus = React.useRef<HTMLElement | null>(null);
 
   React.useEffect(() => {
     if (!open) return;
     returnFocus.current = document.activeElement as HTMLElement | null;
-    const prev = document.body.style.overflow;
+    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     requestAnimationFrame(() => {
-      const first = panelRef.current?.querySelector<HTMLElement>("[data-autofocus]") ?? panelRef.current?.querySelector<HTMLElement>(FOCUSABLE);
-      first?.focus();
+      const panel = panelRef.current;
+      const autofocus = panel?.querySelector<HTMLElement>("[data-autofocus]");
+      const firstFocusable = panel?.querySelector<HTMLElement>(FOCUSABLE);
+      (autofocus ?? firstFocusable)?.focus();
     });
     return () => {
-      document.body.style.overflow = prev;
+      document.body.style.overflow = previousOverflow;
       returnFocus.current?.focus?.();
     };
   }, [open, panelRef]);
 
   return (e) => {
     if (e.key !== "Tab") return;
-    const els = Array.from(panelRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
-    if (!els.length) return;
-    const first = els[0];
-    const last = els[els.length - 1];
+    const focusable = Array.from(panelRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
     if (e.shiftKey && document.activeElement === first) {
       e.preventDefault();
       last.focus();
@@ -78,10 +83,18 @@ export function Dialog({
 
   if (!mounted) return null;
 
+  const panelInitial = reduce ? { opacity: 0 } : { opacity: 0, y: 24, scale: 0.97 };
+  const panelExit = reduce
+    ? { opacity: 0 }
+    : { opacity: 0, y: 12, scale: 0.98, transition: { duration: 0.16 } };
+
   return createPortal(
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[80] flex items-end justify-center font-sans text-fg sm:items-center sm:p-6" onKeyDown={onKeyDown}>
+        <div
+          className="fixed inset-0 z-[80] flex items-end justify-center font-sans text-fg sm:items-center sm:p-6"
+          onKeyDown={onKeyDown}
+        >
           <motion.div
             key="scrim"
             aria-hidden="true"
@@ -99,9 +112,9 @@ export function Dialog({
             aria-modal="true"
             aria-labelledby={titleId}
             aria-describedby={description ? descId : undefined}
-            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 24, scale: 0.97 }}
+            initial={panelInitial}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.98, transition: { duration: 0.16 } }}
+            exit={panelExit}
             transition={{ type: "spring", bounce: 0, duration: 0.38 }}
             className={cx(
               "relative w-full max-w-[26rem] rounded-t-[22px] border border-line bg-elevated p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-soft sm:rounded-[22px] sm:pb-6",
@@ -117,7 +130,9 @@ export function Dialog({
               </div>
             )}
             {children && <div className="mt-5">{children}</div>}
-            {footer && <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{footer}</div>}
+            {footer && (
+              <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{footer}</div>
+            )}
           </motion.div>
         </div>
       )}

@@ -1,4 +1,4 @@
-import { incognitoCostumes, type Costume } from "@/components/kit/icons";
+import { type Costume, incognitoCostumes } from "@/components/kit/icons";
 
 export type Greeting = { lead: string; end: "." | "?"; returning?: boolean };
 export type GreetingMoment = "morning" | "work" | "weekend" | "evening" | "night" | "any";
@@ -65,7 +65,6 @@ const halloweenPhrases: Record<GreetingMoment, Greeting[]> = {
   ],
 };
 
-// The second line is always "stranger": incognito gets the hour but never a name.
 const halloweenStrangerPhrases: Record<GreetingMoment, Greeting[]> = {
   morning: [
     { lead: "Rough night", end: "?" },
@@ -91,47 +90,58 @@ const halloweenStrangerPhrases: Record<GreetingMoment, Greeting[]> = {
   ],
 };
 
+type GreetingOptions = {
+  date?: Date;
+  moment?: GreetingMoment;
+  random?: () => number;
+  halloween?: boolean;
+};
+
 export function pickIncognitoGreeting({
   date = new Date(),
   moment,
   random = Math.random,
   halloween = false,
-}: { date?: Date; moment?: GreetingMoment; random?: () => number; halloween?: boolean } = {}): IncognitoGreeting {
+}: GreetingOptions = {}): IncognitoGreeting {
   if (!halloween) return incognitoGreetings[Math.floor(random() * incognitoGreetings.length)];
-  const g = pickFrom(halloweenStrangerPhrases, { date, moment, returning: false, random });
-  return [`${g.lead},`, `stranger${g.end}`];
+  const greeting = pickFrom(halloweenStrangerPhrases, { date, moment, returning: false, random });
+  return [`${greeting.lead},`, `stranger${greeting.end}`];
 }
 
 const HALLOWEEN_FIRST_DAY = 20;
 
-// The Halloween event runs from 20 to 31 October in the person's own time zone and then goes away by itself.
 export function isHalloweenSeason(date: Date = new Date()): boolean {
   return date.getMonth() === 9 && date.getDate() >= HALLOWEEN_FIRST_DAY;
 }
 
 const costumes = Object.keys(incognitoCostumes) as Costume[];
 
-// Drawn once per visit by the page, so /new and the incognito chat header wear the same costume.
 export function pickCostume(random: () => number = Math.random): Costume {
   return costumes[Math.floor(random() * costumes.length)];
 }
 
 function momentFor(date: Date): GreetingMoment {
-  const h = date.getHours();
-  const weekday = date.getDay() > 0 && date.getDay() < 6;
-  if (h >= 22 || h < 5) return "night";
-  if (!weekday && h >= 10 && h < 17) return "weekend";
-  if (h < 12) return weekday && h >= 9 ? "work" : "morning";
-  if (h < 17) return "work";
+  const hour = date.getHours();
+  const isWeekday = date.getDay() > 0 && date.getDay() < 6;
+  if (hour >= 22 || hour < 5) return "night";
+  if (!isWeekday && hour >= 10 && hour < 17) return "weekend";
+  if (hour < 12) return isWeekday && hour >= 9 ? "work" : "morning";
+  if (hour < 17) return "work";
   return "evening";
 }
 
 type PickOptions = { date: Date; moment?: GreetingMoment; returning: boolean; random: () => number };
 
-function pickFrom(book: Record<GreetingMoment, Greeting[]>, { date, moment, returning, random }: PickOptions): Greeting {
-  const pool = book[moment ?? (random() < 0.6 ? momentFor(date) : "any")].filter((g) => returning || !g.returning);
+function pickFrom(
+  book: Record<GreetingMoment, Greeting[]>,
+  { date, moment, returning, random }: PickOptions,
+): Greeting {
+  const chosenMoment = moment ?? (random() < 0.6 ? momentFor(date) : "any");
+  const pool = book[chosenMoment].filter((greeting) => returning || !greeting.returning);
   return pool[Math.floor(random() * pool.length)];
 }
+
+type ReturningGreetingOptions = GreetingOptions & { returning?: boolean };
 
 export function pickGreeting({
   date = new Date(),
@@ -139,6 +149,6 @@ export function pickGreeting({
   returning = false,
   random = Math.random,
   halloween = false,
-}: { date?: Date; moment?: GreetingMoment; returning?: boolean; random?: () => number; halloween?: boolean } = {}): Greeting {
+}: ReturningGreetingOptions = {}): Greeting {
   return pickFrom(halloween ? halloweenPhrases : phrases, { date, moment, returning, random });
 }

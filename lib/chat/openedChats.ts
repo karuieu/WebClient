@@ -1,18 +1,16 @@
 import type { Chat, Message } from "@/lib/chat/chat";
 import { getUser, onSessionCleared } from "@/lib/account/session";
 
-// Decrypted text stays in memory only and is gone on sign-out. A copy from here is only for the screen: ChatScreen asks the server before it sends or saves anything.
+// Decrypted text stays in memory only and is gone on sign-out. A copy from here is only for the screen:
+// ChatScreen asks the server before it sends or saves anything.
 
 export type OpenedChat = { chat: Chat; messages: Message[] };
 
 const MAX_CHATS = 20;
-// Counted in characters. Older messages carry their photos inside, so twenty chats could otherwise fill the tab.
 const MAX_CHARACTERS = 30_000_000;
 
 const opened = new Map<string, OpenedChat & { owner: string; characters: number }>();
-// Counts what this tab did to a chat, so an answer the server gave before that isn't taken for the current state.
 const changes = new Map<string, number>();
-// Bumped when everything goes, so a request still on its way can't fill the memory again.
 let generation = 0;
 
 export function forgetChats(): void {
@@ -24,13 +22,21 @@ export function forgetChats(): void {
 onSessionCleared(forgetChats);
 
 function charactersOf({ chat, messages }: OpenedChat): number {
-  return messages.reduce((sum, message) => sum + message.content.length, (chat.summary?.length ?? 0) + chat.title.length);
+  return messages.reduce(
+    (sum, message) => sum + message.content.length,
+    (chat.summary?.length ?? 0) + chat.title.length,
+  );
 }
 
 function sameMessages(a: Message[], b: Message[]): boolean {
-  return a.length === b.length && a.every((message, i) => {
+  if (a.length !== b.length) return false;
+  return a.every((message, i) => {
     const other = b[i];
-    return message.id === other.id && message.variant_group === other.variant_group && message.content === other.content;
+    return (
+      message.id === other.id &&
+      message.variant_group === other.variant_group &&
+      message.content === other.content
+    );
   });
 }
 
@@ -47,7 +53,7 @@ function store({ chat, messages }: OpenedChat, owner: string): void {
   }
 }
 
-/** Another tab may have signed in to another account, so a copy counts only for the account it was made for. */
+/** A copy counts only for the account it was made for; another tab may have signed in to another. */
 export function openedChat(id: string): OpenedChat | undefined {
   const entry = opened.get(id);
   return entry && entry.owner === getUser()?.id ? entry : undefined;
@@ -58,7 +64,6 @@ export function rememberChat(entry: OpenedChat): void {
   if (owner) store(entry, owner);
 }
 
-/** This tab changed the chat on the server: the copy follows with `update` or goes, and an answer still on its way is out of date. */
 export function chatChanged(id: string, update?: (entry: OpenedChat) => OpenedChat): void {
   changes.set(id, (changes.get(id) ?? 0) + 1);
   const entry = opened.get(id);
@@ -66,7 +71,6 @@ export function chatChanged(id: string, update?: (entry: OpenedChat) => OpenedCh
   else opened.delete(id);
 }
 
-/** Messages that didn't change stay the same array, so the screen isn't drawn again. */
 export async function refreshChat(id: string, load: () => Promise<OpenedChat>): Promise<OpenedChat> {
   for (;;) {
     const before = { generation, changes: changes.get(id) };
@@ -74,7 +78,9 @@ export async function refreshChat(id: string, load: () => Promise<OpenedChat>): 
     if (generation !== before.generation) return loaded;
     if (changes.get(id) !== before.changes) continue;
     const known = openedChat(id);
-    const entry = known && sameMessages(known.messages, loaded.messages) ? { chat: loaded.chat, messages: known.messages } : loaded;
+    const entry = known && sameMessages(known.messages, loaded.messages)
+      ? { chat: loaded.chat, messages: known.messages }
+      : loaded;
     rememberChat(entry);
     return entry;
   }

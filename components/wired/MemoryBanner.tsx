@@ -20,7 +20,9 @@ export function MemoryBanner({ waiting }: { waiting: boolean }): React.JSX.Eleme
   React.useEffect(() => {
     let active = true;
     memoryLayoutNoticeDue().then(
-      (next) => active && setDue(next),
+      (next) => {
+        if (active) setDue(next);
+      },
       () => {},
     );
     return () => {
@@ -42,13 +44,15 @@ export function MemoryBanner({ waiting }: { waiting: boolean }): React.JSX.Eleme
     <AnnouncementBanner
       announcement={{
         title: "Memory got an update",
-        message: "Memory now sorts what it keeps into clearer files. Update yours now, or later in Workspace → Memory.",
+        message:
+          "Memory now sorts what it keeps into clearer files. Update yours now, or later in Workspace → Memory.",
         action: {
           label: "Update now",
           onSelect: () =>
             void updateMemoryLayout().then(
               () => showSuccess("Memory updated"),
-              (error: unknown) => showError(error instanceof Error ? error.message : "Couldn't update memory"),
+              (error: unknown) =>
+                showError(error instanceof Error ? error.message : "Couldn't update memory"),
             ),
         },
       }}

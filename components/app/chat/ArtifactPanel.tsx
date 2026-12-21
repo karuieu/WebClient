@@ -2,33 +2,54 @@
 
 import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Download, Ellipsis, Expand, Presentation, Printer, RotateCcw, Shrink, X } from "@/components/kit/icons";
+import {
+  Download,
+  Ellipsis,
+  Expand,
+  Presentation,
+  Printer,
+  RotateCcw,
+  Shrink,
+  X,
+} from "@/components/kit/icons";
 import { Menu, type MenuItem } from "@/components/kit/Menu";
 import { Segmented } from "@/components/kit/Segmented";
 import { useNarrow, useNow } from "@/components/kit/useMounted";
-import { codeLanguageOf, composeSite, pageNonce, siteFiles, slideCount, toDocument, withSiteFile, type ArtifactType, type SiteFile } from "@/lib/artifacts/artifacts";
+import {
+  type ArtifactType,
+  codeLanguageOf,
+  composeSite,
+  pageNonce,
+  type SiteFile,
+  siteFiles,
+  slideCount,
+  toDocument,
+  withSiteFile,
+} from "@/lib/artifacts/artifacts";
 import { cx } from "@/lib/ui/cx";
 import { ShellContext } from "@/components/app/AppShell";
 import { exactStamp } from "@/components/app/ChatsView";
 import { NumberedTextArea } from "@/components/app/NumberedTextArea";
-import { VersionPicker, versionMenuItems, type FileVersionItem, type FileVersionsProps } from "@/components/app/project/FileVersions";
+import {
+  type FileVersionItem,
+  type FileVersionsProps,
+  versionMenuItems,
+  VersionPicker,
+} from "@/components/app/project/FileVersions";
 import { printSlides, SlidePresenter, SlideViewer } from "@/components/app/chat/Slides";
 
 const WIDTH_KEY = "karui-artifact-width";
 const MIN = 380;
 const DEFAULT = 720;
-// Narrower than this, the header controls move into ⋯.
 const COMPACT_HEADER = 600;
-// Your own edits kept besides the current one; versions Karui wrote always stay.
 const VERSIONS_BACK = 5;
 // Docs and single-file sites never run scripts; same-origin is only there so the frame can be printed.
 const SANDBOX = "allow-same-origin allow-modals allow-popups allow-popups-to-escape-sandbox";
-// A site's script.js runs only in this frame. Never add allow-same-origin here: the page would get the app's origin,
-// and with it the key, the chats and the DOM. Without it the page is an opaque origin with no storage of its own.
-// Forms are allowed so their submit event fires; the page's CSP (form-action 'none') still stops them being sent.
+// Never add allow-same-origin here: the page would get the app's origin, key, chats and DOM; without it the
+// frame is an opaque origin. Forms stay allowed so submit events fire, and the page's CSP still stops them
+// being sent.
 const RUN_SANDBOX = "allow-scripts allow-forms";
 
-/** A version of a chat's file that Karui wrote, numbered from 1; the last one is `source`. */
 export type ArtifactVersion = { number: number; content: string; savedAt: string };
 
 export type ArtifactPanelData = {
@@ -36,7 +57,6 @@ export type ArtifactPanelData = {
   title: string;
   type: ArtifactType;
   source: string;
-  /** For code, the file's extension names its language. */
   path?: string;
   streaming?: boolean;
   history?: ArtifactVersion[];
@@ -89,9 +109,26 @@ function IconButton({
   );
 }
 
-/** Fills the panel to its edges. A site keeps a white canvas under its own colours; a doc (`note`) takes the app's theme. */
-export function DocumentPaper({ title, document, frameRef, note }: { title: string; document: string; frameRef?: React.Ref<HTMLIFrameElement>; note?: boolean }): React.JSX.Element {
-  return <iframe ref={frameRef} title={title} srcDoc={document} sandbox={SANDBOX} className={cx("size-full border-0", !note && "bg-white")} />;
+export function DocumentPaper({
+  title,
+  document,
+  frameRef,
+  note,
+}: {
+  title: string;
+  document: string;
+  frameRef?: React.Ref<HTMLIFrameElement>;
+  note?: boolean;
+}): React.JSX.Element {
+  return (
+    <iframe
+      ref={frameRef}
+      title={title}
+      srcDoc={document}
+      sandbox={SANDBOX}
+      className={cx("size-full border-0", !note && "bg-white")}
+    />
+  );
 }
 
 export function SlideDeck({
@@ -107,11 +144,28 @@ export function SlideDeck({
   slide?: number;
   onSlide?: (slide: number) => void;
 }): React.JSX.Element {
-  return <SlideViewer title={title} source={source} sandbox={SANDBOX} frameRef={frameRef} slide={slide} onSlide={onSlide} />;
+  return (
+    <SlideViewer
+      title={title}
+      source={source}
+      sandbox={SANDBOX}
+      frameRef={frameRef}
+      slide={slide}
+      onSlide={onSlide}
+    />
+  );
 }
 
 export function RunningSite({ title, document }: { title: string; document: string }): React.JSX.Element {
-  return <iframe title={title} srcDoc={document} sandbox={RUN_SANDBOX} referrerPolicy="no-referrer" className="size-full border-0 bg-white" />;
+  return (
+    <iframe
+      title={title}
+      srcDoc={document}
+      sandbox={RUN_SANDBOX}
+      referrerPolicy="no-referrer"
+      className="size-full border-0 bg-white"
+    />
+  );
 }
 
 const SITE_TABS: { value: SiteFile; label: string; language: string }[] = [
@@ -145,22 +199,30 @@ type Downloads = {
 
 type Version = ArtifactVersion & { fromKarui?: boolean };
 
-/** Edits are never saved: they live in the panel while the chat is open, and versions are only for going back. */
 type Edits = { versions: Version[]; draft: string };
 type SlideSession = { key: string; slide: number; source: string | null };
-type PresentationControls = { slide: number; onSlide: (slide: number) => void; onPresent: (source: string) => void };
+type PresentationControls = {
+  slide: number;
+  onSlide: (slide: number) => void;
+  onPresent: (source: string) => void;
+};
 
 function startEdits(artifact: ArtifactPanelData): Edits {
-  const history = artifact.history ?? [{ number: 1, content: artifact.source, savedAt: new Date().toISOString() }];
-  return { versions: history.map((v) => ({ ...v, fromKarui: true })), draft: artifact.source };
+  const history = artifact.history ?? [
+    { number: 1, content: artifact.source, savedAt: new Date().toISOString() },
+  ];
+  return { versions: history.map((version) => ({ ...version, fromKarui: true })), draft: artifact.source };
 }
 
 function withVersion(edits: Edits, content: string): Edits {
   const current = edits.versions[edits.versions.length - 1];
   if (content === current.content) return { ...edits, draft: content };
   const next = { number: current.number + 1, content, savedAt: new Date().toISOString() };
-  const yours = edits.versions.filter((v) => !v.fromKarui);
-  return { versions: [...edits.versions.filter((v) => v.fromKarui), ...yours.slice(-VERSIONS_BACK), next], draft: content };
+  const yours = edits.versions.filter((version) => !version.fromKarui);
+  return {
+    versions: [...edits.versions.filter((version) => version.fromKarui), ...yours.slice(-VERSIONS_BACK), next],
+    draft: content,
+  };
 }
 
 function kindOf(artifact: ArtifactPanelData): { writing: string; format: string; language?: string } {
@@ -177,8 +239,81 @@ function slidesLabel(count: number): string {
   return count === 1 ? "1 slide" : `${count} slides`;
 }
 
-function asItem(v: Version): FileVersionItem {
-  return { id: String(v.number), number: v.number, savedAt: v.savedAt, size: new Blob([v.content]).size, kept: false };
+function asItem(version: Version): FileVersionItem {
+  return {
+    id: String(version.number),
+    number: version.number,
+    savedAt: version.savedAt,
+    size: new Blob([version.content]).size,
+    kept: false,
+  };
+}
+
+function downloadItems(
+  artifact: ArtifactPanelData,
+  content: string,
+  format: string,
+  files: Record<SiteFile, string> | null,
+  downloads: Downloads,
+): MenuItem[] {
+  const {
+    onDownloadHtml,
+    onDownloadDoc,
+    onDownloadSource,
+    onDownloadFile,
+    onDownloadPptx,
+    onExportGoogleDocs,
+    exportingGoogleDocs,
+  } = downloads;
+  const items: MenuItem[] = [];
+  if (artifact.type === "slides") {
+    if (onDownloadPptx) {
+      items.push({ label: "PowerPoint", hint: ".pptx", onSelect: () => onDownloadPptx(content) });
+    }
+    items.push(
+      { label: "PDF", hint: ".pdf", onSelect: () => printSlides(artifact.title, content) },
+      { label: "Web page", hint: ".html", onSelect: () => onDownloadHtml(content) },
+    );
+    return items;
+  }
+  if (files) {
+    items.push({ label: "Web page", hint: ".html", onSelect: () => onDownloadHtml(content) });
+    if (onDownloadFile) {
+      items.push(...SITE_TABS.map((siteFile) => ({
+        label: siteFile.value,
+        onSelect: () => onDownloadFile(siteFile.value, files[siteFile.value]),
+      })));
+    }
+    return items;
+  }
+  if (artifact.type === "code") {
+    if (onDownloadSource) {
+      items.push({
+        label: `${format} file`,
+        hint: `.${codeLanguageOf(artifact.path).ext}`,
+        onSelect: () => onDownloadSource(content),
+      });
+    }
+    return items;
+  }
+  if (artifact.type === "markdown" && onDownloadSource) {
+    items.push({ label: "Markdown", hint: ".md", onSelect: () => onDownloadSource(content) });
+  }
+  items.push(
+    { label: "Web page", hint: ".html", onSelect: () => onDownloadHtml(content) },
+    { label: "Word document", hint: ".doc", onSelect: () => onDownloadDoc(content) },
+  );
+  if (onExportGoogleDocs) {
+    if (exportingGoogleDocs) {
+      items.push({
+        type: "header",
+        content: <p role="status" className="text-[13px] text-muted">Exporting to Google Docs…</p>,
+      });
+    } else {
+      items.push({ label: "Export to Google Docs", onSelect: () => onExportGoogleDocs(content) });
+    }
+  }
+  return items;
 }
 
 function PanelBody({
@@ -210,9 +345,10 @@ function PanelBody({
   const [tab, setTab] = React.useState<"preview" | "edit" | SiteFile>("preview");
   const [run, setRun] = React.useState(0);
   const { slide, onSlide: setSlide } = presentation;
-  // A card on the latest version opens the current one, so your edits in the panel stay in view as new versions.
   const [viewing, setViewing] = React.useState<number | null>(
-    artifact.openAt !== undefined && artifact.openAt !== artifact.history?.at(-1)?.number ? artifact.openAt : null,
+    artifact.openAt !== undefined && artifact.openAt !== artifact.history?.at(-1)?.number
+      ? artifact.openAt
+      : null,
   );
   const frameRef = React.useRef<HTMLIFrameElement>(null);
   const rootRef = React.useRef<HTMLDivElement>(null);
@@ -227,25 +363,36 @@ function PanelBody({
   const { writing, format, language } = kindOf(artifact);
   const edits = saved ?? startEdits(artifact);
   const current = edits.versions[edits.versions.length - 1];
-  const shownVersion = viewing === null || viewing === current.number ? null : (edits.versions.find((v) => v.number === viewing) ?? null);
+  const shownVersion = viewing === null || viewing === current.number
+    ? null
+    : (edits.versions.find((version) => version.number === viewing) ?? null);
   const content = shownVersion ? shownVersion.content : edits.draft;
-  const files = React.useMemo(() => (artifact.type === "html" ? siteFiles(content) : null), [artifact.type, content]);
-  const fileTab = files && SITE_TABS.find((t) => t.value === tab);
+  const versionSuffix = shownVersion ? `, v${shownVersion.number}` : "";
+  const frameTitle = `${artifact.title}${versionSuffix}`;
+  const files = React.useMemo(
+    () => (artifact.type === "html" ? siteFiles(content) : null),
+    [artifact.type, content],
+  );
+  const fileTab = files && SITE_TABS.find((siteTab) => siteTab.value === tab);
   const count = slides ? slideCount(content) : 0;
-  // Code has no paper: it opens straight in the editor, an earlier version read only.
-  const showsPaper = ready && !code && (tab === "preview" || (!!shownVersion && !fileTab));
+  const previewingVersion = !!shownVersion && !fileTab;
+  const showsPaper = ready && !code && (tab === "preview" || previewingVersion);
   const document = React.useMemo(() => {
     if (!showsPaper || slides) return "";
-    return files ? composeSite(files, { nonce: pageNonce() }) : toDocument({ title: artifact.title, type: artifact.type, content });
+    return files
+      ? composeSite(files, { nonce: pageNonce() })
+      : toDocument({ title: artifact.title, type: artifact.type, content });
   }, [showsPaper, slides, files, artifact.title, artifact.type, content]);
   const views = files
     ? [{ value: "preview" as const, label: "Preview" }, ...SITE_TABS]
     : [
-        { value: "preview" as const, label: "Preview" },
-        { value: "edit" as const, label: "Edit" },
-      ];
+      { value: "preview" as const, label: "Preview" },
+      { value: "edit" as const, label: "Edit" },
+    ];
 
-  const commit = () => edits.draft !== current.content && onEdits(withVersion(edits, edits.draft));
+  const commit = () => {
+    if (edits.draft !== current.content) onEdits(withVersion(edits, edits.draft));
+  };
   const showTab = (next: "preview" | "edit" | SiteFile) => {
     if (next === "preview") commit();
     setTab(next);
@@ -256,15 +403,14 @@ function PanelBody({
     error: false,
     viewing: shownVersion && { version: asItem(shownVersion), content: shownVersion.content, error: false },
     restoring: false,
-    // Unsaved typing becomes the newest version, so it's in the list.
     onLoad: commit,
-    onView: (v) => {
+    onView: (version) => {
       commit();
-      setViewing(v && v.number !== current.number ? v.number : null);
+      setViewing(version && version.number !== current.number ? version.number : null);
       setTab("preview");
     },
-    onRestore: (v) => {
-      const restored = edits.versions.find((x) => x.number === v.number);
+    onRestore: (version) => {
+      const restored = edits.versions.find((item) => item.number === version.number);
       if (restored) onEdits(withVersion(edits, restored.content));
       setViewing(null);
     },
@@ -273,60 +419,65 @@ function PanelBody({
   };
   const currentVersion = { number: current.number, kept: false };
 
-  // Code is only ever its own file: a web page or Word copy of a program helps no one. Neither is a site that runs.
-  const downloads: MenuItem[] = slides ? [
-    ...(onDownloadPptx ? [{ label: "PowerPoint", hint: ".pptx", onSelect: () => onDownloadPptx(content) }] : []),
-    { label: "PDF", hint: ".pdf", onSelect: () => printSlides(artifact.title, content) },
-    { label: "Web page", hint: ".html", onSelect: () => onDownloadHtml(content) },
-  ] : files ? [
-    { label: "Web page", hint: ".html", onSelect: () => onDownloadHtml(content) },
-    ...(onDownloadFile ? SITE_TABS.map((t) => ({ label: t.value, onSelect: () => onDownloadFile(t.value, files[t.value]) })) : []),
-  ] : code ? [
-    ...(onDownloadSource ? [{ label: `${format} file`, hint: `.${codeLanguageOf(artifact.path).ext}`, onSelect: () => onDownloadSource(content) }] : []),
-  ] : [
-    ...(note && onDownloadSource ? [{ label: "Markdown", hint: ".md", onSelect: () => onDownloadSource(content) }] : []),
-    { label: "Web page", hint: ".html", onSelect: () => onDownloadHtml(content) },
-    { label: "Word document", hint: ".doc", onSelect: () => onDownloadDoc(content) },
-    ...(onExportGoogleDocs ? exportingGoogleDocs
-      ? [{ type: "header" as const, content: <p role="status" className="text-[13px] text-muted">Exporting to Google Docs…</p> }]
-      : [{ label: "Export to Google Docs", onSelect: () => onExportGoogleDocs(content) }] : []),
-  ];
+  const downloads = downloadItems(artifact, content, format, files, {
+    onDownloadHtml,
+    onDownloadDoc,
+    onDownloadSource,
+    onDownloadFile,
+    onDownloadPptx,
+    onExportGoogleDocs,
+    exportingGoogleDocs,
+  });
   const print = () => frameRef.current?.contentWindow?.print();
-  const restart = () => setRun((n) => n + 1);
+  const restart = () => setRun((previous) => previous + 1);
   const present = () => {
     commit();
     presentation.onPresent(content);
   };
-  const menuItems: MenuItem[] = [
-    ...(!shownVersion && !code
-      ? [
-          { type: "header" as const, content: <p className="text-label text-muted">View</p> },
-          ...views.map((v) => ({ label: v.label, checked: tab === v.value, onSelect: () => showTab(v.value) })),
-          { type: "separator" as const },
-        ]
-      : []),
-    ...versionMenuItems(currentVersion, false, versions, now),
-    { type: "separator" },
-    ...(slides && count > 0 ? [{ label: "Present", icon: <Presentation className="size-3.5" />, onSelect: present }] : []),
-    ...(showsPaper
-      ? [
-          files
-            ? { label: "Restart", icon: <RotateCcw className="size-3.5" />, onSelect: restart }
-            : { label: "Print or save as PDF", icon: <Printer className="size-3.5" />, onSelect: print },
-          { type: "separator" as const },
-        ]
-      : []),
+  const menuItems: MenuItem[] = [];
+  if (!shownVersion && !code) {
+    menuItems.push(
+      { type: "header", content: <p className="text-label text-muted">View</p> },
+      ...views.map((view) => ({
+        label: view.label,
+        checked: tab === view.value,
+        onSelect: () => showTab(view.value),
+      })),
+      { type: "separator" },
+    );
+  }
+  menuItems.push(...versionMenuItems(currentVersion, false, versions, now), { type: "separator" });
+  if (slides && count > 0) {
+    menuItems.push({ label: "Present", icon: <Presentation className="size-3.5" />, onSelect: present });
+  }
+  if (showsPaper) {
+    menuItems.push(
+      files
+        ? { label: "Restart", icon: <RotateCcw className="size-3.5" />, onSelect: restart }
+        : { label: "Print or save as PDF", icon: <Printer className="size-3.5" />, onSelect: print },
+      { type: "separator" },
+    );
+  }
+  menuItems.push(
     { type: "header", content: <p className="text-label text-muted">Download</p> },
     ...downloads,
-  ];
+  );
 
-  const subtitle = artifact.streaming
-    ? writing
-    : shownVersion
-      ? [`v${shownVersion.number}`, now && exactStamp(shownVersion.savedAt, now), "read only"].filter(Boolean).join(" · ")
-      : [current.number > 1 || compact ? `v${current.number}` : null, artifact.type === "html" ? (files ? "HTML · CSS · JS" : "HTML") : slides ? `${format} · ${slidesLabel(count)}` : format].filter(Boolean).join(" · ");
+  let subtitle: string;
+  if (artifact.streaming) subtitle = writing;
+  else if (shownVersion) {
+    subtitle = [`v${shownVersion.number}`, now && exactStamp(shownVersion.savedAt, now), "read only"]
+      .filter(Boolean)
+      .join(" · ");
+  } else {
+    const parts: string[] = [];
+    if (current.number > 1 || compact) parts.push(`v${current.number}`);
+    if (artifact.type === "html") parts.push(files ? "HTML · CSS · JS" : "HTML");
+    else if (slides) parts.push(`${format} · ${slidesLabel(count)}`);
+    else parts.push(format);
+    subtitle = parts.join(" · ");
+  }
 
-  // An earlier version can't be edited, so Restore takes the place of Preview / Edit.
   const restore = shownVersion && (
     <button
       type="button"
@@ -339,22 +490,83 @@ function PanelBody({
     </button>
   );
 
+  let stage: React.ReactNode;
+  if (!ready) {
+    stage = (
+      <div className="absolute inset-0">
+        <WritingSkeleton label={writing} />
+      </div>
+    );
+  } else if (showsPaper) {
+    let paper: React.ReactNode;
+    if (files) {
+      paper = <RunningSite key={run} title={frameTitle} document={document} />;
+    } else if (slides) {
+      paper = (
+        <SlideDeck
+          title={frameTitle}
+          source={content}
+          frameRef={frameRef}
+          slide={slide}
+          onSlide={setSlide}
+        />
+      );
+    } else {
+      paper = <DocumentPaper title={frameTitle} document={document} frameRef={frameRef} note={note} />;
+    }
+    stage = <div className="absolute inset-0">{paper}</div>;
+  } else if (fileTab) {
+    stage = (
+      <NumberedTextArea
+        key={`${fileTab.value}:${shownVersion?.number ?? "draft"}`}
+        label={`${fileTab.value} of ${artifact.title}${versionSuffix}`}
+        value={files[fileTab.value]}
+        spellCheck={false}
+        readOnly={!!shownVersion}
+        language={fileTab.language}
+        onChange={(text) =>
+          onEdits({ ...edits, draft: withSiteFile(edits.draft, fileTab.value, text) })
+        }
+      />
+    );
+  } else {
+    stage = (
+      <NumberedTextArea
+        key={shownVersion?.number ?? "draft"}
+        label={`${format} of ${artifact.title}${versionSuffix}`}
+        value={content}
+        spellCheck={note}
+        readOnly={!!shownVersion}
+        language={language}
+        onChange={(draft) => onEdits({ ...edits, draft })}
+      />
+    );
+  }
+
   return (
     <div
       ref={rootRef}
       className="flex h-full min-w-0 flex-col bg-surface"
-      onKeyDown={(e) => {
-        // Escape returns to the current version before it closes the panel.
-        if (e.key === "Escape" && shownVersion) {
-          e.preventDefault();
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && shownVersion) {
+          event.preventDefault();
           setViewing(null);
         }
       }}
     >
-      <div className={cx("flex h-14 shrink-0 items-center gap-1 border-b border-line pl-5 pr-2", expanded && sidebarHidden && "md:pl-14")}>
+      <div
+        className={cx(
+          "flex h-14 shrink-0 items-center gap-1 border-b border-line pl-5 pr-2",
+          expanded && sidebarHidden && "md:pl-14",
+        )}
+      >
         <div className="mr-2 min-w-0 flex-1">
           <p className="truncate text-[14px] font-medium tracking-[-0.01em]">{artifact.title}</p>
-          <p className={cx("truncate font-mono text-[11px] text-muted", artifact.streaming && "text-shimmer")}>{subtitle}</p>
+          <p
+            className={cx("truncate font-mono text-[11px] text-muted", artifact.streaming && "text-shimmer")}
+          >
+            {subtitle}
+          </p>
         </div>
         {ready && !compact && (
           <>
@@ -373,7 +585,10 @@ function PanelBody({
           </>
         )}
         {onToggleExpand && (
-          <IconButton label={expanded ? "Show the chat again" : "Expand over the chat"} onClick={onToggleExpand}>
+          <IconButton
+            label={expanded ? "Show the chat again" : "Expand over the chat"}
+            onClick={onToggleExpand}
+          >
             {expanded ? <Shrink className="size-[16px]" /> : <Expand className="size-[16px]" />}
           </IconButton>
         )}
@@ -384,16 +599,24 @@ function PanelBody({
         )}
         {ready && !compact && (
           <>
-            {/* Disabled rather than hidden while editing, so the header doesn't shift. Code is never printed, and a
-                running site can't be: its frame has an origin of its own. */}
             {files ? (
-              <IconButton label={showsPaper ? "Restart" : "Switch to Preview to restart"} onClick={restart} disabled={!showsPaper}>
+              <IconButton
+                label={showsPaper ? "Restart" : "Switch to Preview to restart"}
+                onClick={restart}
+                disabled={!showsPaper}
+              >
                 <RotateCcw className="size-[16px]" />
               </IconButton>
-            ) : !code && (
-              <IconButton label={showsPaper ? "Print or save as PDF" : "Switch to Preview to print"} onClick={print} disabled={!showsPaper}>
-                <Printer className="size-[17px]" />
-              </IconButton>
+            ) : (
+              !code && (
+                <IconButton
+                  label={showsPaper ? "Print or save as PDF" : "Switch to Preview to print"}
+                  onClick={print}
+                  disabled={!showsPaper}
+                >
+                  <Printer className="size-[17px]" />
+                </IconButton>
+              )
             )}
             <Menu label="Download" placement="bottom-end" items={downloads}>
               {({ open, triggerProps }) => (
@@ -413,7 +636,12 @@ function PanelBody({
           </>
         )}
         {ready && compact && (
-          <Menu label={`Actions for ${artifact.title}`} sheetTitle={artifact.title} items={menuItems} onOpenChange={(open) => open && commit()}>
+          <Menu
+            label={`Actions for ${artifact.title}`}
+            sheetTitle={artifact.title}
+            items={menuItems}
+            onOpenChange={(open) => open && commit()}
+          >
             {({ open, triggerProps }) => (
               <button
                 {...triggerProps}
@@ -434,50 +662,7 @@ function PanelBody({
         </IconButton>
       </div>
 
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        {!ready ? (
-          <div className="absolute inset-0">
-            <WritingSkeleton label={writing} />
-          </div>
-        ) : showsPaper ? (
-          // An earlier version sits in the same frame as the current one, so switching doesn't move the page.
-          <div className="absolute inset-0">
-            {files ? (
-              <RunningSite key={run} title={shownVersion ? `${artifact.title}, v${shownVersion.number}` : artifact.title} document={document} />
-            ) : slides ? (
-              <SlideDeck
-                title={shownVersion ? `${artifact.title}, v${shownVersion.number}` : artifact.title}
-                source={content}
-                frameRef={frameRef}
-                slide={slide}
-                onSlide={setSlide}
-              />
-            ) : (
-              <DocumentPaper title={shownVersion ? `${artifact.title}, v${shownVersion.number}` : artifact.title} document={document} frameRef={frameRef} note={note} />
-            )}
-          </div>
-        ) : fileTab ? (
-          <NumberedTextArea
-            key={`${fileTab.value}:${shownVersion?.number ?? "draft"}`}
-            label={`${fileTab.value} of ${artifact.title}${shownVersion ? `, v${shownVersion.number}` : ""}`}
-            value={files[fileTab.value]}
-            spellCheck={false}
-            readOnly={!!shownVersion}
-            language={fileTab.language}
-            onChange={(text) => onEdits({ ...edits, draft: withSiteFile(edits.draft, fileTab.value, text) })}
-          />
-        ) : (
-          <NumberedTextArea
-            key={shownVersion?.number ?? "draft"}
-            label={`${format} of ${artifact.title}${shownVersion ? `, v${shownVersion.number}` : ""}`}
-            value={content}
-            spellCheck={note}
-            readOnly={!!shownVersion}
-            language={language}
-            onChange={(draft) => onEdits({ ...edits, draft })}
-          />
-        )}
-      </div>
+      <div className="relative flex min-h-0 flex-1 flex-col">{stage}</div>
     </div>
   );
 }
@@ -500,17 +685,22 @@ export function ArtifactPanel({
   const [width, setWidth] = React.useState(DEFAULT);
   const [dragging, setDragging] = React.useState(false);
   const [expanded, setExpanded] = React.useState(false);
-  // Held here, not in the body, so closing the panel keeps them.
   const [edits, setEdits] = React.useState<Record<string, Edits>>({});
-  // The desktop panel and phone sheet remount on rotation; the presentation must not.
   const [slideSession, setSlideSession] = React.useState<SlideSession | null>(null);
   const viewKey = artifact ? `${artifact.id}:${artifact.openAt ?? "latest"}` : "";
   const activeSession = slideSession?.key === viewKey ? slideSession : null;
   const changeSlide = React.useCallback((slide: number) => {
     if (!viewKey) return;
-    setSlideSession((current) => ({ key: viewKey, slide, source: current?.key === viewKey ? current.source : null }));
+    setSlideSession((current) => ({
+      key: viewKey,
+      slide,
+      source: current?.key === viewKey ? current.source : null,
+    }));
   }, [viewKey]);
-  const stopPresenting = React.useCallback(() => setSlideSession((current) => current && { ...current, source: null }), []);
+  const stopPresenting = React.useCallback(
+    () => setSlideSession((current) => current && { ...current, source: null }),
+    [],
+  );
   const desktop = useDesktop();
 
   React.useEffect(() => {
@@ -522,7 +712,9 @@ export function ArtifactPanel({
 
   React.useEffect(() => {
     if (!artifact) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && onClose();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) onClose();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [artifact, onClose]);
@@ -535,33 +727,35 @@ export function ArtifactPanel({
     }
   }, [open]);
 
-  const commit = (w: number) => {
-    const clamped = Math.min(Math.max(w, MIN), maxWidth());
+  const commit = (nextWidth: number) => {
+    const clamped = Math.min(Math.max(nextWidth, MIN), maxWidth());
     setWidth(clamped);
     try {
       localStorage.setItem(WIDTH_KEY, String(clamped));
     } catch {}
   };
 
-  const startDrag = (e: React.PointerEvent<HTMLDivElement>) => {
-    // Without this the drag also selects chat text, and the browser cancels the pointer to drag that selection.
-    e.preventDefault();
-    const startX = e.clientX;
-    const startW = width;
-    const handle = e.currentTarget;
-    handle.setPointerCapture(e.pointerId);
+  const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    // Without this the drag also selects chat text, and the browser cancels the pointer to drag that
+    // selection.
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = width;
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
     setDragging(true);
-    let next = startW;
-    const move = (m: PointerEvent) => {
-      next = Math.min(Math.max(startW + (startX - m.clientX), MIN), maxWidth());
-      setWidth(next);
+    let nextWidth = startWidth;
+    const move = (moveEvent: PointerEvent) => {
+      nextWidth = Math.min(Math.max(startWidth + (startX - moveEvent.clientX), MIN), maxWidth());
+      setWidth(nextWidth);
     };
-    // Fires after pointerup and pointercancel alike; a cancelled drag sends no pointerup and would leave the page unclickable.
+    // Fires after pointerup and pointercancel alike; a cancelled drag sends no pointerup and would leave the
+    // page unclickable.
     const end = () => {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("lostpointercapture", end);
       setDragging(false);
-      commit(next);
+      commit(nextWidth);
     };
     handle.addEventListener("pointermove", move);
     handle.addEventListener("lostpointercapture", end);
@@ -574,7 +768,12 @@ export function ArtifactPanel({
     presentation: {
       slide: activeSession?.slide ?? 0,
       onSlide: changeSlide,
-      onPresent: (source: string) => setSlideSession({ key: viewKey, slide: activeSession?.slide ?? 0, source }),
+      onPresent: (source: string) =>
+        setSlideSession({
+          key: viewKey,
+          slide: activeSession?.slide ?? 0,
+          source,
+        }),
     },
     onClose,
     onDownloadHtml,
@@ -594,7 +793,6 @@ export function ArtifactPanel({
             key="artifact"
             aria-label="Artifact"
             initial={{ width: 0 }}
-            // 100% rather than a measured width, so it follows the sliding sidebar in the same frame.
             animate={{ width: expanded ? "100%" : width }}
             exit={{ width: 0 }}
             transition={reduce || dragging ? { duration: 0 } : { type: "spring", bounce: 0, duration: 0.45 }}
@@ -611,22 +809,32 @@ export function ArtifactPanel({
                 title="Drag to resize · double-click to reset"
                 onPointerDown={startDrag}
                 onDoubleClick={() => commit(DEFAULT)}
-                onKeyDown={(e) => {
-                  if (e.key === "ArrowLeft") commit(width + 32);
-                  if (e.key === "ArrowRight") commit(width - 32);
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowLeft") commit(width + 32);
+                  if (event.key === "ArrowRight") commit(width - 32);
                 }}
                 className="group absolute inset-y-0 left-0 z-10 w-2 -translate-x-1 cursor-col-resize touch-none"
               >
                 <span
                   className={cx(
                     "absolute inset-y-0 left-1 w-px transition-[background-color,width] duration-150",
-                    dragging ? "w-0.5 bg-fg/40" : "group-hover:w-0.5 group-hover:bg-fg/25 group-focus-visible:bg-fg/40",
+                    dragging
+                      ? "w-0.5 bg-fg/40"
+                      : "group-hover:w-0.5 group-hover:bg-fg/25 group-focus-visible:bg-fg/40",
                   )}
                 />
               </div>
             )}
-            <div className={cx("h-full", dragging && "pointer-events-none select-none")} style={{ width: expanded ? "100%" : width }}>
-              <PanelBody key={`${common.artifact.id}:${common.artifact.openAt}`} {...common} expanded={expanded} onToggleExpand={() => setExpanded((x) => !x)} />
+            <div
+              className={cx("h-full", dragging && "pointer-events-none select-none")}
+              style={{ width: expanded ? "100%" : width }}
+            >
+              <PanelBody
+                key={`${common.artifact.id}:${common.artifact.openAt}`}
+                {...common}
+                expanded={expanded}
+                onToggleExpand={() => setExpanded((wasExpanded) => !wasExpanded)}
+              />
             </div>
           </motion.aside>
         )}
@@ -641,7 +849,11 @@ export function ArtifactPanel({
             aria-label={common.artifact.title}
             initial={reduce ? { opacity: 0 } : { y: "100%" }}
             animate={reduce ? { opacity: 1 } : { y: 0 }}
-            exit={reduce ? { opacity: 0 } : { y: "100%", transition: { type: "spring", bounce: 0, duration: 0.3 } }}
+            exit={
+              reduce
+                ? { opacity: 0 }
+                : { y: "100%", transition: { type: "spring", bounce: 0, duration: 0.3 } }
+            }
             transition={{ type: "spring", bounce: 0, duration: 0.45 }}
             className="fixed inset-0 z-50 overflow-hidden pt-[env(safe-area-inset-top)]"
           >

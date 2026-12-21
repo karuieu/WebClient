@@ -1,8 +1,4 @@
 export class HttpError extends Error {
-  /**
-   * A failed API response that keeps its status, so the UI can tell an expired session from other failures.
-   * `code` and `resetAt` come from the server's error body, which names a reached limit and when it resets.
-   */
   readonly status: number;
   readonly code?: string;
   readonly resetAt?: string;
@@ -25,10 +21,13 @@ export function statusOf(error: unknown): number | undefined {
   return typeof status === "number" ? status : undefined;
 }
 
-// The answer's signature didn't check out against the attested model, so whoever relayed it may have written it.
+// The answer's signature didn't check out against the attested model, so whoever relayed it may have written
+// it.
 export class UnverifiedAnswerError extends Error {
   constructor() {
-    super("Karui couldn't verify that this answer came from the attested model, so it was discarded. Try again.");
+    super(
+      "Karui couldn't verify that this answer came from the attested model, so it was discarded. Try again.",
+    );
     this.name = "UnverifiedAnswerError";
   }
 }

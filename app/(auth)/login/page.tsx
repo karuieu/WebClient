@@ -70,7 +70,13 @@ export default function LoginPage(): React.JSX.Element | null {
   if (redirecting) return null;
 
   if (controls?.login_enabled === false) {
-    return <StatusView state="error" title="Karui is paused." text="Sign-in is temporarily unavailable. Please try again later." />;
+    return (
+      <StatusView
+        state="error"
+        title="Karui is paused."
+        text="Sign-in is temporarily unavailable. Please try again later."
+      />
+    );
   }
 
   if (challenge) {
@@ -91,11 +97,11 @@ export default function LoginPage(): React.JSX.Element | null {
         }}
         onSubmit={() => void submitCode(code)}
         onResendEmail={() => void sendEmailCode()}
-        onModeChange={(m) => {
-          setMode(m);
+        onModeChange={(nextMode) => {
+          setMode(nextMode);
           setCode("");
           setError("");
-          if (m === "email") void sendEmailCode();
+          if (nextMode === "email") void sendEmailCode();
         }}
         onBack={() => {
           setChallenge(null);

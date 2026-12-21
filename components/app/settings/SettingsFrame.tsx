@@ -7,9 +7,28 @@ import { ArrowLeft, ChevronRight, X } from "@/components/kit/icons";
 import { cx } from "@/lib/ui/cx";
 import { useMounted } from "@/components/kit/useMounted";
 
-export type FrameTab<T extends string> = { id: T; label: string; icon: React.ReactNode; group?: string; danger?: boolean };
+export type FrameTab<T extends string> = {
+  id: T;
+  label: string;
+  icon: React.ReactNode;
+  group?: string;
+  danger?: boolean;
+};
 
-const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), textarea, select, [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]), textarea, select, [tabindex]:not([tabindex="-1"])';
+
+type SettingsFrameProps<T extends string> = {
+  open: boolean;
+  title: string;
+  label?: string;
+  tabs: readonly FrameTab<T>[];
+  tab: T;
+  onTab: (t: T) => void;
+  onClose: () => void;
+  sections: Record<T, React.ReactNode>;
+  badges?: Partial<Record<T, string>>;
+};
 
 export function SettingsFrame<T extends string>({
   open,
@@ -21,18 +40,7 @@ export function SettingsFrame<T extends string>({
   onClose,
   sections,
   badges,
-}: {
-  open: boolean;
-
-  title: string;
-  label?: string;
-  tabs: readonly FrameTab<T>[];
-  tab: T;
-  onTab: (t: T) => void;
-  onClose: () => void;
-  sections: Record<T, React.ReactNode>;
-  badges?: Partial<Record<T, string>>;
-}): React.ReactPortal | null {
+}: SettingsFrameProps<T>): React.ReactPortal | null {
   const reduce = useReducedMotion();
   const mounted = useMounted();
   const pillId = React.useId();
@@ -40,30 +48,31 @@ export function SettingsFrame<T extends string>({
   const contentRef = React.useRef<HTMLDivElement>(null);
   const returnFocus = React.useRef<HTMLElement | null>(null);
   const [mobileContent, setMobileContent] = React.useState(false);
-  // The frame stays mounted while closed, so on a phone each opening has to start from the list again.
   const [wasOpen, setWasOpen] = React.useState(open);
+
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) setMobileContent(false);
   }
-  const current = tabs.find((t) => t.id === tab) ?? tabs[0];
+
+  const current = tabs.find((item) => item.id === tab) ?? tabs[0];
 
   const groups: { title: string; tabs: FrameTab<T>[] }[] = [];
-  for (const t of tabs) {
-    const name = t.group ?? title;
+  for (const item of tabs) {
+    const name = item.group ?? title;
     const last = groups[groups.length - 1];
-    if (last?.title === name) last.tabs.push(t);
-    else groups.push({ title: name, tabs: [t] });
+    if (last?.title === name) last.tabs.push(item);
+    else groups.push({ title: name, tabs: [item] });
   }
 
   React.useEffect(() => {
     if (!open) return;
     returnFocus.current = document.activeElement as HTMLElement | null;
-    const prev = document.body.style.overflow;
+    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     requestAnimationFrame(() => panelRef.current?.querySelector<HTMLElement>("[aria-current=page]")?.focus());
     return () => {
-      document.body.style.overflow = prev;
+      document.body.style.overflow = previousOverflow;
       returnFocus.current?.focus?.();
     };
   }, [open]);
@@ -72,8 +81,8 @@ export function SettingsFrame<T extends string>({
     contentRef.current?.scrollTo({ top: 0 });
   }, [tab]);
 
-  const select = (t: T) => {
-    onTab(t);
+  const selectTab = (nextTab: T) => {
+    onTab(nextTab);
     setMobileContent(true);
   };
 
@@ -84,29 +93,33 @@ export function SettingsFrame<T extends string>({
       return;
     }
     if (e.key !== "Tab") return;
-    const els = Array.from(panelRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter((el) => el.offsetParent !== null);
-    if (!els.length) return;
-    if (e.shiftKey && document.activeElement === els[0]) {
+
+    const focusable = Array.from(panelRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter((el) =>
+      el.offsetParent !== null
+    );
+    if (!focusable.length) return;
+
+    if (e.shiftKey && document.activeElement === focusable[0]) {
       e.preventDefault();
-      els[els.length - 1].focus();
-    } else if (!e.shiftKey && document.activeElement === els[els.length - 1]) {
+      focusable[focusable.length - 1].focus();
+    } else if (!e.shiftKey && document.activeElement === focusable[focusable.length - 1]) {
       e.preventDefault();
-      els[0].focus();
+      focusable[0].focus();
     }
   };
 
-  const renderTab = (t: FrameTab<T>) => {
-    const active = t.id === tab;
+  const renderTab = (item: FrameTab<T>) => {
+    const active = item.id === tab;
     return (
-      <li key={t.id}>
+      <li key={item.id}>
         <button
           type="button"
-          onClick={() => select(t.id)}
+          onClick={() => selectTab(item.id)}
           aria-current={active ? "page" : undefined}
           className={cx(
             "relative flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-[14px] tracking-[-0.01em] transition-colors duration-150 sm:h-9 sm:text-[13.5px]",
             active ? "text-fg" : "text-muted hover:bg-surface-2/70 hover:text-fg",
-            t.danger && !active && "hover:text-danger",
+            item.danger && !active && "hover:text-danger",
           )}
         >
           {active && (
@@ -116,11 +129,11 @@ export function SettingsFrame<T extends string>({
               className="absolute inset-0 hidden rounded-xl bg-elevated shadow-soft ring-1 ring-line sm:block"
             />
           )}
-          <span className="relative">{t.icon}</span>
-          <span className="relative flex-1">{t.label}</span>
-          {badges?.[t.id] && (
+          <span className="relative">{item.icon}</span>
+          <span className="relative flex-1">{item.label}</span>
+          {badges?.[item.id] && (
             <span className="relative rounded-full border border-line-strong px-1.5 py-[3px] font-mono text-[10px] leading-none text-muted">
-              {badges[t.id]}
+              {badges[item.id]}
             </span>
           )}
           <ChevronRight className="relative size-3.5 text-subtle sm:hidden" />
@@ -134,7 +147,10 @@ export function SettingsFrame<T extends string>({
   return createPortal(
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[75] flex items-center justify-center font-sans text-fg sm:p-6" onKeyDown={onKeyDown}>
+        <div
+          className="fixed inset-0 z-[75] flex items-center justify-center font-sans text-fg sm:p-6"
+          onKeyDown={onKeyDown}
+        >
           <motion.div
             key="scrim"
             aria-hidden="true"
@@ -152,7 +168,9 @@ export function SettingsFrame<T extends string>({
             aria-label={label}
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: 20, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.99, transition: { duration: 0.16 } }}
+            exit={reduce
+              ? { opacity: 0 }
+              : { opacity: 0, y: 10, scale: 0.99, transition: { duration: 0.16 } }}
             transition={{ type: "spring", bounce: 0, duration: 0.4 }}
             className="relative flex h-dvh w-full overflow-hidden bg-bg shadow-soft sm:h-[min(46rem,calc(100dvh-3rem))] sm:max-w-[62rem] sm:rounded-[24px] sm:border sm:border-line"
           >
@@ -165,7 +183,12 @@ export function SettingsFrame<T extends string>({
             >
               {groups.map((g, i) => (
                 <React.Fragment key={g.title}>
-                  <div className={cx("flex h-16 shrink-0 items-center justify-between gap-2 px-5 sm:px-6", i > 0 && "mt-4")}>
+                  <div
+                    className={cx(
+                      "flex h-16 shrink-0 items-center justify-between gap-2 px-5 sm:px-6",
+                      i > 0 && "mt-4",
+                    )}
+                  >
                     <h2 className="text-heading truncate">{g.title}</h2>
                     {i === 0 && (
                       <button
@@ -178,7 +201,12 @@ export function SettingsFrame<T extends string>({
                       </button>
                     )}
                   </div>
-                  <ul className={cx("flex flex-col gap-0.5 px-3", i === groups.length - 1 && "pb-[max(1rem,env(safe-area-inset-bottom))]")}>
+                  <ul
+                    className={cx(
+                      "flex flex-col gap-0.5 px-3",
+                      i === groups.length - 1 && "pb-[max(1rem,env(safe-area-inset-bottom))]",
+                    )}
+                  >
                     {g.tabs.map(renderTab)}
                   </ul>
                 </React.Fragment>

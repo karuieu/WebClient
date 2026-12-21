@@ -4,77 +4,94 @@ import * as React from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ButtonLink } from "@/components/kit/Button";
-import { Check, Ellipsis, Folder, FolderInput, Pencil, Plus, Search, Star, Trash, X } from "@/components/kit/icons";
+import {
+  Check,
+  Ellipsis,
+  Folder,
+  FolderInput,
+  Pencil,
+  Plus,
+  Search,
+  Star,
+  Trash,
+  X,
+} from "@/components/kit/icons";
 import { Menu, type MenuItem } from "@/components/kit/Menu";
 import { cx } from "@/lib/ui/cx";
 import { useNow } from "@/components/kit/useMounted";
-import { Enter, cascade } from "@/components/kit/Enter";
+import { cascade, Enter } from "@/components/kit/Enter";
 import { Tooltip } from "@/components/kit/Tooltip";
 
-export type ChatsListItem = { id: string; title: string; starred: boolean; projectName?: string | null; updatedAt: string };
+export type ChatsListItem = {
+  id: string;
+  title: string;
+  starred: boolean;
+  projectName?: string | null;
+  updatedAt: string;
+};
 
 const spring = { type: "spring", bounce: 0, duration: 0.35 } as const;
 
-function dayDiff(d: Date, now: Date) {
-  const a = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const b = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  return Math.round((a - b) / 86_400_000);
+function dayDiff(date: Date, now: Date): number {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const day = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  return Math.round((today - day) / 86_400_000);
 }
 
 export function stamp(iso: string, now: Date): string {
-  const d = new Date(iso);
-  const days = dayDiff(d, now);
-  const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const date = new Date(iso);
+  const days = dayDiff(date, now);
+  const time = date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   if (days === 0) {
-    const mins = Math.floor((now.getTime() - d.getTime()) / 60000);
+    const mins = Math.floor((now.getTime() - date.getTime()) / 60000);
     if (mins < 1) return "just now";
     if (mins < 60) return `${mins} min ago`;
     return `${Math.floor(mins / 60)} h ago`;
   }
   if (days === 1) return time;
-  if (days < 7) return `${d.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  if (days < 7) return `${date.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
 export function exactStamp(iso: string, now: Date): string {
-  const d = new Date(iso);
-  const days = dayDiff(d, now);
-  const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const date = new Date(iso);
+  const days = dayDiff(date, now);
+  const time = date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   if (days === 0) return `Today ${time}`;
   if (days === 1) return `Yesterday ${time}`;
-  if (days < 7) return `${d.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
-  return `${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${time}`;
+  if (days < 7) return `${date.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
+  return `${date.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${time}`;
 }
 
 export function standaloneStamp(iso: string, now: Date): string {
-  const d = new Date(iso);
-  const days = dayDiff(d, now);
+  const date = new Date(iso);
+  const days = dayDiff(date, now);
   if (days === 0) return stamp(iso, now);
   if (days === 1) return "yesterday";
-  if (days < 7) return d.toLocaleDateString(undefined, { weekday: "long" });
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  if (days < 7) return date.toLocaleDateString(undefined, { weekday: "long" });
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
 export function groupOf(iso: string, now: Date): string {
-  const d = new Date(iso);
-  const days = dayDiff(d, now);
+  const date = new Date(iso);
+  const days = dayDiff(date, now);
   if (days === 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days < 7) return "Previous 7 days";
   if (days < 30) return "Previous 30 days";
-  return d.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  return date.toLocaleDateString(undefined, { month: "long", year: "numeric" });
 }
 
-function Highlight({ text, query }: { text: string; query: string }) {
-  const q = query.trim();
-  if (!q) return <>{text}</>;
-  const i = text.toLowerCase().indexOf(q.toLowerCase());
-  if (i < 0) return <>{text}</>;
+function Highlight({ text, query }: { text: string; query: string }): React.JSX.Element {
+  const term = query.trim();
+  if (!term) return <>{text}</>;
+  const index = text.toLowerCase().indexOf(term.toLowerCase());
+  if (index < 0) return <>{text}</>;
   return (
     <>
-      {text.slice(0, i)}
-      <mark className="rounded-[4px] bg-surface-2 px-0.5 text-fg">{text.slice(i, i + q.length)}</mark>
-      {text.slice(i + q.length)}
+      {text.slice(0, index)}
+      <mark className="rounded-[4px] bg-surface-2 px-0.5 text-fg">{text.slice(index, index + term.length)}</mark>
+      {text.slice(index + term.length)}
     </>
   );
 }
@@ -88,9 +105,27 @@ export function SelectDot({ checked }: { checked: boolean }): React.JSX.Element 
         checked ? "border-inverse bg-inverse text-on-inverse" : "border-line-strong",
       )}
     >
-      <Check className={cx("size-3 transition-[opacity,transform] duration-150", checked ? "scale-100 opacity-100" : "scale-50 opacity-0")} />
+      <Check
+        className={cx(
+          "size-3 transition-[opacity,transform] duration-150",
+          checked ? "scale-100 opacity-100" : "scale-50 opacity-0",
+        )}
+      />
     </span>
   );
+}
+
+interface ChatListRowProps {
+  chat: ChatsListItem;
+  query?: string;
+  now: Date | null;
+  selecting?: boolean;
+  selected?: boolean;
+  onToggle?: () => void;
+  menuItems: (startRename: () => void) => MenuItem[];
+  onRename: (title: string) => void;
+  standalone?: boolean;
+  enterDelay?: number;
 }
 
 function ChatListRow({
@@ -104,18 +139,7 @@ function ChatListRow({
   onRename,
   standalone,
   enterDelay,
-}: {
-  chat: ChatsListItem;
-  query?: string;
-  now: Date | null;
-  selecting?: boolean;
-  selected?: boolean;
-  onToggle?: () => void;
-  menuItems: (startRename: () => void) => MenuItem[];
-  onRename: (title: string) => void;
-  standalone?: boolean;
-  enterDelay?: number;
-}): React.JSX.Element {
+}: ChatListRowProps): React.JSX.Element {
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [editing, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState(chat.title);
@@ -126,9 +150,9 @@ function ChatListRow({
   }, [editing]);
 
   const commit = () => {
-    const t = draft.trim();
+    const nextTitle = draft.trim();
     setEditing(false);
-    if (t && t !== chat.title) onRename(t);
+    if (nextTitle && nextTitle !== chat.title) onRename(nextTitle);
     else setDraft(chat.title);
   };
 
@@ -137,9 +161,11 @@ function ChatListRow({
     setEditing(true);
   });
 
+  let stampText = "\u00a0";
+  if (now) stampText = standalone ? standaloneStamp(chat.updatedAt, now) : stamp(chat.updatedAt, now);
   const meta = (
     <span className="mt-1 flex items-center gap-2 font-mono text-[11.5px] text-muted">
-      <span className="min-w-12">{now ? (standalone ? standaloneStamp(chat.updatedAt, now) : stamp(chat.updatedAt, now)) : "\u00a0"}</span>
+      <span className="min-w-12">{stampText}</span>
       {chat.projectName && (
         <>
           <span aria-hidden="true">·</span>
@@ -182,68 +208,90 @@ function ChatListRow({
 
   const rowClass = cx(
     "relative flex min-h-[4.25rem] w-full items-center rounded-2xl px-4 py-3 text-left transition-colors duration-150",
-    selected ? "bg-surface" : menuOpen ? "bg-surface" : "hover:bg-surface",
+    selected || menuOpen ? "bg-surface" : "hover:bg-surface",
   );
 
-  const row = (
-    <li className="group/row relative">
-      {editing ? (
-        <div className="flex min-h-[4.25rem] items-center rounded-2xl bg-surface px-4">
-          <input
-            ref={inputRef}
-            data-focus="within"
-            aria-label="Chat title"
-            value={draft}
-            maxLength={120}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={commit}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") commit();
-              if (e.key === "Escape") {
-                setDraft(chat.title);
-                setEditing(false);
-              }
-            }}
-            className="h-10 w-full rounded-xl bg-elevated px-3 text-[15px] tracking-[-0.01em] outline-none ring-1 ring-line-strong"
-          />
-        </div>
-      ) : selecting ? (
-        <button type="button" role="checkbox" aria-checked={selected} onClick={onToggle} className={cx(rowClass, "cursor-pointer")}>
+  let content: React.ReactNode;
+  if (editing) {
+    content = (
+      <div className="flex min-h-[4.25rem] items-center rounded-2xl bg-surface px-4">
+        <input
+          ref={inputRef}
+          data-focus="within"
+          aria-label="Chat title"
+          value={draft}
+          maxLength={120}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") commit();
+            if (event.key === "Escape") {
+              setDraft(chat.title);
+              setEditing(false);
+            }
+          }}
+          className="h-10 w-full rounded-xl bg-elevated px-3 text-[15px] tracking-[-0.01em] outline-none ring-1 ring-line-strong"
+        />
+      </div>
+    );
+  } else if (selecting) {
+    content = (
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={selected}
+        onClick={onToggle}
+        className={cx(rowClass, "cursor-pointer")}
+      >
+        {body}
+      </button>
+    );
+  } else {
+    content = (
+      <>
+        <Link href={`/chat/${chat.id}`} className={cx(rowClass, "pr-14")}>
           {body}
-        </button>
-      ) : (
-        <>
-          <Link href={`/chat/${chat.id}`} className={cx(rowClass, "pr-14")}>
-            {body}
-          </Link>
-          <Menu label={`Actions for ${chat.title}`} items={items} onOpenChange={setMenuOpen} className="absolute right-3 top-1/2 -translate-y-1/2">
-            {({ open, triggerProps }) => (
-              <button
-                {...triggerProps}
-                aria-label={`Actions for ${chat.title}`}
-                className={cx(
-                  "grid size-8 cursor-pointer place-items-center rounded-full text-muted transition-[opacity,background-color,color] duration-150 hover:bg-surface-2 hover:text-fg",
-                  open
-                    ? "bg-surface-2 text-fg"
-                    : "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/row:opacity-100 [@media(hover:hover)]:group-hover/row:opacity-100",
-                )}
-              >
-                <Ellipsis />
-              </button>
-            )}
-          </Menu>
-        </>
-      )}
-    </li>
-  );
+        </Link>
+        <Menu
+          label={`Actions for ${chat.title}`}
+          items={items}
+          onOpenChange={setMenuOpen}
+          className="absolute right-3 top-1/2 -translate-y-1/2"
+        >
+          {({ open, triggerProps }) => (
+            <button
+              {...triggerProps}
+              aria-label={`Actions for ${chat.title}`}
+              className={cx(
+                "grid size-8 cursor-pointer place-items-center rounded-full text-muted transition-[opacity,background-color,color] duration-150 hover:bg-surface-2 hover:text-fg",
+                open ? "bg-surface-2 text-fg" : "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/row:opacity-100 [@media(hover:hover)]:group-hover/row:opacity-100",
+              )}
+            >
+              <Ellipsis />
+            </button>
+          )}
+        </Menu>
+      </>
+    );
+  }
 
-  return enterDelay === undefined ? (
-    row
-  ) : (
+  const row = <li className="group/row relative">{content}</li>;
+
+  if (enterDelay === undefined) return row;
+  return (
     <Enter delay={enterDelay} offset={8} blur={false}>
       {row}
     </Enter>
   );
+}
+
+interface SearchFieldProps {
+  ref?: React.Ref<HTMLInputElement>;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  label: string;
+  shortcut?: string;
 }
 
 export function SearchField({
@@ -253,14 +301,7 @@ export function SearchField({
   placeholder,
   label,
   shortcut,
-}: {
-  ref?: React.Ref<HTMLInputElement>;
-  value: string;
-  onChange: (v: string) => void;
-  placeholder: string;
-  label: string;
-  shortcut?: string;
-}): React.JSX.Element {
+}: SearchFieldProps): React.JSX.Element {
   return (
     <label className="flex h-11 min-w-0 flex-1 items-center gap-2.5 rounded-full border border-line-strong bg-elevated pl-4 pr-2 transition-[border-color] duration-150 focus-within:border-fg/30">
       <Search className="size-4 text-muted" />
@@ -270,7 +311,7 @@ export function SearchField({
         data-focus="within"
         type="search"
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         className="h-full min-w-0 flex-1 bg-transparent text-[15px] tracking-[-0.01em] outline-none placeholder:text-subtle [&::-webkit-search-cancel-button]:hidden"
       />
@@ -284,7 +325,11 @@ export function SearchField({
           <X className="size-3.5" />
         </button>
       ) : (
-        shortcut && <kbd className="mr-1 hidden rounded-md border border-line px-1.5 font-mono text-[11px] text-muted sm:block">{shortcut}</kbd>
+        shortcut && (
+          <kbd className="mr-1 hidden rounded-md border border-line px-1.5 font-mono text-[11px] text-muted sm:block">
+            {shortcut}
+          </kbd>
+        )
       )}
     </label>
   );
@@ -306,7 +351,16 @@ export type ChatsViewProps = {
   };
 };
 
-export function ChatsView({ chats, total, loading, query, onQueryChange, hasMore, onShowMore, actions }: ChatsViewProps): React.JSX.Element {
+export function ChatsView({
+  chats,
+  total,
+  loading,
+  query,
+  onQueryChange,
+  hasMore,
+  onShowMore,
+  actions,
+}: ChatsViewProps): React.JSX.Element {
   const reduce = useReducedMotion();
   const [selecting, setSelecting] = React.useState(false);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
@@ -319,21 +373,21 @@ export function ChatsView({ chats, total, loading, query, onQueryChange, hasMore
   };
 
   React.useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const typing = (e.target as HTMLElement)?.closest?.("input, textarea, [contenteditable]");
-      if (e.key === "/" && !typing && searchRef.current) {
-        e.preventDefault();
-        searchRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      const typing = (event.target as HTMLElement)?.closest?.("input, textarea, [contenteditable]");
+      if (event.key === "/" && !typing && searchRef.current) {
+        event.preventDefault();
+        searchRef.current.focus();
       }
-      if (e.key === "Escape" && selecting && !typing) exitSelect();
+      if (event.key === "Escape" && selecting && !typing) exitSelect();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
   const toggle = (id: string) =>
-    setSelected((s) => {
-      const next = new Set(s);
+    setSelected((selectedIds) => {
+      const next = new Set(selectedIds);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
@@ -341,9 +395,9 @@ export function ChatsView({ chats, total, loading, query, onQueryChange, hasMore
 
   const groups = React.useMemo(() => {
     const map = new Map<string, ChatsListItem[]>();
-    for (const c of chats) {
-      const g = now ? groupOf(c.updatedAt, now) : "\u00a0";
-      map.set(g, [...(map.get(g) ?? []), c]);
+    for (const chat of chats) {
+      const group = now ? groupOf(chat.updatedAt, now) : "\u00a0";
+      map.set(group, [...(map.get(group) ?? []), chat]);
     }
     return [...map.entries()];
   }, [chats, now]);
@@ -356,6 +410,113 @@ export function ChatsView({ chats, total, loading, query, onQueryChange, hasMore
 
   const picked = chats.filter((c) => selected.has(c.id));
   const allSelected = chats.length > 0 && picked.length === chats.length;
+  const listClass = !loading && total === 0 && !query ? "mt-8" : "mt-10";
+
+  let content: React.ReactNode;
+  if (loading) {
+    content = (
+      <ul aria-label="Loading chats" className="flex flex-col gap-1">
+        {[62, 78, 54, 70, 66].map((width, index) => (
+          <li key={index} className="flex min-h-[4.25rem] flex-col justify-center gap-2 px-4">
+            <span className="h-3 animate-pulse rounded-full bg-surface-2" style={{ width: `${width}%` }} />
+            <span className="h-2 w-24 animate-pulse rounded-full bg-surface-2" />
+          </li>
+        ))}
+      </ul>
+    );
+  } else if (!chats.length) {
+    content = (
+      <div className="rounded-3xl border border-line px-6 py-16 text-center">
+        {query ? (
+          <>
+            <p className="text-[15px] font-medium tracking-[-0.01em]">Nothing matches “{query}”.</p>
+            <p className="mt-1.5 text-[14px] text-muted">Only titles are searched.</p>
+          </>
+        ) : (
+          <>
+            <p className="text-[15px] font-medium tracking-[-0.01em]">No chats yet.</p>
+            <p className="mt-1.5 text-[14px] text-muted">Your chats will live here, encrypted.</p>
+          </>
+        )}
+      </div>
+    );
+  } else {
+    content = (
+      <>
+        {selecting && (
+          <div className="mb-3 flex items-center justify-between px-4">
+            <span className="font-mono text-[12px] text-muted" aria-live="polite">
+              {picked.length ? `${picked.length} selected` : "Tap chats to select them"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelected(allSelected ? new Set() : new Set(chats.map((c) => c.id)))}
+              className="cursor-pointer text-[13px] font-medium text-fg/80 hover:text-fg"
+            >
+              {allSelected ? "Deselect all" : "Select all"}
+            </button>
+          </div>
+        )}
+        {groups.map(([group, groupChats]) => (
+          <section key={group} className="mb-8">
+            <Enter
+              delay={first.current ? cascade(order.get(groupChats[0].id) ?? 0) : 0}
+              offset={8}
+              blur={false}
+            >
+              <h2 className="text-label mb-2 px-4 text-fg/80">{group}</h2>
+            </Enter>
+            <ul className="flex flex-col gap-0.5">
+              {groupChats.map((chat) => (
+                <ChatListRow
+                  key={chat.id}
+                  enterDelay={first.current ? cascade(order.get(chat.id) ?? 0) : 0}
+                  chat={chat}
+                  query={query}
+                  now={now}
+                  selecting={selecting}
+                  selected={selected.has(chat.id)}
+                  onToggle={() => toggle(chat.id)}
+                  onRename={(title) => actions.onRename(chat, title)}
+                  menuItems={(rename) => [
+                    {
+                      label: chat.starred ? "Unstar" : "Star",
+                      icon: <Star filled={chat.starred} className="size-3.5" />,
+                      onSelect: () => actions.onStar(chat),
+                    },
+                    { label: "Rename", icon: <Pencil className="size-3.5" />, onSelect: rename },
+                    {
+                      label: "Move to project",
+                      icon: <FolderInput className="size-3.5" />,
+                      onSelect: () => actions.onMove([chat]),
+                    },
+                    { type: "separator" },
+                    {
+                      label: "Delete",
+                      icon: <Trash className="size-3.5" />,
+                      danger: true,
+                      onSelect: () => actions.onDelete([chat]),
+                    },
+                  ]}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
+        {hasMore && onShowMore && (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={onShowMore}
+              className="h-10 cursor-pointer rounded-full px-5 text-[14px] font-medium text-muted ring-1 ring-inset ring-line-strong transition-colors duration-150 hover:bg-surface hover:text-fg"
+            >
+              Show more
+            </button>
+          </div>
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-[60rem] px-4 pb-40 pt-16 sm:px-6 md:pt-20">
@@ -365,7 +526,9 @@ export function ChatsView({ chats, total, loading, query, onQueryChange, hasMore
             <h1 className="text-title">Chats</h1>
           </div>
           <div className="flex items-center gap-2 pb-1.5">
-            {!loading && total > 0 && <span className="mr-2 font-mono text-[12px] text-muted tabular-nums">{total} chats</span>}
+            {!loading && total > 0 && (
+              <span className="mr-2 font-mono text-[12px] text-muted tabular-nums">{total} chats</span>
+            )}
             <Tooltip keys={["Mod", "Shift", "O"]} align="end">
               <ButtonLink href="/new" size="md">
                 <Plus className="size-4" />
@@ -379,10 +542,20 @@ export function ChatsView({ chats, total, loading, query, onQueryChange, hasMore
       {(total > 0 || query) && (
         <Enter delay={60}>
           <div className="mt-10 flex items-center gap-2">
-            <SearchField ref={searchRef} value={query} onChange={onQueryChange} placeholder="Search your chats" label="Search chats" shortcut="/" />
+            <SearchField
+              ref={searchRef}
+              value={query}
+              onChange={onQueryChange}
+              placeholder="Search your chats"
+              label="Search chats"
+              shortcut="/"
+            />
             <button
               type="button"
-              onClick={() => (selecting ? exitSelect() : setSelecting(true))}
+              onClick={() => {
+                if (selecting) exitSelect();
+                else setSelecting(true);
+              }}
               aria-pressed={selecting}
               disabled={!chats.length}
               className={cx(
@@ -396,93 +569,7 @@ export function ChatsView({ chats, total, loading, query, onQueryChange, hasMore
         </Enter>
       )}
 
-      <div className={!loading && total === 0 && !query ? "mt-8" : "mt-10"}>
-        {loading ? (
-          <ul aria-label="Loading chats" className="flex flex-col gap-1">
-            {[62, 78, 54, 70, 66].map((w, i) => (
-              <li key={i} className="flex min-h-[4.25rem] flex-col justify-center gap-2 px-4">
-                <span className="h-3 animate-pulse rounded-full bg-surface-2" style={{ width: `${w}%` }} />
-                <span className="h-2 w-24 animate-pulse rounded-full bg-surface-2" />
-              </li>
-            ))}
-          </ul>
-        ) : !chats.length ? (
-          <div className="rounded-3xl border border-line px-6 py-16 text-center">
-            {query ? (
-              <>
-                <p className="text-[15px] font-medium tracking-[-0.01em]">Nothing matches “{query}”.</p>
-                <p className="mt-1.5 text-[14px] text-muted">Only titles are searched.</p>
-              </>
-            ) : (
-              <>
-                <p className="text-[15px] font-medium tracking-[-0.01em]">No chats yet.</p>
-                <p className="mt-1.5 text-[14px] text-muted">Your chats will live here, encrypted.</p>
-              </>
-            )}
-          </div>
-        ) : (
-          <>
-            {selecting && (
-              <div className="mb-3 flex items-center justify-between px-4">
-                <span className="font-mono text-[12px] text-muted" aria-live="polite">
-                  {picked.length ? `${picked.length} selected` : "Tap chats to select them"}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSelected(allSelected ? new Set() : new Set(chats.map((c) => c.id)))}
-                  className="cursor-pointer text-[13px] font-medium text-fg/80 hover:text-fg"
-                >
-                  {allSelected ? "Deselect all" : "Select all"}
-                </button>
-              </div>
-            )}
-            {groups.map(([group, items]) => (
-              <section key={group} className="mb-8">
-                <Enter delay={first.current ? cascade(order.get(items[0].id) ?? 0) : 0} offset={8} blur={false}>
-                  <h2 className="text-label mb-2 px-4 text-fg/80">{group}</h2>
-                </Enter>
-                <ul className="flex flex-col gap-0.5">
-                  {items.map((c) => (
-                    <ChatListRow
-                      key={c.id}
-                      enterDelay={first.current ? cascade(order.get(c.id) ?? 0) : 0}
-                      chat={c}
-                      query={query}
-                      now={now}
-                      selecting={selecting}
-                      selected={selected.has(c.id)}
-                      onToggle={() => toggle(c.id)}
-                      onRename={(t) => actions.onRename(c, t)}
-                      menuItems={(rename) => [
-                        {
-                          label: c.starred ? "Unstar" : "Star",
-                          icon: <Star filled={c.starred} className="size-3.5" />,
-                          onSelect: () => actions.onStar(c),
-                        },
-                        { label: "Rename", icon: <Pencil className="size-3.5" />, onSelect: rename },
-                        { label: "Move to project", icon: <FolderInput className="size-3.5" />, onSelect: () => actions.onMove([c]) },
-                        { type: "separator" },
-                        { label: "Delete", icon: <Trash className="size-3.5" />, danger: true, onSelect: () => actions.onDelete([c]) },
-                      ]}
-                    />
-                  ))}
-                </ul>
-              </section>
-            ))}
-            {hasMore && onShowMore && (
-              <div className="flex justify-center">
-                <button
-                  type="button"
-                  onClick={onShowMore}
-                  className="h-10 cursor-pointer rounded-full px-5 text-[14px] font-medium text-muted ring-1 ring-inset ring-line-strong transition-colors duration-150 hover:bg-surface hover:text-fg"
-                >
-                  Show more
-                </button>
-              </div>
-            )}
-          </>
-        )}
-      </div>
+      <div className={listClass}>{content}</div>
 
       <AnimatePresence>
         {selecting && picked.length > 0 && (

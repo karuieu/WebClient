@@ -12,18 +12,34 @@ const grammarNames = new Map([
 ]);
 
 const palette = new Map([
-  ["keyword", "keyword"], ["important", "keyword"], ["atrule", "keyword"], ["tag", "keyword"],
-  ["string", "string"], ["char", "string"], ["attr-value", "string"], ["regex", "string"], ["url", "string"],
-  ["number", "number"], ["boolean", "number"], ["constant", "number"],
-  ["function", "function"], ["property", "function"], ["attr-name", "function"],
-  ["builtin", "type"], ["class-name", "type"],
-  ["comment", "comment"], ["prolog", "comment"], ["doctype", "comment"], ["cdata", "comment"],
+  ["keyword", "keyword"],
+  ["important", "keyword"],
+  ["atrule", "keyword"],
+  ["tag", "keyword"],
+  ["string", "string"],
+  ["char", "string"],
+  ["attr-value", "string"],
+  ["regex", "string"],
+  ["url", "string"],
+  ["number", "number"],
+  ["boolean", "number"],
+  ["constant", "number"],
+  ["function", "function"],
+  ["property", "function"],
+  ["attr-name", "function"],
+  ["builtin", "type"],
+  ["class-name", "type"],
+  ["comment", "comment"],
+  ["prolog", "comment"],
+  ["doctype", "comment"],
+  ["cdata", "comment"],
 ]);
 
 type SyntaxNode = ReturnType<typeof refractor.highlight>["children"][number];
+type TokenRange = { start: number; end: number; color: string };
 
-function tokenRanges(code: string, grammar: string): { start: number; end: number; color: string }[] {
-  const ranges: { start: number; end: number; color: string }[] = [];
+function tokenRanges(code: string, grammar: string): TokenRange[] {
+  const ranges: TokenRange[] = [];
   let offset = 0;
   const visit = (node: SyntaxNode, inherited?: string): void => {
     if (node.type === "text") {
@@ -32,7 +48,9 @@ function tokenRanges(code: string, grammar: string): { start: number; end: numbe
       offset = end;
     } else if (node.type === "element") {
       const classes = node.properties.className;
-      const color = Array.isArray(classes) ? classes.map((name) => palette.get(String(name))).find(Boolean) : undefined;
+      const color = Array.isArray(classes)
+        ? classes.map((name) => palette.get(String(name))).find(Boolean)
+        : undefined;
       for (const child of node.children) visit(child, color ?? inherited);
     }
   };

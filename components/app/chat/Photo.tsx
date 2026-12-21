@@ -4,13 +4,14 @@ import * as React from "react";
 import Image from "next/image";
 import { RotateCcw } from "@/components/kit/icons";
 
-/** An image of a message: here already, or loaded once it is needed. `opened` gives it at once when it was loaded before. */
 export type PhotoSource =
   | { name: string; src: string }
   | { name: string; id: string; opened: () => string | undefined; open: () => Promise<string> };
 
-/** A photo that failed stays failed until `retry`. */
-export function usePhoto(photo: PhotoSource, wanted: boolean): { src?: string; failed: boolean; retry: () => void } {
+export function usePhoto(
+  photo: PhotoSource,
+  wanted: boolean,
+): { src?: string; failed: boolean; retry: () => void } {
   const id = "src" in photo ? undefined : photo.id;
   const photoRef = React.useRef(photo);
   photoRef.current = photo;
@@ -24,8 +25,12 @@ export function usePhoto(photo: PhotoSource, wanted: boolean): { src?: string; f
     if (!pending || "src" in source) return;
     let shown = true;
     source.open().then(
-      (data) => shown && setLoaded({ id, src: data }),
-      () => shown && setLoaded({ id, failed: true }),
+      (data) => {
+        if (shown) setLoaded({ id, src: data });
+      },
+      () => {
+        if (shown) setLoaded({ id, failed: true });
+      },
     );
     return () => {
       shown = false;
@@ -46,7 +51,9 @@ export function PhotoTile({ photo, onOpen }: { photo: PhotoSource; onOpen: () =>
   React.useEffect(() => {
     const el = ref.current;
     if (!el || !stored) return;
-    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && setNear(true), {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setNear(true);
+    }, {
       root: el.closest("[data-own-scroll]"),
       rootMargin: "400px 0px",
     });
@@ -64,9 +71,19 @@ export function PhotoTile({ photo, onOpen }: { photo: PhotoSource; onOpen: () =>
       className="block cursor-pointer rounded-2xl transition-[filter] duration-150 hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
     >
       {src ? (
-        <Image unoptimized loading="eager" src={src} alt="" width={112} height={112} className={`${tile} object-cover`} />
+        <Image
+          unoptimized
+          loading="eager"
+          src={src}
+          alt=""
+          width={112}
+          height={112}
+          className={`${tile} object-cover`}
+        />
       ) : (
-        <span className={`${tile} flex flex-col items-center justify-center gap-1.5 bg-surface p-3 text-center text-[11px] leading-tight text-muted`}>
+        <span
+          className={`${tile} flex flex-col items-center justify-center gap-1.5 bg-surface p-3 text-center text-[11px] leading-tight text-muted`}
+        >
           {failed && (
             <>
               <RotateCcw className="size-3.5" />

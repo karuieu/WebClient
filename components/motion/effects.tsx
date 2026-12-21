@@ -1,13 +1,7 @@
 "use client";
 
 import * as React from "react";
-import {
-  motion,
-  useMotionValue,
-  useSpring,
-  type SpringOptions,
-  type HTMLMotionProps,
-} from "motion/react";
+import { type HTMLMotionProps, motion, type SpringOptions, useMotionValue, useSpring } from "motion/react";
 
 import { Slot, type WithAsChild } from "@/components/motion/slot";
 
@@ -44,12 +38,12 @@ function Magnetic({
     if (window.matchMedia("(pointer: coarse)").matches) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-    const handle = (e: MouseEvent) => {
+    const handle = (event: MouseEvent) => {
       const el = localRef.current;
       if (!el) return;
       const { left, top, width, height } = el.getBoundingClientRect();
-      const dx = e.clientX - (left + width / 2);
-      const dy = e.clientY - (top + height / 2);
+      const dx = event.clientX - (left + width / 2);
+      const dy = event.clientY - (top + height / 2);
       const dist = Math.hypot(dx, dy);
 
       if (dist <= range) {
@@ -73,11 +67,11 @@ function Magnetic({
       ref={localRef}
       data-slot="magnetic"
       style={{ display: "inline-block", ...style, x, y }}
-      onMouseEnter={(e: React.MouseEvent<HTMLDivElement>) => onMouseEnter?.(e)}
-      onMouseLeave={(e: React.MouseEvent<HTMLDivElement>) => {
+      onMouseEnter={(event: React.MouseEvent<HTMLDivElement>) => onMouseEnter?.(event)}
+      onMouseLeave={(event: React.MouseEvent<HTMLDivElement>) => {
         rawX.set(0);
         rawY.set(0);
-        onMouseLeave?.(e);
+        onMouseLeave?.(event);
       }}
       {...props}
     />
@@ -107,25 +101,25 @@ function Tilt({
   const sRY = useSpring(rY, transition);
 
   const handleMouseMove = React.useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      onMouseMove?.(e);
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      onMouseMove?.(event);
       if (window.matchMedia("(pointer: coarse)").matches) return;
-      const rect = e.currentTarget.getBoundingClientRect();
-      const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+      const rect = event.currentTarget.getBoundingClientRect();
+      const nx = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      const ny = ((event.clientY - rect.top) / rect.height) * 2 - 1;
       rY.set(nx * maxTilt);
       rX.set(-ny * maxTilt);
     },
-    [maxTilt, rX, rY, onMouseMove]
+    [maxTilt, rX, rY, onMouseMove],
   );
 
   const handleMouseLeave = React.useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      onMouseLeave?.(e);
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      onMouseLeave?.(event);
       rX.set(0);
       rY.set(0);
     },
-    [rX, rY, onMouseLeave]
+    [rX, rY, onMouseLeave],
   );
 
   return (
@@ -156,7 +150,6 @@ type ShineProps = React.ComponentProps<"span"> & {
   color?: string;
 };
 
-/** CSS-based shine avoids a continuously running JavaScript animation; the overlay cannot intercept clicks. */
 function Shine({ duration = 2.4, color, style, ...props }: ShineProps): React.JSX.Element {
   return (
     <span
@@ -175,4 +168,4 @@ function Shine({ duration = 2.4, color, style, ...props }: ShineProps): React.JS
   );
 }
 
-export { Magnetic, Tilt, Shine, type MagneticProps, type TiltProps };
+export { Magnetic, type MagneticProps, Shine, Tilt, type TiltProps };

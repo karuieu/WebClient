@@ -27,8 +27,9 @@ export function CheckEmailView({
       </Rise>
       <Rise delay={0.12}>
         <p className="mt-4 text-pretty text-[1.0625rem] leading-relaxed text-muted">
-          We sent a link to <span className="break-all font-medium text-fg">{email}</span>. Open it to finish creating
-          your account. It expires in an hour.
+          We sent a link to{" "}
+          <span className="break-all font-medium text-fg">{email}</span>. Open it to finish creating your
+          account. It expires in an hour.
         </p>
       </Rise>
       <Rise delay={0.2}>

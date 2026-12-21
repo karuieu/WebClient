@@ -3,22 +3,42 @@ import { API_URL, apiFetch } from "@/lib/core/api";
 
 const DISMISSED_KEY = "karui_announcement_dismissed";
 
-type AppAnnouncement = { title: string; message: string; link?: { label: string; url: string }; updatedAt: string };
+type AppAnnouncement = {
+  title: string;
+  message: string;
+  link?: { label: string; url: string };
+  updatedAt: string;
+};
 
 export function parseAnnouncement(body: unknown): AppAnnouncement | null {
   if (!body || typeof body !== "object") return null;
   const value: unknown = (body as Record<string, unknown>).announcement;
   if (!value || typeof value !== "object") return null;
-  const { title, message, updated_at: updatedAt } = value as Record<string, unknown>;
-  if (typeof title !== "string" || typeof message !== "string" || typeof updatedAt !== "string") return null;
-  return { title, message, link: parseLink((value as Record<string, unknown>).link), updatedAt };
+
+  const fields = value as Record<string, unknown>;
+  const { title, message, updated_at: updatedAt } = fields;
+  if (
+    typeof title !== "string" ||
+    typeof message !== "string" ||
+    typeof updatedAt !== "string"
+  ) {
+    return null;
+  }
+  return { title, message, link: parseLink(fields.link), updatedAt };
 }
 
 // The link becomes an href, so anything but a plain https address is dropped rather than trusted.
 function parseLink(value: unknown): AppAnnouncement["link"] {
   if (!value || typeof value !== "object") return undefined;
   const { label, url } = value as Record<string, unknown>;
-  if (typeof label !== "string" || typeof url !== "string" || !label || !url.startsWith("https://")) return undefined;
+  if (
+    typeof label !== "string" ||
+    typeof url !== "string" ||
+    !label ||
+    !url.startsWith("https://")
+  ) {
+    return undefined;
+  }
   return { label, url };
 }
 
@@ -36,11 +56,13 @@ function readDismissed(): string | null {
   }
 }
 
-/**
- * A dismissed announcement stays hidden in this browser until the admin publishes a new one or edits it
- * (a new updated_at). It is fetched again whenever the tab comes back, so an app left open picks it up.
- */
-export function useAnnouncement(): { announcement: AppAnnouncement | null; open: boolean; dismiss: () => void } {
+interface AnnouncementState {
+  announcement: AppAnnouncement | null;
+  open: boolean;
+  dismiss: () => void;
+}
+
+export function useAnnouncement(): AnnouncementState {
   const [announcement, setAnnouncement] = React.useState<AppAnnouncement | null>(null);
   const [dismissed, setDismissed] = React.useState<string | null>(null);
 
@@ -70,8 +92,10 @@ export function useAnnouncement(): { announcement: AppAnnouncement | null; open:
     setDismissed(announcement.updatedAt);
     try {
       window.localStorage.setItem(DISMISSED_KEY, announcement.updatedAt);
-    } catch {}
+    } catch {
+    }
   };
 
-  return { announcement, open: announcement !== null && dismissed !== announcement.updatedAt, dismiss };
+  const open = announcement !== null && dismissed !== announcement.updatedAt;
+  return { announcement, open, dismiss };
 }

@@ -19,7 +19,6 @@ export default function OpengraphImage(): ImageResponse {
           background: "#0a0a0a",
           padding: "76px 84px",
           color: "#f4f2f8",
-
           borderTop: "8px solid #7c3aed",
         }}
       >

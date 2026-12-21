@@ -10,7 +10,6 @@ import { ProjectFrameContext } from "@/components/wired/ProjectScreen";
 import { useComposer } from "@/components/wired/useComposer";
 import { useStartChat } from "@/components/wired/useStartChat";
 
-
 export function ProjectNewChat({ projectId }: { projectId: string }): React.JSX.Element | null {
   const frame = React.useContext(ProjectFrameContext);
   const composer = useComposer({ onSubmit: () => send(), artifactsEnabled: true });
@@ -23,7 +22,7 @@ export function ProjectNewChat({ projectId }: { projectId: string }): React.JSX.
     return () => setSidePanelOpen?.(false);
   }, [setSidePanelOpen, enclaveOpen]);
 
-  function send() {
+  const send = () => {
     if (composer.isEmpty || starting) return;
     const first = {
       content: composer.message,
@@ -34,7 +33,7 @@ export function ProjectNewChat({ projectId }: { projectId: string }): React.JSX.
       artifacts: composer.artifacts,
     };
     void start(first, { projectId, memoryEnabled: true });
-  }
+  };
 
   if (!frame) return null;
   const name = frame.project?.name ?? "";
@@ -46,11 +45,22 @@ export function ProjectNewChat({ projectId }: { projectId: string }): React.JSX.
         <ProjectHome
           name={name}
           goal={frame.project?.goal ?? ""}
-          header={{ ...frame.header, onTogglePanel: enclaveOpen ? () => enclave?.panel.onOpenChange(false) : frame.header.onTogglePanel }}
+          header={{
+            ...frame.header,
+            onTogglePanel: enclaveOpen
+              ? () => enclave?.panel.onOpenChange(false)
+              : frame.header.onTogglePanel,
+          }}
           enclave={enclave}
           libraryNote={frame.libraryNote}
           onAddGoal={frame.openSettings}
-          composer={{ ...composer.props, sending: starting, placeholder: name ? `Start a chat in ${name}…` : undefined }}
+          composer={{
+            ...composer.props,
+            sending: starting,
+            placeholder: name
+              ? `Start a chat in ${name}…`
+              : undefined,
+          }}
         />
         {enclave && <EnclavePanel {...enclave.panel} />}
       </div>
@@ -58,14 +68,20 @@ export function ProjectNewChat({ projectId }: { projectId: string }): React.JSX.
   );
 }
 
-
 export function ProjectChat({ projectId, chatId }: { projectId: string; chatId: string }): React.JSX.Element {
   const frame = React.useContext(ProjectFrameContext);
   return (
     <ChatScreen
       key={chatId}
       chatId={chatId}
-      project={frame ? { routeProjectId: projectId, header: frame.header, library: frame.library, onSidePanelOpen: frame.setSidePanelOpen } : undefined}
+      project={frame
+        ? {
+          routeProjectId: projectId,
+          header: frame.header,
+          library: frame.library,
+          onSidePanelOpen: frame.setSidePanelOpen,
+        }
+        : undefined}
     />
   );
 }

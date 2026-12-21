@@ -12,7 +12,6 @@ import "@/app/kit.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  // Search results should show the landing page on www; the app's sign-in and reset pages only add duplicates.
   robots: { index: false, follow: true },
   title: "Karui · Private AI",
   description:
@@ -34,23 +33,22 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function RootLayout({
-  children,
-}: Readonly<{
+interface RootLayoutProps {
   children: React.ReactNode;
-}>): Promise<React.JSX.Element> {
-  // The per-request nonce from middleware.ts; the CSP blocks inline scripts without it. Reading headers also makes
-  // every page render per request, which the nonce needs.
+}
+
+export default async function RootLayout({ children }: RootLayoutProps): Promise<React.JSX.Element> {
+  // The per-request nonce from middleware.ts; reading headers renders every page per request, which the nonce
+  // needs.
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
       <head>
-        {/* Browsers hide a nonce from the DOM, so the client sees "" where the server rendered it. */}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: themeScript }} />
-        {/* Restore SSR-hidden entrances without JS; !important must override Motion's inline styles. */}
         <noscript
           dangerouslySetInnerHTML={{
-            __html: `<style>[data-motion-effect]{opacity:1!important;filter:none!important;transform:none!important}</style>`,
+            __html:
+              `<style>[data-motion-effect]{opacity:1!important;filter:none!important;transform:none!important}</style>`,
           }}
         />
       </head>

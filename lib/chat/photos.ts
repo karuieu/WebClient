@@ -1,22 +1,25 @@
-import { base64ToUint8Array, bytesToBase64, decryptBytes, encryptBytes, photoAad } from "@/lib/account/crypto";
+import {
+  base64ToUint8Array,
+  bytesToBase64,
+  decryptBytes,
+  encryptBytes,
+  photoAad,
+} from "@/lib/account/crypto";
 import { onSessionCleared, requireAesKey } from "@/lib/account/session";
 import { API_URL, apiFetch } from "@/lib/core/api";
 import { HttpError, statusOf } from "@/lib/core/errors";
 import type { StoredPhoto } from "@/lib/messages/vision";
 
-// A photo becomes a data: URL, for the screen and for the model, and lives only in memory. Blob URLs would need freeing,
-// and the browser may move large blobs to disk.
+// A photo becomes a data: URL, for the screen and for the model, and lives only in memory. Blob URLs would
+// need freeing, and the browser may move large blobs to disk.
 
 const MAX_CHARACTERS = 30_000_000;
-// A photo has up to 4.5 MB, which takes over a minute on a slow mobile connection.
 const LOAD_TIMEOUT_MS = 120_000;
 
 const opened = new Map<string, { chatId: string; data: string }>();
 const opening = new Map<string, Promise<string>>();
-// Bumped when photos are forgotten, so one still on its way can't come back.
 let generation = 0;
 
-/** Without `chatId`, those of every chat. */
 export function forgetPhotos(chatId?: string): void {
   generation++;
   opening.clear();
@@ -48,13 +51,19 @@ export function openedPhoto(id: string): string | undefined {
 export type SealedPhoto = {
   id: string;
   sealed: Uint8Array<ArrayBuffer>;
-  /** Once it is saved: the photo stays in memory, so the screen doesn't load what was just sent. */
   remember: () => void;
 };
 
-export async function sealPhoto(key: CryptoKey, chatId: string, messageId: string, photoId: string, data: string): Promise<SealedPhoto> {
+export async function sealPhoto(
+  key: CryptoKey,
+  chatId: string,
+  messageId: string,
+  photoId: string,
+  data: string,
+): Promise<SealedPhoto> {
   const startedIn = generation;
-  const sealed = await encryptBytes(key, base64ToUint8Array(data.slice(data.indexOf(",") + 1)), photoAad(chatId, messageId, photoId));
+  const bytes = base64ToUint8Array(data.slice(data.indexOf(",") + 1));
+  const sealed = await encryptBytes(key, bytes, photoAad(chatId, messageId, photoId));
   return {
     id: photoId,
     sealed,
@@ -68,18 +77,22 @@ async function loadPhoto(chatId: string, messageId: string, photo: StoredPhoto):
   const key = await requireAesKey();
   let sealed: Uint8Array<ArrayBuffer>;
   try {
-    const response = await apiFetch(`${API_URL}/api/chats/${chatId}/messages/${messageId}/photos/${photo.id}`, { signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) });
+    const url = `${API_URL}/api/chats/${chatId}/messages/${messageId}/photos/${photo.id}`;
+    const response = await apiFetch(url, { signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) });
     if (!response.ok) throw new HttpError(`HTTP error ${response.status}`, response.status);
     sealed = new Uint8Array(await response.arrayBuffer());
   } catch (error) {
-    throw new Error(
-      statusOf(error) === 404 ? `The photo “${photo.name}” is missing on the server.` : `Couldn't load the photo “${photo.name}”. Check your connection and try again.`,
-      { cause: error },
-    );
+    const message = statusOf(error) === 404
+      ? `The photo “${photo.name}” is missing on the server.`
+      : `Couldn't load the photo “${photo.name}”. Check your connection and try again.`;
+    throw new Error(message, { cause: error });
   }
-  const bytes = await decryptBytes(key, sealed, photoAad(chatId, messageId, photo.id)).catch((error: unknown) => {
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    bytes = await decryptBytes(key, sealed, photoAad(chatId, messageId, photo.id));
+  } catch (error) {
     throw new Error(`The photo “${photo.name}” can't be decrypted.`, { cause: error });
-  });
+  }
   return `data:${photo.mime};base64,${bytesToBase64(bytes)}`;
 }
 

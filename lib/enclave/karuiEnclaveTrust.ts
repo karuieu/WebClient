@@ -3,10 +3,10 @@ import type { AmdRoots } from "@/lib/enclave/karuiAttestation";
 
 // Everything here is public; changing it changes whom the app encrypts to, so it changes only with a release.
 
-// AMD's root (ARK-Milan) and intermediate (SEV-Milan) certificates, as AMD's key server publishes them at
-// kdsintf.amd.com/vcek/v1/Milan/cert_chain and Google's go-sev-guest ships them. SHA-256 of the DER:
-//   ARK 69d063b45344d26a2e94e1f4210de49ef555308287d4c174445c95639a540bcd
-//   ASK 67d303bd3905fd38db8b20e0793699870e7fa612eaad5dec358293fd8c0bac1b
+// AMD's root (ARK-Milan) and intermediate (SEV-Milan) certificates from
+// kdsintf.amd.com/vcek/v1/Milan/cert_chain. SHA-256: ARK
+// 69d063b45344d26a2e94e1f4210de49ef555308287d4c174445c95639a540bcd, ASK
+// 67d303bd3905fd38db8b20e0793699870e7fa612eaad5dec358293fd8c0bac1b
 const MILAN_ARK =
   "MIIGYzCCBBKgAwIBAgIDAQAAMEYGCSqGSIb3DQEBCjA5oA8wDQYJYIZIAWUDBAICBQChHDAaBgkqhkiG9w0BAQgwDQYJYIZIAWUD" +
   "BAICBQCiAwIBMKMDAgEBMHsxFDASBgNVBAsMC0VuZ2luZWVyaW5nMQswCQYDVQQGEwJVUzEUMBIGA1UEBwwLU2FudGEgQ2xhcmEx" +
@@ -55,20 +55,22 @@ const MILAN_ASK =
   "KU35SqNU2WkPI8xCZ00WtIiKKFnXWUQxvlKmmgZBIYPe01zD0N8atFxmWiSnfJl690B9rJpNR/fIajxCW3Seiws6r1Zm+tCuVbMi" +
   "NtpS9ThjNX4uve5thyfE2DgoxRFvY1CsoF5M";
 
-// The oldest firmware accepted, as a TCB version from bootloader to microcode: bootloader 4, SNP 0x1D, microcode
-// 0xDE. Older firmware has known ways for the host to read or alter guest memory (AMD-SB-3034, AMD-SB-3027). The
-// enclave repo's verifier has the same levels (internal/attest); they change together.
+// The oldest firmware accepted, as a TCB version from bootloader to microcode: bootloader 4, SNP 0x1D,
+// microcode 0xDE. Older firmware has known ways for the host to read or alter guest memory (AMD-SB-3034,
+// AMD-SB-3027).
 const MILAN_MINIMUM_FIRMWARE = Uint8Array.from([4, 0, 0, 0, 0, 0, 0x1d, 0xde]);
 
-// By processor generation. One without an entry is refused until its certificates and firmware levels are known.
 export const AMD_ROOTS: Record<string, AmdRoots> = {
-  Milan: { ark: base64ToUint8Array(MILAN_ARK), ask: base64ToUint8Array(MILAN_ASK), minimumFirmware: MILAN_MINIMUM_FIRMWARE },
+  Milan: {
+    ark: base64ToUint8Array(MILAN_ARK),
+    ask: base64ToUint8Array(MILAN_ASK),
+    minimumFirmware: MILAN_MINIMUM_FIRMWARE,
+  },
 };
 
-// Launch measurements (hex) of the enclave builds the app accepts, from measurements.json of a reproducible build
-// of the enclave repo. A new image, or new firmware at the host, has a new measurement: release the app with both
-// the old and the new one before the image changes, and drop the old one in the release after. While the list is
-// empty the app refuses every enclave.
+// Launch measurements (hex) of the enclave builds the app accepts, from measurements.json of a reproducible
+// build of the enclave repo. A new image or new firmware has a new measurement: release with both old and new
+// before the image changes, and drop the old one after. While empty the app refuses every enclave.
 export const ACCEPTED_MEASUREMENTS: string[] = [
   // Enclave repo commit 46718d6 on a Milan processor.
   "cdb185d5e8fd79c9d2e62c71719c504e8e48bba0b33f27a58e08d160a69d874ee90f56ff91bc09c116048bcdf667180c",

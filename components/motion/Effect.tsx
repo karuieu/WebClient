@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { motion, useReducedMotion, type HTMLMotionProps, type Variant } from "motion/react";
+import { type HTMLMotionProps, motion, useReducedMotion, type Variant } from "motion/react";
 
 import { useIsInView, type UseIsInViewOptions } from "@/components/motion/useIsInView";
 import { Slot, type WithAsChild } from "@/components/motion/slot";
@@ -22,8 +22,8 @@ type EffectBaseProps = {
   fade?: Fade | boolean;
   zoom?: Zoom | boolean;
   ref?: React.Ref<HTMLElement>;
-} & UseIsInViewOptions &
-  HTMLMotionProps<"div">;
+} & UseIsInViewOptions
+  & HTMLMotionProps<"div">;
 
 type EffectProps = WithAsChild<EffectBaseProps>;
 
@@ -61,51 +61,36 @@ function Effect({
   const visibleVariant: Variant = {};
 
   if (slide) {
-    const offset =
-      typeof slide === "boolean"
-        ? DEFAULT_SLIDE_OFFSET
-        : (slide.offset ?? DEFAULT_SLIDE_OFFSET);
-    const direction =
-      typeof slide === "boolean"
-        ? DEFAULT_SLIDE_DIRECTION
-        : (slide.direction ?? DEFAULT_SLIDE_DIRECTION);
+    const offset = typeof slide === "boolean" ? DEFAULT_SLIDE_OFFSET : slide.offset ?? DEFAULT_SLIDE_OFFSET;
+    const direction = typeof slide === "boolean"
+      ? DEFAULT_SLIDE_DIRECTION
+      : slide.direction ?? DEFAULT_SLIDE_DIRECTION;
     const axis = direction === "up" || direction === "down" ? "y" : "x";
-    hiddenVariant[axis] =
-      direction === "right" || direction === "down" ? -offset : offset;
+    hiddenVariant[axis] = direction === "right" || direction === "down" ? -offset : offset;
     visibleVariant[axis] = 0;
   }
 
   if (fade) {
-    hiddenVariant.opacity =
-      typeof fade === "boolean"
-        ? DEFAULT_FADE_INITIAL_OPACITY
-        : (fade.initialOpacity ?? DEFAULT_FADE_INITIAL_OPACITY);
-    visibleVariant.opacity =
-      typeof fade === "boolean"
-        ? DEFAULT_FADE_OPACITY
-        : (fade.opacity ?? DEFAULT_FADE_OPACITY);
+    hiddenVariant.opacity = typeof fade === "boolean"
+      ? DEFAULT_FADE_INITIAL_OPACITY
+      : fade.initialOpacity ?? DEFAULT_FADE_INITIAL_OPACITY;
+    visibleVariant.opacity = typeof fade === "boolean"
+      ? DEFAULT_FADE_OPACITY
+      : fade.opacity ?? DEFAULT_FADE_OPACITY;
   }
 
   if (zoom) {
-    hiddenVariant.scale =
-      typeof zoom === "boolean"
-        ? DEFAULT_ZOOM_INITIAL_SCALE
-        : (zoom.initialScale ?? DEFAULT_ZOOM_INITIAL_SCALE);
-    visibleVariant.scale =
-      typeof zoom === "boolean"
-        ? DEFAULT_ZOOM_SCALE
-        : (zoom.scale ?? DEFAULT_ZOOM_SCALE);
+    hiddenVariant.scale = typeof zoom === "boolean"
+      ? DEFAULT_ZOOM_INITIAL_SCALE
+      : zoom.initialScale ?? DEFAULT_ZOOM_INITIAL_SCALE;
+    visibleVariant.scale = typeof zoom === "boolean" ? DEFAULT_ZOOM_SCALE : zoom.scale ?? DEFAULT_ZOOM_SCALE;
   }
 
   if (blur) {
-    const from =
-      typeof blur === "boolean"
-        ? DEFAULT_BLUR_INITIAL_BLUR
-        : (blur.initialBlur ?? DEFAULT_BLUR_INITIAL_BLUR);
-    const to =
-      typeof blur === "boolean"
-        ? DEFAULT_BLUR_BLUR
-        : (blur.blur ?? DEFAULT_BLUR_BLUR);
+    const from = typeof blur === "boolean"
+      ? DEFAULT_BLUR_INITIAL_BLUR
+      : blur.initialBlur ?? DEFAULT_BLUR_INITIAL_BLUR;
+    const to = typeof blur === "boolean" ? DEFAULT_BLUR_BLUR : blur.blur ?? DEFAULT_BLUR_BLUR;
     hiddenVariant.filter = `blur(${from}px)`;
     visibleVariant.filter = `blur(${to}px)`;
   }
@@ -134,21 +119,11 @@ function Reveal({
   asChild = false,
   ...props
 }: Omit<EffectBaseProps, "slide" | "fade" | "zoom"> & {
-  /** Animate the child directly; it must forward its ref to a DOM element for useInView. */
   asChild?: boolean;
 }): React.JSX.Element {
-  // The caller ensures asChild receives one element; ReactNode alone cannot express that constraint.
-  const effectProps = {
-    ...props,
-    children,
-    slide: true,
-    fade: true,
-    blur,
-    inView: true,
-    ...(asChild ? { asChild: true as const } : null),
-  } as EffectProps;
-
-  return <Effect {...effectProps} />;
+  const effectProps = { ...props, children, slide: true, fade: true, blur, inView: true };
+  if (asChild) return <Effect {...effectProps} asChild>{children as React.ReactElement}</Effect>;
+  return <Effect {...effectProps}>{children}</Effect>;
 }
 
 type StaggerProps = Omit<EffectBaseProps, "children"> & {
@@ -164,22 +139,17 @@ function Stagger({
   asChild = false,
   ...props
 }: StaggerProps): React.JSX.Element {
-  const array = React.Children.toArray(children) as React.ReactElement[];
+  const items = React.Children.toArray(children) as React.ReactElement[];
 
   return (
     <>
-      {array.map((child, index) => {
-        const effectProps = {
-          ...props,
-          delay: delay + index * holdDelay,
-          ...(asChild ? { asChild: true as const } : null),
-        } as EffectProps;
-
-        return (
-          <Effect key={child.key ?? index} {...effectProps}>
-            {child}
-          </Effect>
-        );
+      {items.map((child, index) => {
+        const effectProps = { ...props, delay: delay + index * holdDelay };
+        const key = child.key ?? index;
+        if (asChild) {
+          return <Effect key={key} {...effectProps} asChild>{child}</Effect>;
+        }
+        return <Effect key={key} {...effectProps}>{child}</Effect>;
       })}
     </>
   );
@@ -187,10 +157,10 @@ function Stagger({
 
 export {
   Effect,
-  Reveal,
-  Stagger,
   type EffectBaseProps,
   type EffectProps,
-  type StaggerProps,
+  Reveal,
   type SlideDirection,
+  Stagger,
+  type StaggerProps,
 };

@@ -47,7 +47,8 @@ export function SiteFooter(): React.JSX.Element {
                 <li key={l.label}>
                   <a
                     href={l.href}
-                    {...("external" in l && { target: "_blank", rel: "noopener noreferrer" })}
+                    target={"external" in l ? "_blank" : undefined}
+                    rel={"external" in l ? "noopener noreferrer" : undefined}
                     className="text-[0.9375rem] transition-colors hover:text-muted"
                   >
                     {l.label}

@@ -1,6 +1,9 @@
 function readNumber(file: Uint8Array, at: number, length: number, littleEndian = false): number {
   let value = 0;
-  for (let i = 0; i < length; i++) value = value * 256 + (file[littleEndian ? at + length - 1 - i : at + i] ?? NaN);
+  for (let i = 0; i < length; i++) {
+    const index = littleEndian ? at + length - 1 - i : at + i;
+    value = value * 256 + (file[index] ?? NaN);
+  }
   return value;
 }
 
@@ -9,11 +12,17 @@ function writeNumber(value: number, length: number, littleEndian = false): numbe
   return littleEndian ? bytes : bytes.reverse();
 }
 
-const textAt = (file: Uint8Array, at: number, length: number): string => String.fromCharCode(...file.subarray(at, at + length));
-const bytesOf = (text: string): number[] => Array.from(text, (char) => char.charCodeAt(0));
+function textAt(file: Uint8Array, at: number, length: number): string {
+  return String.fromCharCode(...file.subarray(at, at + length));
+}
+
+function bytesOf(text: string): number[] {
+  return Array.from(text, (char) => char.charCodeAt(0));
+}
 
 function join(parts: Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  const total = parts.reduce((sum, part) => sum + part.length, 0);
+  const out = new Uint8Array(total);
   let at = 0;
   for (const part of parts) {
     out.set(part, at);
@@ -24,7 +33,7 @@ function join(parts: Uint8Array[]): Uint8Array {
 
 const ORIENTATION_TAG = 0x0112;
 
-/** How the camera was held, 1 to 8: the one thing in the Exif block the picture needs, or it would lie on its side. */
+/** How the camera was held (1-8), or the picture would lie on its side. */
 function orientationOf(exif: Uint8Array): number {
   const littleEndian = textAt(exif, 0, 2) === "II";
   const directory = readNumber(exif, 4, 4, littleEndian);
@@ -41,8 +50,16 @@ function orientationOf(exif: Uint8Array): number {
 
 function exifWith(orientation: number): number[] {
   return [
-    ...bytesOf("MM"), ...writeNumber(42, 2), ...writeNumber(8, 4),
-    ...writeNumber(1, 2), ...writeNumber(ORIENTATION_TAG, 2), ...writeNumber(3, 2), ...writeNumber(1, 4), ...writeNumber(orientation, 2), 0, 0,
+    ...bytesOf("MM"),
+    ...writeNumber(42, 2),
+    ...writeNumber(8, 4),
+    ...writeNumber(1, 2),
+    ...writeNumber(ORIENTATION_TAG, 2),
+    ...writeNumber(3, 2),
+    ...writeNumber(1, 4),
+    ...writeNumber(orientation, 2),
+    0,
+    0,
     ...writeNumber(0, 4),
   ];
 }
@@ -54,9 +71,18 @@ function jpegSegmentToKeep(marker: number, segment: Uint8Array): Uint8Array | nu
   const isColourProfile = marker === 0xe2 && textAt(segment, 4, 12) === "ICC_PROFILE\0";
   const isColourTransform = marker === 0xee && textAt(segment, 4, 5) === "Adobe";
   if (isPicture || isColourProfile || isColourTransform) return segment;
-  // The JFIF header can end with a small preview, so it is written again with a preview of 0 by 0 pixels.
-  if (marker === 0xe0 && textAt(segment, 4, 5) === "JFIF\0" && segment.length >= 18) return Uint8Array.from([0xff, 0xe0, 0, 16, ...segment.subarray(4, 16), 0, 0]);
+
+  if (marker === 0xe0 && textAt(segment, 4, 5) === "JFIF\0" && segment.length >= 18) {
+    return Uint8Array.from([0xff, 0xe0, 0, 16, ...segment.subarray(4, 16), 0, 0]);
+  }
   return null;
+}
+
+// 0xff followed by 0 or a restart marker belongs to the compressed picture.
+function endsJpegScan(file: Uint8Array, at: number): boolean {
+  if (file[at] !== 0xff || at + 1 >= file.length) return false;
+  const next = file[at + 1];
+  return next !== 0 && !(next >= 0xd0 && next <= 0xd7);
 }
 
 function jpegWithoutMetadata(file: Uint8Array): Uint8Array | null {
@@ -74,39 +100,66 @@ function jpegWithoutMetadata(file: Uint8Array): Uint8Array | null {
       parts.push(file.subarray(at, at + 2));
       break;
     }
+
     const length = readNumber(file, at + 2, 2);
     const end = at + 2 + length;
     if (!(length >= 2 && end <= file.length)) return null;
+
     const segment = file.subarray(at, end);
-    if (marker === 0xe1 && textAt(segment, 4, 6) === EXIF_HEADER && orientation === 1) orientation = orientationOf(segment.subarray(10));
+    if (marker === 0xe1 && textAt(segment, 4, 6) === EXIF_HEADER && orientation === 1) {
+      orientation = orientationOf(segment.subarray(10));
+    }
     const kept = jpegSegmentToKeep(marker, segment);
     if (kept) parts.push(kept);
     at = end;
     if (marker !== 0xda) continue;
-    // The compressed picture runs to the next marker; 0xff followed by 0 or by a restart marker belongs to it.
+
+    // The compressed picture runs to the next marker.
     const scan = at;
-    while (at < file.length && !(file[at] === 0xff && at + 1 < file.length && file[at + 1] !== 0 && !(file[at + 1] >= 0xd0 && file[at + 1] <= 0xd7))) at++;
+    while (at < file.length && !endsJpegScan(file, at)) {
+      at++;
+    }
     parts.push(file.subarray(scan, at));
   }
+
   if (orientation !== 1) {
     const payload = [...bytesOf(EXIF_HEADER), ...exifWith(orientation)];
-    parts.splice(parts[1]?.[1] === 0xe0 ? 2 : 1, 0, Uint8Array.from([0xff, 0xe1, ...writeNumber(payload.length + 2, 2), ...payload]));
+    const segment = Uint8Array.from([0xff, 0xe1, ...writeNumber(payload.length + 2, 2), ...payload]);
+    const insertAt = parts[1]?.[1] === 0xe0 ? 2 : 1;
+    parts.splice(insertAt, 0, segment);
   }
   return join(parts);
 }
 
 const PNG_SIGNATURE = "\x89PNG\r\n\x1a\n";
 const PNG_KEPT = new Set([
-  "IHDR", "PLTE", "IDAT", "IEND", "tRNS", "gAMA", "cHRM", "sRGB", "iCCP", "cICP", "mDCV", "cLLI", "sBIT", "bKGD", "pHYs",
-  // The frames of an animated PNG.
-  "acTL", "fcTL", "fdAT",
+  "IHDR",
+  "PLTE",
+  "IDAT",
+  "IEND",
+  "tRNS",
+  "gAMA",
+  "cHRM",
+  "sRGB",
+  "iCCP",
+  "cICP",
+  "mDCV",
+  "cLLI",
+  "sBIT",
+  "bKGD",
+  "pHYs",
+  "acTL",
+  "fcTL",
+  "fdAT",
 ]);
 
 function crc32(bytes: number[]): number {
   let crc = 0xffffffff;
   for (const byte of bytes) {
     crc ^= byte;
-    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    for (let bit = 0; bit < 8; bit++) {
+      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
   }
   return ~crc >>> 0;
 }
@@ -120,13 +173,18 @@ function pngWithoutMetadata(file: Uint8Array): Uint8Array | null {
     const type = textAt(file, at + 4, 4);
     const end = at + 12 + length;
     if (!(end <= file.length)) return null;
+
     if (type === "eXIf") orientation = orientationOf(file.subarray(at + 8, end - 4));
     if (PNG_KEPT.has(type)) parts.push(file.subarray(at, end));
     if (type === "IEND") {
       if (orientation !== 1) {
         const chunk = [...bytesOf("eXIf"), ...exifWith(orientation)];
-        // Right after the header, which comes first.
-        parts.splice(2, 0, Uint8Array.from([...writeNumber(chunk.length - 4, 4), ...chunk, ...writeNumber(crc32(chunk), 4)]));
+        const exifChunk = Uint8Array.from([
+          ...writeNumber(chunk.length - 4, 4),
+          ...chunk,
+          ...writeNumber(crc32(chunk), 4),
+        ]);
+        parts.splice(2, 0, exifChunk);
       }
       return join(parts);
     }
@@ -149,14 +207,17 @@ function webpWithoutMetadata(file: Uint8Array): Uint8Array | null {
     const length = readNumber(file, at + 4, 4, true);
     const end = at + 8 + length + (length % 2);
     if (!(at + 8 + length <= file.length)) return null;
+
     if (type === "EXIF") {
       const exif = file.subarray(at + 8, at + 8 + length);
-      orientation = orientationOf(textAt(exif, 0, 6) === EXIF_HEADER ? exif.subarray(6) : exif);
+      const payload = textAt(exif, 0, 6) === EXIF_HEADER ? exif.subarray(6) : exif;
+      orientation = orientationOf(payload);
     }
     if (WEBP_KEPT.has(type)) parts.push(file.subarray(at, end));
     at = end;
   }
   if (parts.length === 0) return null;
+
   if (textAt(parts[0], 0, 4) === "VP8X") {
     const header = parts[0].slice();
     header[8] &= ~(WEBP_HAS_EXIF | WEBP_HAS_XMP);
@@ -168,10 +229,14 @@ function webpWithoutMetadata(file: Uint8Array): Uint8Array | null {
     parts[0] = header;
   }
   const body = join(parts);
-  return join([Uint8Array.from([...bytesOf("RIFF"), ...writeNumber(body.length + 4, 4, true), ...bytesOf("WEBP")]), body]);
+  const header = Uint8Array.from([
+    ...bytesOf("RIFF"),
+    ...writeNumber(body.length + 4, 4, true),
+    ...bytesOf("WEBP"),
+  ]);
+  return join([header, body]);
 }
 
-// How often an animation repeats, and its colour profile.
 const GIF_EXTENSIONS_KEPT = new Set(["NETSCAPE2.0", "ANIMEXTS1.0", "ICCRGBG1012"]);
 const colourTableSize = (flags: number): number => (flags & 0x80 ? 3 * 2 ** ((flags & 7) + 1) : 0);
 
@@ -185,6 +250,7 @@ function gifBlocks(file: Uint8Array): Uint8Array[] | null {
     while (file[at]) at += file[at] + 1;
     return at + 1;
   };
+
   let at = 13 + colourTableSize(file[10]);
   const blocks = [file.subarray(0, at)];
   while (at < file.length) {
@@ -209,10 +275,11 @@ function gifWithoutMetadata(file: Uint8Array): Uint8Array | null {
 }
 
 export function isAnimatedGif(file: Uint8Array): boolean {
-  return textAt(file, 0, 4) === "GIF8" && (gifBlocks(file) ?? []).filter((block) => block[0] === GIF_FRAME).length > 1;
+  if (textAt(file, 0, 4) !== "GIF8") return false;
+  const frames = (gifBlocks(file) ?? []).filter((block) => block[0] === GIF_FRAME);
+  return frames.length > 1;
 }
 
-// The picture's own data is copied as it is, so the quality stays the same.
 export function withoutMetadata(file: Uint8Array): Uint8Array | null {
   if (file[0] === 0xff && file[1] === 0xd8) return jpegWithoutMetadata(file);
   if (textAt(file, 0, 8) === PNG_SIGNATURE) return pngWithoutMetadata(file);

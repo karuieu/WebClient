@@ -10,21 +10,24 @@ function pushText(item: PhrasingContent[], value: string): void {
 }
 
 function splitRunOn(children: PhrasingContent[], start: number): PhrasingContent[][] {
-  const items: PhrasingContent[][] = [[]];
+  const first: PhrasingContent[] = [];
+  const items: PhrasingContent[][] = [first];
+  let current = first;
   let next = start + 1;
   for (const node of children) {
     if (node.type !== "text") {
-      items[items.length - 1].push(node);
+      current.push(node);
       continue;
     }
     let rest = node.value;
     for (let marker = findMarker(rest, next); marker; marker = findMarker(rest, next)) {
-      pushText(items[items.length - 1], rest.slice(0, marker.index));
-      items.push([]);
+      pushText(current, rest.slice(0, marker.index));
+      current = [];
+      items.push(current);
       rest = rest.slice(marker.index + marker[0].length);
       next++;
     }
-    pushText(items[items.length - 1], rest);
+    pushText(current, rest);
   }
   return items;
 }
@@ -33,17 +36,20 @@ function transform(node: Nodes): void {
   if (!("children" in node)) return;
   node.children.forEach(transform);
   if (node.type !== "list" || !node.ordered || node.children.length !== 1) return;
-  const [paragraph] = node.children[0].children;
-  if (node.children[0].children.length !== 1 || paragraph.type !== "paragraph") return;
+  const item = node.children[0];
+  if (item.children.length !== 1) return;
+  const [paragraph] = item.children;
+  if (paragraph.type !== "paragraph") return;
   const items = splitRunOn(paragraph.children, node.start ?? 1);
   if (items.length < MIN_ITEMS) return;
-  node.children = items.map((children) => ({ type: "listItem", spread: false, children: [{ type: "paragraph", children }] }));
+  node.children = items.map((children) => ({
+    type: "listItem",
+    spread: false,
+    children: [{ type: "paragraph", children }],
+  }));
 }
 
-/**
- * Small models sometimes write a numbered list on one line ("1. A 2. B 3. C"), which Markdown reads as
- * a single item; this splits it back into the list the model meant.
- */
+/** Splits a one-line numbered list ("1. A 2. B 3. C") that Markdown reads as a single item. */
 export function remarkRunOnList(): (node: Nodes) => void {
   return transform;
 }

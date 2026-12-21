@@ -3,7 +3,9 @@
 import * as React from "react";
 import { cx } from "@/lib/ui/cx";
 
-export function InfoHint({ label, children, className }: { label: string; children: React.ReactNode; className?: string }): React.JSX.Element {
+type InfoHintProps = { label: string; children: React.ReactNode; className?: string };
+
+export function InfoHint({ label, children, className }: InfoHintProps): React.JSX.Element {
   const root = React.useRef<HTMLDetailsElement>(null);
 
   React.useEffect(() => {
@@ -30,7 +32,12 @@ export function InfoHint({ label, children, className }: { label: string; childr
         aria-label={label}
         className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-muted transition-colors duration-150 hover:bg-surface hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg [&::-webkit-details-marker]:hidden"
       >
-        <span aria-hidden="true" className="grid size-5 place-items-center rounded-full border border-line-strong text-[12px] font-medium">?</span>
+        <span
+          aria-hidden="true"
+          className="grid size-5 place-items-center rounded-full border border-line-strong text-[12px] font-medium"
+        >
+          ?
+        </span>
       </summary>
       <div className="absolute left-0 top-full z-50 mt-2 w-[min(20rem,calc(100vw-2.5rem))] cursor-default rounded-xl border border-line bg-elevated p-4 text-left text-[13px] font-normal normal-case leading-relaxed tracking-normal text-muted shadow-soft">
         {children}

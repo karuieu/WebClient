@@ -16,33 +16,57 @@ export function domainOf(url: string): string {
   }
 }
 
+function plural(count: number, singular: string, pluralForm: string): string {
+  return count === 1 ? `1 ${singular}` : `${count} ${pluralForm}`;
+}
+
 function summarize(steps: MessageStep[]): string {
   const parts: string[] = [];
-  if (steps.some((s) => s.kind === "thought")) parts.push("Thought");
-  const sources = steps.reduce((n, s) => (s.kind === "search" ? n + s.sources.length : n), 0);
-  if (steps.some((s) => s.kind === "search")) parts.push(sources ? `${sources} ${sources === 1 ? "source" : "sources"}` : "Searched");
-  const pages = steps.filter((s) => s.kind === "page" && s.status === "ok").length;
-  if (pages) parts.push(pages === 1 ? "1 page" : `${pages} pages`);
-  const unopened = steps.filter((s) => s.kind === "page" && s.status === "error").length;
-  if (unopened) parts.push(unopened === 1 ? "1 page not opened" : `${unopened} pages not opened`);
-  const images = steps.filter((s) => s.kind === "vision").length;
-  if (images) parts.push(images === 1 ? "1 image" : `${images} images`);
-  const memoryReads = steps.reduce((n, s) => (s.kind === "memoryRead" ? n + s.files.length : n), 0);
+  if (steps.some((step) => step.kind === "thought")) parts.push("Thought");
+
+  const sources = steps.reduce((sum, step) => (step.kind === "search" ? sum + step.sources.length : sum), 0);
+  if (steps.some((step) => step.kind === "search")) {
+    parts.push(sources ? plural(sources, "source", "sources") : "Searched");
+  }
+
+  const pages = steps.filter((step) => step.kind === "page" && step.status === "ok").length;
+  if (pages) parts.push(plural(pages, "page", "pages"));
+
+  const unopened = steps.filter((step) => step.kind === "page" && step.status === "error").length;
+  if (unopened) parts.push(`${plural(unopened, "page", "pages")} not opened`);
+
+  const images = steps.filter((step) => step.kind === "vision").length;
+  if (images) parts.push(plural(images, "image", "images"));
+
+  const memoryReads = steps.reduce(
+    (sum, step) => (step.kind === "memoryRead" ? sum + step.files.length : sum),
+    0,
+  );
   if (memoryReads) parts.push("Memory read");
-  const memory = steps.filter((s) => s.kind === "memory");
-  if (memory.some((m) => m.kind === "memory" && m.action === "edit")) parts.push("Memory updated");
+
+  const memory = steps.filter((step): step is Extract<MessageStep, { kind: "memory" }> => step.kind === "memory");
+  if (memory.some((step) => step.action === "edit")) parts.push("Memory updated");
   else if (memory.length) parts.push("Memory suggestion");
-  const tools = steps.filter((s) => s.kind === "tool").length;
-  if (tools) parts.push(tools === 1 ? "1 tool" : `${tools} tools`);
-  const skills = steps.reduce((n, s) => (s.kind === "skills" ? n + s.names.length : n), 0);
-  if (skills) parts.push(skills === 1 ? "1 skill" : `${skills} skills`);
-  const files = steps.reduce((n, s) => (s.kind === "files" ? n + s.paths.length : n), 0);
-  if (files) parts.push(files === 1 ? "1 file" : `${files} files`);
-  const artifacts = steps.reduce((n, s) => (s.kind === "artifacts" ? n + s.titles.length : n), 0);
-  if (artifacts) parts.push(artifacts === 1 ? "1 artifact" : `${artifacts} artifacts`);
-  const kept = steps.filter((s) => s.kind === "version");
-  if (kept.some((v) => v.kind === "version" && v.status === "error")) parts.push("Version not kept");
+
+  const tools = steps.filter((step) => step.kind === "tool").length;
+  if (tools) parts.push(plural(tools, "tool", "tools"));
+
+  const skills = steps.reduce((sum, step) => (step.kind === "skills" ? sum + step.names.length : sum), 0);
+  if (skills) parts.push(plural(skills, "skill", "skills"));
+
+  const files = steps.reduce((sum, step) => (step.kind === "files" ? sum + step.paths.length : sum), 0);
+  if (files) parts.push(plural(files, "file", "files"));
+
+  const artifacts = steps.reduce(
+    (sum, step) => (step.kind === "artifacts" ? sum + step.titles.length : sum),
+    0,
+  );
+  if (artifacts) parts.push(plural(artifacts, "artifact", "artifacts"));
+
+  const kept = steps.filter((step): step is Extract<MessageStep, { kind: "version" }> => step.kind === "version");
+  if (kept.some((step) => step.status === "error")) parts.push("Version not kept");
   else if (kept.length) parts.push("Version kept");
+
   return parts.join(" · ");
 }
 
@@ -57,7 +81,12 @@ function StepLabel({ children, live }: { children: React.ReactNode; live?: boole
 
 function SourceLink({ url, title }: { url: string; title: string }) {
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" className="group flex items-baseline gap-3 rounded-lg py-0.5 text-[13.5px]">
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="group flex items-baseline gap-3 rounded-lg py-0.5 text-[13.5px]"
+    >
       <span className="w-32 shrink-0 truncate font-mono text-[11.5px] text-muted">{domainOf(url)}</span>
       <span className="min-w-0 truncate text-fg/85 underline decoration-transparent underline-offset-[3px] transition-colors duration-150 group-hover:decoration-line-strong">
         {title}
@@ -66,7 +95,12 @@ function SourceLink({ url, title }: { url: string; title: string }) {
   );
 }
 
-function Step({ step, live }: { step: MessageStep; live: boolean }) {
+interface StepProps {
+  step: MessageStep;
+  live: boolean;
+}
+
+function Step({ step, live }: StepProps) {
   switch (step.kind) {
     case "thought":
       return (
@@ -114,7 +148,9 @@ function Step({ step, live }: { step: MessageStep; live: boolean }) {
     case "memoryRead":
       return (
         <div>
-          <StepLabel live={live}>Read {step.files.length === 1 ? "1 memory file" : `${step.files.length} memory files`}</StepLabel>
+          <StepLabel live={live}>
+            Read {step.files.length === 1 ? "1 memory file" : `${step.files.length} memory files`}
+          </StepLabel>
           <ul className="flex flex-col gap-1 pl-3.5">
             {step.files.map((file) => (
               <li key={file} className="truncate font-mono text-[12.5px] text-fg" title={file}>
@@ -141,7 +177,9 @@ function Step({ step, live }: { step: MessageStep; live: boolean }) {
           <p className="pl-3.5 font-mono text-[12.5px] text-fg">
             {step.tool}
             {step.status !== "ok" && (
-              <span className="ml-2 text-muted">{step.status === "declined" ? "· you declined" : "· didn't work"}</span>
+              <span className="ml-2 text-muted">
+                {step.status === "declined" ? "· you declined" : "· didn't work"}
+              </span>
             )}
           </p>
         </div>
@@ -149,7 +187,9 @@ function Step({ step, live }: { step: MessageStep; live: boolean }) {
     case "skills":
       return (
         <div>
-          <StepLabel live={live}>{step.names.length === 1 ? "Followed a skill" : `Followed ${step.names.length} skills`}</StepLabel>
+          <StepLabel live={live}>
+            {step.names.length === 1 ? "Followed a skill" : `Followed ${step.names.length} skills`}
+          </StepLabel>
           <ul className="flex flex-col gap-1 pl-3.5">
             {step.names.map((name) => (
               <li key={name} className="truncate text-[14px] text-fg/85">
@@ -162,7 +202,9 @@ function Step({ step, live }: { step: MessageStep; live: boolean }) {
     case "files":
       return (
         <div>
-          <StepLabel live={live}>Read {step.paths.length === 1 ? "1 file" : `${step.paths.length} files`} from the Library</StepLabel>
+          <StepLabel live={live}>
+            Read {step.paths.length === 1 ? "1 file" : `${step.paths.length} files`} from the Library
+          </StepLabel>
           <ul className="flex flex-col gap-1 pl-3.5">
             {step.paths.map((path) => (
               <li key={path} className="truncate font-mono text-[12.5px] text-fg" title={path}>
@@ -175,7 +217,9 @@ function Step({ step, live }: { step: MessageStep; live: boolean }) {
     case "artifacts":
       return (
         <div>
-          <StepLabel live={live}>{step.titles.length === 1 ? "Read an artifact" : `Read ${step.titles.length} artifacts`}</StepLabel>
+          <StepLabel live={live}>
+            {step.titles.length === 1 ? "Read an artifact" : `Read ${step.titles.length} artifacts`}
+          </StepLabel>
           <ul className="flex flex-col gap-1 pl-3.5">
             {step.titles.map((title, i) => (
               <li key={i} className="truncate text-[14px] text-fg/85" title={title}>
@@ -188,7 +232,11 @@ function Step({ step, live }: { step: MessageStep; live: boolean }) {
     case "version":
       return (
         <div>
-          <StepLabel live={live}>{step.status === "ok" ? "Kept a version of a Library file" : "Couldn't keep a version of a Library file"}</StepLabel>
+          <StepLabel live={live}>
+            {step.status === "ok"
+              ? "Kept a version of a Library file"
+              : "Couldn't keep a version of a Library file"}
+          </StepLabel>
           <p className="truncate pl-3.5 font-mono text-[12.5px] text-fg" title={step.path}>
             {step.path}
           </p>
@@ -199,25 +247,32 @@ function Step({ step, live }: { step: MessageStep; live: boolean }) {
   }
 }
 
-export function Processing({ steps, status }: { steps: MessageStep[]; status?: string | null }): React.JSX.Element | null {
-  const reduce = useReducedMotion();
+interface ProcessingProps {
+  steps: MessageStep[];
+  status?: string | null;
+}
+
+export function Processing({ steps, status }: ProcessingProps): React.JSX.Element | null {
+  const reduceMotion = useReducedMotion();
   const [open, setOpen] = React.useState(false);
   const id = React.useId();
+
   const notices = steps.filter((s): s is Extract<MessageStep, { kind: "notice" }> => s.kind === "notice");
   const visible = steps.filter((s) => s.kind !== "notice");
+  const hasVisible = visible.length > 0;
   const summary = summarize(visible);
 
-  if (!visible.length && !status && !notices.length) return null;
+  if (!hasVisible && !status && !notices.length) return null;
 
   return (
     <div className="mb-4">
-      {(visible.length > 0 || status) && (
+      {(hasVisible || status) && (
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
           aria-controls={id}
-          disabled={!visible.length}
+          disabled={!hasVisible}
           className="group flex h-8 cursor-pointer items-center gap-2 rounded-full pr-2 font-mono text-[12px] text-muted transition-colors duration-150 hover:text-fg disabled:cursor-default"
         >
           {status ? (
@@ -230,21 +285,23 @@ export function Processing({ steps, status }: { steps: MessageStep[]; status?: s
           ) : (
             <span>{summary}</span>
           )}
-          {visible.length > 0 && (
-            <ChevronDown className={cx("size-3.5 transition-transform duration-300 ease-out-soft", open && "rotate-180")} />
+          {hasVisible && (
+            <ChevronDown
+              className={cx("size-3.5 transition-transform duration-300 ease-out-soft", open && "rotate-180")}
+            />
           )}
         </button>
       )}
 
       <AnimatePresence initial={false}>
-        {open && visible.length > 0 && (
+        {open && hasVisible && (
           <motion.div
             id={id}
             key="steps"
-            initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
-            animate={reduce ? { opacity: 1 } : { height: "auto", opacity: 1 }}
-            exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0, transition: { duration: 0.2 } }}
-            transition={reduce ? { duration: 0.15 } : spring}
+            initial={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            animate={reduceMotion ? { opacity: 1 } : { height: "auto", opacity: 1 }}
+            exit={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0, transition: { duration: 0.2 } }}
+            transition={reduceMotion ? { duration: 0.15 } : spring}
             className="overflow-hidden"
           >
             <div className="relative mt-2 flex flex-col gap-5 pb-2 pl-[3px]">
@@ -260,7 +317,10 @@ export function Processing({ steps, status }: { steps: MessageStep[]; status?: s
       </AnimatePresence>
 
       {notices.map((n, i) => (
-        <div key={i} className="mt-3 flex items-start gap-2.5 rounded-2xl border border-line bg-surface px-4 py-3 text-[13.5px] leading-relaxed text-muted">
+        <div
+          key={i}
+          className="mt-3 flex items-start gap-2.5 rounded-2xl border border-line bg-surface px-4 py-3 text-[13.5px] leading-relaxed text-muted"
+        >
           <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-fg" />
           <p>{n.text}</p>
         </div>

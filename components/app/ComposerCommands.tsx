@@ -21,7 +21,13 @@ type Catalog<T> =
 
 export type SkillCatalog = Catalog<ComposerSkill>;
 
-export type ComposerArtifact = { chatId: string; path: string; title: string; type: ArtifactType; detail?: string };
+export type ComposerArtifact = {
+  chatId: string;
+  path: string;
+  title: string;
+  type: ArtifactType;
+  detail?: string;
+};
 
 export const ARTIFACT_KINDS = {
   markdown: { label: "Doc", icon: FileText, color: "text-link" },
@@ -65,6 +71,24 @@ export type ComposerCommand = {
   onSelect: () => void;
 };
 
+function emptyMessage(query: string, artifacts: boolean): string {
+  const trimmed = query.trim();
+  if (trimmed) return `No ${artifacts ? "artifacts" : "commands"} match “${trimmed}”.`;
+  if (artifacts) return "No artifacts yet.";
+  return "No skills are available in this chat.";
+}
+
+interface ComposerCommandsProps {
+  id: string;
+  catalog?: SkillCatalog | ComposerArtifacts["catalog"];
+  items: ComposerCommand[];
+  query: string;
+  active: number;
+  onActive: (index: number) => void;
+  onRetry: () => void;
+  artifacts?: boolean;
+}
+
 export function ComposerCommands({
   id,
   catalog,
@@ -74,24 +98,25 @@ export function ComposerCommands({
   onActive,
   onRetry,
   artifacts = false,
-}: {
-  id: string;
-  catalog?: SkillCatalog | ComposerArtifacts["catalog"];
-  items: ComposerCommand[];
-  query: string;
-  active: number;
-  onActive: (index: number) => void;
-  onRetry: () => void;
-  artifacts?: boolean;
-}): React.JSX.Element {
+}: ComposerCommandsProps): React.JSX.Element {
   React.useEffect(() => {
     document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: "nearest" });
   }, [active, id, query]);
 
   return (
-    <div className={cx(menuStyles.panel, "absolute bottom-full left-0 z-30 mb-1.5 w-60 max-w-full overflow-hidden")}>
+    <div
+      className={cx(
+        menuStyles.panel,
+        "absolute bottom-full left-0 z-30 mb-1.5 w-60 max-w-full overflow-hidden",
+      )}
+    >
       <div className="max-h-[min(22rem,40dvh)] overflow-y-auto overscroll-contain p-1.5">
-        <div id={id} role="listbox" aria-label={artifacts ? "Artifacts" : "Commands"} aria-busy={catalog?.status === "loading"}>
+        <div
+          id={id}
+          role="listbox"
+          aria-label={artifacts ? "Artifacts" : "Commands"}
+          aria-busy={catalog?.status === "loading"}
+        >
           {items.map((command, index) => (
             <button
               key={command.id}
@@ -112,7 +137,14 @@ export function ComposerCommands({
             >
               <span aria-hidden="true" className="shrink-0 text-muted">{command.icon}</span>
               <span className="min-w-0 flex-1 truncate">{command.name}</span>
-              {command.selected !== undefined && <Check className={cx("transition-opacity duration-150", command.selected ? "opacity-100" : "opacity-0")} />}
+              {command.selected !== undefined && (
+                <Check
+                  className={cx(
+                    "transition-opacity duration-150",
+                    command.selected ? "opacity-100" : "opacity-0",
+                  )}
+                />
+              )}
             </button>
           ))}
         </div>
@@ -123,19 +155,24 @@ export function ComposerCommands({
         )}
         {catalog?.status === "error" && (
           <div className="px-2 py-3">
-            <p role="alert" className="text-[14px] text-fg">{artifacts ? "Couldn't load your artifacts." : "Couldn't load your skills."}</p>
+            <p role="alert" className="text-[14px] text-fg">
+              {artifacts ? "Couldn't load your artifacts." : "Couldn't load your skills."}
+            </p>
             <button
               type="button"
               onClick={onRetry}
               className="mt-1 min-h-11 cursor-pointer rounded-lg px-2 text-[14px] font-medium text-fg underline underline-offset-4 hover:bg-surface focus-visible:outline-2 focus-visible:outline-fg"
-            >Try again</button>
+            >
+              Try again
+            </button>
           </div>
         )}
         {(!catalog || catalog.status === "ready") && items.length === 0 && (
-          <p role="status" className="break-words px-2 py-3 text-[13px] leading-relaxed text-muted [overflow-wrap:anywhere]">
-            {query.trim()
-              ? `No ${artifacts ? "artifacts" : "commands"} match “${query.trim()}”.`
-              : artifacts ? "No artifacts yet." : "No skills are available in this chat."}
+          <p
+            role="status"
+            className="break-words px-2 py-3 text-[13px] leading-relaxed text-muted [overflow-wrap:anywhere]"
+          >
+            {emptyMessage(query, artifacts)}
           </p>
         )}
       </div>

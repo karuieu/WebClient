@@ -1,8 +1,9 @@
 import { fromHex, toHex } from "@/lib/enclave/hex";
 
-// Phala's E2EE v2.1, X25519 suite: https://github.com/Dstack-TEE/private-ai-gateway/blob/main/spec/e2ee-v2.md#10-version-21
-// A secret made for each request is sealed to the gateway's key with a hash of the body. Without it nobody on the way can
-// read the answer, change the request or write an answer of their own.
+// Phala's E2EE v2.1, X25519 suite:
+// https://github.com/Dstack-TEE/private-ai-gateway/blob/main/spec/e2ee-v2.md#10-version-21. A secret made for
+// each request is sealed to the gateway's key with a hash of the body; without it nobody on the way can read
+// the answer, change the request or write an answer of their own.
 
 export const PHALA_E2EE_ALGO = "x25519-aes-256-gcm-hkdf-sha256-v2.1";
 
@@ -17,7 +18,8 @@ const TAG_BYTES = 16;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
-const randomBytes = (length: number): Uint8Array<ArrayBuffer> => crypto.getRandomValues(new Uint8Array(length));
+const randomBytes = (length: number): Uint8Array<ArrayBuffer> =>
+  crypto.getRandomValues(new Uint8Array(length));
 
 export function concatBytes(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
@@ -29,7 +31,8 @@ export function concatBytes(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-// RFC 8785. Members are written out one by one, because an object rebuilt in sorted order still lists integer-like names first.
+// RFC 8785. Members are written out one by one, because an object rebuilt in sorted order still lists
+// integer-like names first.
 export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   if (value === null || typeof value !== "object") return JSON.stringify(value);
@@ -41,44 +44,82 @@ export function canonicalJson(value: unknown): string {
 
 const canonicalBytes = (value: unknown): Uint8Array<ArrayBuffer> => encoder.encode(canonicalJson(value));
 
-const newKeyPair = (): Promise<CryptoKeyPair> => crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"]) as Promise<CryptoKeyPair>;
+const newKeyPair = (): Promise<CryptoKeyPair> =>
+  crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"]) as Promise<CryptoKeyPair>;
 
-const importPublicKey = (raw: Uint8Array<ArrayBuffer>): Promise<CryptoKey> => crypto.subtle.importKey("raw", raw, { name: "X25519" }, true, []);
+const importPublicKey = (raw: Uint8Array<ArrayBuffer>): Promise<CryptoKey> =>
+  crypto.subtle.importKey("raw", raw, { name: "X25519" }, true, []);
 
-const exportPublicKey = async (key: CryptoKey): Promise<Uint8Array> => new Uint8Array(await crypto.subtle.exportKey("raw", key));
+const exportPublicKey = async (key: CryptoKey): Promise<Uint8Array> =>
+  new Uint8Array(await crypto.subtle.exportKey("raw", key));
 
-async function hkdf(secret: BufferSource, salt: Uint8Array<ArrayBuffer>, info: string, key: AesKeyGenParams | HmacKeyGenParams, usage: KeyUsage): Promise<CryptoKey> {
+async function hkdf(
+  secret: BufferSource,
+  salt: Uint8Array<ArrayBuffer>,
+  info: string,
+  key: AesKeyGenParams | HmacKeyGenParams,
+  usage: KeyUsage,
+): Promise<CryptoKey> {
   const material = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: salt, info: encoder.encode(info) }, material, key, false, [usage]);
+  return crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: salt, info: encoder.encode(info) },
+    material,
+    key,
+    false,
+    [usage],
+  );
 }
 
 // deriveBits fails on a low-order public key, whose shared secret everyone knows.
-async function sharedKey(own: CryptoKey, other: CryptoKey, salt: Uint8Array<ArrayBuffer>, info: string, usage: "encrypt" | "decrypt"): Promise<CryptoKey> {
+async function sharedKey(
+  own: CryptoKey,
+  other: CryptoKey,
+  salt: Uint8Array<ArrayBuffer>,
+  info: string,
+  usage: "encrypt" | "decrypt",
+): Promise<CryptoKey> {
   const shared = await crypto.subtle.deriveBits({ name: "X25519", public: other }, own, 256);
   return hkdf(shared, salt, info, { name: "AES-GCM", length: 256 }, usage);
 }
 
-async function seal(recipient: CryptoKey, plaintext: Uint8Array<ArrayBuffer>, aad: Uint8Array<ArrayBuffer>, salt: Uint8Array<ArrayBuffer>, info: string): Promise<string> {
+async function seal(
+  recipient: CryptoKey,
+  plaintext: Uint8Array<ArrayBuffer>,
+  aad: Uint8Array<ArrayBuffer>,
+  salt: Uint8Array<ArrayBuffer>,
+  info: string,
+): Promise<string> {
   const ephemeral = await newKeyPair();
   const key = await sharedKey(ephemeral.privateKey, recipient, salt, info, "encrypt");
   const iv = randomBytes(IV_BYTES);
   const sealed = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv: iv, additionalData: aad },
     key,
-    plaintext
+    plaintext,
   );
   return toHex(concatBytes([await exportPublicKey(ephemeral.publicKey), iv, new Uint8Array(sealed)]));
 }
 
-async function openSealed(recipient: CryptoKey, hex: string, aad: Uint8Array<ArrayBuffer>, salt: Uint8Array<ArrayBuffer>): Promise<string> {
+async function openSealed(
+  recipient: CryptoKey,
+  hex: string,
+  aad: Uint8Array<ArrayBuffer>,
+  salt: Uint8Array<ArrayBuffer>,
+): Promise<string> {
   const wire = fromHex(hex);
   if (wire.length < KEY_BYTES + IV_BYTES + TAG_BYTES) throw new Error("Ciphertext too short");
-  const key = await sharedKey(recipient, await importPublicKey(wire.subarray(0, KEY_BYTES)), salt, FIELD_INFO, "decrypt");
+  const key = await sharedKey(
+    recipient,
+    await importPublicKey(wire.subarray(0, KEY_BYTES)),
+    salt,
+    FIELD_INFO,
+    "decrypt",
+  );
   const iv = wire.subarray(KEY_BYTES, KEY_BYTES + IV_BYTES);
   const opened = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: iv, additionalData: aad },
     key,
-    wire.subarray(KEY_BYTES + IV_BYTES)
+    wire.subarray(KEY_BYTES + IV_BYTES),
   );
   return decoder.decode(opened);
 }
@@ -106,10 +147,42 @@ interface PhalaRequest {
 export interface SealedExchange {
   headers: Record<string, string>;
   body: string;
-  /** Reads one object of the answer: the whole body, or one event of a stream. Null when the gateway didn't write it for this request. */
   readObject: <T extends { id?: string }>(text: string) => Promise<T | null>;
-  /** Decrypts a field of an object readObject returned. Null when it isn't that field's ciphertext. */
   openField: (id: string | undefined, field: string, value: string) => Promise<string | null>;
+}
+
+// A call's name and id stay readable (spec §10.8); its arguments are sealed as the string itself, under the
+// call's position. The gateway opens reasoning_content the same way (measured 2026-12-11; the spec does not
+// list the field).
+async function sealMessage(
+  message: PhalaMessage,
+  index: number,
+  sealField: (plaintext: string, field: string) => Promise<string>,
+): Promise<Record<string, unknown>> {
+  const { role, content, tool_calls, tool_call_id, reasoning_content } = message;
+  const sealed: Record<string, unknown> = {
+    role,
+    content: await sealField(JSON.stringify(content), `messages.${index}.content`),
+  };
+  if (reasoning_content !== undefined) {
+    sealed.reasoning_content = await sealField(reasoning_content, `messages.${index}.reasoning_content`);
+  }
+  if (tool_calls) {
+    sealed.tool_calls = await Promise.all(
+      tool_calls.map(async (call, callIndex) => ({
+        ...call,
+        function: {
+          ...call.function,
+          arguments: await sealField(
+            call.function.arguments,
+            `messages.${index}.tool_calls.${callIndex}.function.arguments`,
+          ),
+        },
+      })),
+    );
+  }
+  if (tool_call_id !== undefined) sealed.tool_call_id = tool_call_id;
+  return sealed;
 }
 
 /** The body must go out unchanged: its hash is sealed in the headers. */
@@ -122,32 +195,36 @@ export async function sealExchange(gatewayKey: string, request: PhalaRequest): P
   const nonce = toHex(randomBytes(32));
   const ts = Math.floor(Date.now() / 1000);
   const aad = (purpose: string, bound: Record<string, string>): Uint8Array<ArrayBuffer> =>
-    canonicalBytes({ purpose: `aci.e2ee.${purpose}.v2.1`, algo: PHALA_E2EE_ALGO, model, nonce, ts, ...bound });
+    canonicalBytes({
+      purpose: `aci.e2ee.${purpose}.v2.1`,
+      algo: PHALA_E2EE_ALGO,
+      model,
+      nonce,
+      ts,
+      ...bound,
+    });
 
   const sealField = (plaintext: string, field: string): Promise<string> =>
     seal(gateway, encoder.encode(plaintext), aad("request", { field }), secret, FIELD_INFO);
-  // A call's name and id stay readable (spec §10.8); its arguments are sealed as the string itself, under the call's position.
-  // The gateway opens reasoning_content the same way (measured 2026-12-11; the spec does not list the field).
   const messages = await Promise.all(
-    request.messages.map(async ({ role, content, tool_calls, tool_call_id, reasoning_content }, m) => ({
-      role,
-      content: await sealField(JSON.stringify(content), `messages.${m}.content`),
-      ...(reasoning_content !== undefined && { reasoning_content: await sealField(reasoning_content, `messages.${m}.reasoning_content`) }),
-      ...(tool_calls && {
-        tool_calls: await Promise.all(
-          tool_calls.map(async (call, t) => ({
-            ...call,
-            function: { ...call.function, arguments: await sealField(call.function.arguments, `messages.${m}.tool_calls.${t}.function.arguments`) },
-          }))
-        ),
-      }),
-      ...(tool_call_id !== undefined && { tool_call_id }),
-    }))
+    request.messages.map((message, index) => sealMessage(message, index, sealField)),
   );
   const body = { ...request, messages };
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", canonicalBytes(body)));
-  const requestKey = await seal(gateway, concatBytes([secret, digest]), aad("request-key", { client_pub_key: clientKey }), NO_SALT, REQUEST_KEY_INFO);
-  const macKey = await hkdf(secret, NO_SALT, MAC_INFO, { name: "HMAC", hash: "SHA-256", length: 256 }, "verify");
+  const requestKey = await seal(
+    gateway,
+    concatBytes([secret, digest]),
+    aad("request-key", { client_pub_key: clientKey }),
+    NO_SALT,
+    REQUEST_KEY_INFO,
+  );
+  const macKey = await hkdf(
+    secret,
+    NO_SALT,
+    MAC_INFO,
+    { name: "HMAC", hash: "SHA-256", length: 256 },
+    "verify",
+  );
 
   let answerId: { value: unknown } | null = null;
   return {
@@ -163,13 +240,18 @@ export async function sealExchange(gatewayKey: string, request: PhalaRequest): P
     readObject: async <T extends { id?: string }>(text: string): Promise<T | null> => {
       try {
         const { e2ee_mac: mac, ...object } = JSON.parse(text) as Record<string, unknown>;
-        if (!(await crypto.subtle.verify("HMAC", macKey, fromHex(String(mac)), canonicalBytes(object)))) return null;
+        if (!(await crypto.subtle.verify("HMAC", macKey, fromHex(String(mac)), canonicalBytes(object)))) {
+          return null;
+        }
         answerId ??= { value: object.id };
         return answerId.value === object.id ? (object as T) : null;
       } catch {
         return null;
       }
     },
-    openField: (id, field, value) => openSealed(client.privateKey, value, aad("response", { id: id ?? "", field }), secret).catch(() => null),
+    openField: (id, field, value) => {
+      const fieldAad = aad("response", { id: id ?? "", field });
+      return openSealed(client.privateKey, value, fieldAad, secret).catch(() => null);
+    },
   };
 }

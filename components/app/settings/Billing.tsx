@@ -23,8 +23,11 @@ type BillingSettingsProps = {
   onReactivate: () => void;
 };
 
-const date = (iso?: string | null) =>
-  iso ? new Date(iso).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" }) : "—";
+function formatDate(iso?: string | null): string {
+  return iso
+    ? new Date(iso).toLocaleDateString("en-US", { day: "numeric", month: "long", year: "numeric" })
+    : "—";
+}
 
 export function BillingSettings(p: BillingSettingsProps): React.JSX.Element {
   const [confirm, setConfirm] = React.useState<"cancel" | "reactivate" | null>(null);
@@ -60,11 +63,11 @@ export function BillingSettings(p: BillingSettingsProps): React.JSX.Element {
           <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line">
             <div className="bg-elevated px-4 py-3">
               <dt className="text-label text-muted">Member since</dt>
-              <dd className="mt-2 text-[14px]">{p.loading ? "—" : date(p.startedAt)}</dd>
+              <dd className="mt-2 text-[14px]">{p.loading ? "—" : formatDate(p.startedAt)}</dd>
             </div>
             <div className="bg-elevated px-4 py-3">
               <dt className="text-label text-muted">{p.cancelAtPeriodEnd ? "Ends on" : "Renews on"}</dt>
-              <dd className="mt-2 text-[14px]">{p.loading ? "—" : date(p.renewsAt)}</dd>
+              <dd className="mt-2 text-[14px]">{p.loading ? "—" : formatDate(p.renewsAt)}</dd>
             </div>
           </dl>
         )}
@@ -73,7 +76,7 @@ export function BillingSettings(p: BillingSettingsProps): React.JSX.Element {
       {paid && p.cancelAtPeriodEnd && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-surface px-5 py-4">
           <p className="max-w-[26rem] text-pretty text-[13.5px] leading-relaxed text-muted">
-            Your plan won&apos;t renew. You keep {name} until {date(p.renewsAt)}, then switch to Free.
+            Your plan won&apos;t renew. You keep {name} until {formatDate(p.renewsAt)}, then switch to Free.
           </p>
           <Button variant="secondary" onClick={() => setConfirm("reactivate")}>
             Keep {name}
@@ -81,7 +84,10 @@ export function BillingSettings(p: BillingSettingsProps): React.JSX.Element {
         </div>
       )}
 
-      <Group title="Payments" footer="Payments and invoices are handled by Polar. Karui never sees your card details.">
+      <Group
+        title="Payments"
+        footer="Payments and invoices are handled by Polar. Karui never sees your card details."
+      >
         <Row
           label="Invoices and payment method"
           control={
@@ -111,7 +117,7 @@ export function BillingSettings(p: BillingSettingsProps): React.JSX.Element {
         open={confirm === "cancel"}
         onClose={() => setConfirm(null)}
         title={`Cancel ${name}?`}
-        description={`You'll keep ${name} until ${date(p.renewsAt)}. After that your account switches to Free, and nothing in it is deleted.`}
+        description={`You'll keep ${name} until ${formatDate(p.renewsAt)}. After that your account switches to Free, and nothing in it is deleted.`}
         footer={
           <>
             <Button variant="secondary" onClick={() => setConfirm(null)} data-autofocus>

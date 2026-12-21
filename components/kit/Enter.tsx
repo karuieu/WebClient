@@ -14,7 +14,14 @@ export function Enter({
   blur?: boolean;
 }): React.JSX.Element {
   return (
-    <Effect asChild fade slide={{ offset }} blur={blur ? { initialBlur: 4 } : false} delay={delay} transition={RISE}>
+    <Effect
+      asChild
+      fade
+      slide={{ offset }}
+      blur={blur ? { initialBlur: 4 } : false}
+      delay={delay}
+      transition={RISE}
+    >
       {children}
     </Effect>
   );

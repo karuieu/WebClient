@@ -29,7 +29,6 @@ export function RegisterView({
   passwordHint?: React.ReactNode;
   showTerms?: boolean;
   loginHref?: string;
-
   captcha?: React.ReactNode;
   onChange: <K extends keyof RegisterValues>(field: K, value: RegisterValues[K]) => void;
   onSubmit: () => void;
@@ -92,30 +91,40 @@ export function RegisterView({
           />
 
           {showTerms && (
-          <div className="flex flex-col gap-2">
-            <Checkbox
-              id="terms"
-              checked={!!values.terms}
-              aria-invalid={errors.terms ? true : undefined}
-              aria-describedby={errors.terms ? "terms-error" : undefined}
-              onChange={(e) => onChange("terms", e.target.checked)}
-            >
-              I agree to the{" "}
-              <Link href={`${LANDING_URL}/terms`} target="_blank" rel="noopener noreferrer" className="text-fg underline underline-offset-4">
-                Terms
-              </Link>{" "}
-              and the{" "}
-              <Link href={`${LANDING_URL}/privacy`} target="_blank" rel="noopener noreferrer" className="text-fg underline underline-offset-4">
-                Privacy Policy
-              </Link>
-              .
-            </Checkbox>
-            {errors.terms && (
-              <p id="terms-error" role="alert" className="pl-[30px] text-[0.8125rem] text-danger">
-                {errors.terms}
-              </p>
-            )}
-          </div>
+            <div className="flex flex-col gap-2">
+              <Checkbox
+                id="terms"
+                checked={!!values.terms}
+                aria-invalid={errors.terms ? true : undefined}
+                aria-describedby={errors.terms ? "terms-error" : undefined}
+                onChange={(e) => onChange("terms", e.target.checked)}
+              >
+                I agree to the{" "}
+                <Link
+                  href={`${LANDING_URL}/terms`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-fg underline underline-offset-4"
+                >
+                  Terms
+                </Link>{" "}
+                and the{" "}
+                <Link
+                  href={`${LANDING_URL}/privacy`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-fg underline underline-offset-4"
+                >
+                  Privacy Policy
+                </Link>
+                .
+              </Checkbox>
+              {errors.terms && (
+                <p id="terms-error" role="alert" className="pl-[30px] text-[0.8125rem] text-danger">
+                  {errors.terms}
+                </p>
+              )}
+            </div>
           )}
 
           {captcha}

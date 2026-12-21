@@ -1,6 +1,6 @@
 "use client";
 
-import { PLAN_NAMES, isPaidTier, planOf } from "@/lib/account/plan";
+import { isPaidTier, PLAN_NAMES, planOf } from "@/lib/account/plan";
 import * as React from "react";
 import { PRICING_URL } from "@/app/siteUrl";
 import { usePathname, useRouter } from "next/navigation";
@@ -12,21 +12,29 @@ import {
   deleteProjectMemoryFile,
   getProject,
   keepFileVersion,
+  type LibraryFileMeta,
+  type LibraryListing,
   listFileVersions,
   listProjectFiles,
   listProjectMemory,
+  type Project,
+  type ProjectMemoryFile,
   readFileVersion,
   readProjectFiles,
   unassignChatFromProject,
   updateProjectFile,
   updateProjectMemoryFile,
   uploadProjectFiles,
-  type LibraryFileMeta,
-  type LibraryListing,
-  type Project,
-  type ProjectMemoryFile,
 } from "@/lib/projects/projects";
-import { LIBRARY_LIMITS, fromDataTransfer, fromInput, prepareFiles, previewOf, type PickedPath, type PreparedFile } from "@/lib/projects/projectFiles";
+import {
+  fromDataTransfer,
+  fromInput,
+  LIBRARY_LIMITS,
+  type PickedPath,
+  type PreparedFile,
+  prepareFiles,
+  previewOf,
+} from "@/lib/projects/projectFiles";
 import { useTabTitle } from "@/lib/ui/tabTitle";
 import { chatsChanged, projectFilesChanged, projectMemoryChanged, projectsChanged } from "@/lib/core/events";
 import { useSession } from "@/components/SessionProvider";
@@ -36,15 +44,23 @@ import { ConfirmDeleteDialog } from "@/components/app/Dialogs";
 import { deletionErrorText } from "@/lib/core/api";
 import { statusOf } from "@/lib/core/errors";
 import { AddChatsDialog } from "@/components/app/ProjectDialogs";
-import { AddToLibraryDialog, type ContextSelection, type LibraryFile } from "@/components/app/project/Library";
+import {
+  AddToLibraryDialog,
+  type ContextSelection,
+  type LibraryFile,
+} from "@/components/app/project/Library";
 import type { FileVersionItem, FileVersionsProps } from "@/components/app/project/FileVersions";
 import { artifactTypeOf } from "@/lib/artifacts/artifacts";
-import type { OpenLibraryItem, PanelChat, PanelView, ProjectPanelProps } from "@/components/app/project/ProjectPanel";
+import type {
+  OpenLibraryItem,
+  PanelChat,
+  PanelView,
+  ProjectPanelProps,
+} from "@/components/app/project/ProjectPanel";
 import { ProjectWorkspace, useProjectPanel } from "@/components/app/project/ProjectWorkspace";
 import { LibraryContext } from "@/components/wired/useLibrary";
 
 export type ProjectLibrary = {
-  /** null while the Library loads, so chat cards don't flash "not in the Library". */
   paths: ReadonlySet<string> | null;
   open: (path: string) => void;
 };
@@ -75,7 +91,18 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-export function ProjectScreen({ projectId, children }: { projectId: string; children: React.ReactNode }): React.JSX.Element {
+type Deletion = {
+  ids: string[];
+  label: string;
+  kind: "file" | "memory" | "version";
+};
+
+type ProjectScreenProps = {
+  projectId: string;
+  children: React.ReactNode;
+};
+
+export function ProjectScreen({ projectId, children }: ProjectScreenProps): React.JSX.Element {
   const router = useRouter();
   const pathname = usePathname();
   const { user } = useSession();
@@ -94,7 +121,7 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
   const [selection, setSelection] = React.useState<ContextSelection | null>(null);
   const prepared = React.useRef(new Map<string, PreparedFile[]>());
   const [progress, setProgress] = React.useState<{ done: number; total: number } | null>(null);
-  const [deleting, setDeleting] = React.useState<{ ids: string[]; label: string; kind: "file" | "memory" | "version" } | null>(null);
+  const [deleting, setDeleting] = React.useState<Deletion | null>(null);
   const [versionList, setVersionList] = React.useState<FileVersionItem[] | null>(null);
   const [versionsFailed, setVersionsFailed] = React.useState(false);
   const [viewing, setViewing] = React.useState<FileVersionsProps["viewing"]>(null);
@@ -146,11 +173,15 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
 
   const chats = React.useMemo<PanelChat[] | null>(
     () =>
-      library.loading
-        ? null
-        : library.raw.chats
-            .filter((c) => c.project_id === projectId)
-            .map((c) => ({ id: c.id, title: c.title || "New chat", brief: c.brief, starred: c.starred, updatedAt: c.updated_at ?? c.created_at })),
+      library.loading ? null : library.raw.chats
+        .filter((c) => c.project_id === projectId)
+        .map((c) => ({
+          id: c.id,
+          title: c.title || "New chat",
+          brief: c.brief,
+          starred: c.starred,
+          updatedAt: c.updated_at ?? c.created_at,
+        })),
     [library.loading, library.raw.chats, projectId],
   );
   const asSidebar = (c: PanelChat) => ({ id: c.id, title: c.title, starred: c.starred, projectId });
@@ -159,15 +190,26 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
 
   const tier = isPaidTier(user?.tier) ? "pro" : "free";
   const usage = listing
-    ? { used: listing.project.used, limit: listing.project.limit, files: listing.files.length, maxFiles: listing.maxFiles }
+    ? {
+        used: listing.project.used,
+        limit: listing.project.limit,
+        files: listing.files.length,
+        maxFiles: listing.maxFiles,
+      }
     : { used: 0, limit: LIBRARY_LIMITS[tier].bytes, files: 0, maxFiles: LIBRARY_LIMITS[tier].files };
 
   const choose = async (picked: PickedPath[]) => {
     setSelection((s) => s ?? emptySelection);
     try {
-      const ready = await prepareFiles(picked, (reading) => setSelection((s) => ({ ...(s ?? emptySelection), reading: reading || undefined })));
+      const ready = await prepareFiles(
+        picked,
+        (reading) => setSelection((s) => ({ ...(s ?? emptySelection), reading: reading || undefined })),
+      );
       for (const [id, files] of ready.files) prepared.current.set(id, files);
-      setSelection((s) => ({ items: [...(s?.items ?? []), ...ready.items], skipped: [...(s?.skipped ?? []), ...ready.skipped] }));
+      setSelection((s) => ({
+        items: [...(s?.items ?? []), ...ready.items],
+        skipped: [...(s?.skipped ?? []), ...ready.skipped],
+      }));
     } catch {
       showError("Couldn't read those files");
     }
@@ -206,29 +248,45 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
     readProjectFiles(projectId, [meta])
       .then((contents) => {
         const content = contents.get(meta.id);
-        setOpen((o) =>
-          o?.kind === "file" && o.file.id === meta.id
-            ? content === undefined
-              ? { ...o, error: "This file isn't in the Library anymore." }
-              : { ...o, content }
-            : o,
-        );
+        setOpen((o) => {
+          if (!(o?.kind === "file" && o.file.id === meta.id)) return o;
+          if (content === undefined) return { ...o, error: "This file isn't in the Library anymore." };
+          return { ...o, content };
+        });
       })
-      .catch(() => setOpen((o) => (o?.kind === "file" && o.file.id === meta.id ? { ...o, error: "This file couldn't be opened or decrypted." } : o)));
+      .catch(() =>
+        setOpen((o) => {
+          if (!(o?.kind === "file" && o.file.id === meta.id)) return o;
+          return { ...o, error: "This file couldn't be opened or decrypted." };
+        })
+      );
   };
 
   const openMemory = (f: ProjectMemoryFile) =>
-    setOpen({ kind: "memory", file: { id: f.id, name: f.name, description: f.description, content: f.content, fromYou: project?.settings.youCopyIds.includes(f.id) } });
+    setOpen({
+      kind: "memory",
+      file: {
+        id: f.id,
+        name: f.name,
+        description: f.description,
+        content: f.content,
+        fromYou: project?.settings.youCopyIds.includes(f.id),
+      },
+    });
 
   const conflict = (error: unknown) => statusOf(error) === 409;
 
-  // `restart` starts the editor afresh, for content replaced outside it (a restored version).
   const showSaved = (meta: LibraryFileMeta, content?: string, restart = false) => {
     setListing((l) => l && { ...l, files: l.files.map((f) => (f.id === meta.id ? meta : f)) });
     setOpen((o) =>
       o?.kind === "file" && o.file.id === meta.id
-        ? { ...o, file: asLibraryFile(meta), content: content ?? o.content, revision: restart ? (o.revision ?? 0) + 1 : o.revision }
-        : o,
+        ? {
+          ...o,
+          file: asLibraryFile(meta),
+          content: content ?? o.content,
+          revision: restart ? (o.revision ?? 0) + 1 : o.revision,
+        }
+        : o
     );
   };
 
@@ -241,7 +299,16 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
     onLoad: () => {
       setVersionsFailed(false);
       listFileVersions(projectId, openMeta.id).then(
-        (list) => setVersionList(list.map((v) => ({ id: v.id, number: v.number, savedAt: v.saved_at, size: v.size, kept: v.kept }))),
+        (list) =>
+          setVersionList(
+            list.map((v) => ({
+              id: v.id,
+              number: v.number,
+              savedAt: v.saved_at,
+              size: v.size,
+              kept: v.kept,
+            })),
+          ),
         () => setVersionsFailed(true),
       );
     },
@@ -258,16 +325,29 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
       if (content === null) return;
       setRestoring(true);
       try {
-        showSaved(await updateProjectFile(projectId, openMeta, content, previewOf(content), true), content, true);
+        showSaved(
+          await updateProjectFile(projectId, openMeta, content, previewOf(content), true),
+          content,
+          true,
+        );
         setViewing(null);
         setVersionList(null);
       } catch (error) {
-        showError(conflict(error) ? "This file changed elsewhere. Close it and open it again." : errorMessage(error, "Couldn't restore that version"));
+        showError(
+          conflict(error)
+            ? "This file changed elsewhere. Close it and open it again."
+            : errorMessage(error, "Couldn't restore that version"),
+        );
       } finally {
         setRestoring(false);
       }
     },
-    onDelete: (v) => setDeleting({ ids: [v.id], label: `v${v.number} of ${openMeta.path.split("/").pop()}`, kind: "version" }),
+    onDelete: (v) =>
+      setDeleting({
+        ids: [v.id],
+        label: `v${v.number} of ${openMeta.path.split("/").pop()}`,
+        kind: "version",
+      }),
     onKeep: () =>
       void keepFileVersion(projectId, openMeta.id).then(
         (meta) => showSaved(meta),
@@ -276,7 +356,16 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
   };
 
   const panelProps: ProjectPanelProps = {
-    error: loadFailed ? { message: "This project's chats and Library couldn't be loaded.", onRetry: () => (loadProject(), loadFiles(), loadMemory()) } : null,
+    error: loadFailed
+      ? {
+          message: "This project's chats and Library couldn't be loaded.",
+          onRetry: () => {
+            loadProject();
+            loadFiles();
+            loadMemory();
+          },
+        }
+      : null,
     view,
     onView: setView,
     chats,
@@ -299,7 +388,14 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
       onAddExisting: () => setAddingChats(true),
     },
     library: {
-      memory: memory && memory.map((f) => ({ id: f.id, name: f.name, description: f.description, content: f.content, fromYou: project?.settings.youCopyIds.includes(f.id) })),
+      memory: memory &&
+        memory.map((f) => ({
+          id: f.id,
+          name: f.name,
+          description: f.description,
+          content: f.content,
+          fromYou: project?.settings.youCopyIds.includes(f.id),
+        })),
       memoryOn: project?.settings.memory ?? true,
       you: project?.settings.you ?? "off",
       files: listing && listing.files.map(asLibraryFile),
@@ -323,13 +419,27 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
       onSaveMemoryFile: async (id, patch) => {
         const file = memory?.find((m) => m.id === id);
         if (!file) return;
+
         setSaving(true);
         try {
-          const saved = await updateProjectMemoryFile(projectId, id, patch.name, patch.description, patch.content, file.updated_at);
+          const saved = await updateProjectMemoryFile(
+            projectId,
+            id,
+            patch.name,
+            patch.description,
+            patch.content,
+            file.updated_at,
+          );
           setMemory((m) => (m ?? []).map((x) => (x.id === id ? saved : x)));
-          setOpen((o) => (o?.kind === "memory" && o.file.id === id ? { ...o, file: { ...o.file, ...patch } } : o));
+          setOpen((o) =>
+            o?.kind === "memory" && o.file.id === id ? { ...o, file: { ...o.file, ...patch } } : o,
+          );
         } catch (error) {
-          showError(conflict(error) ? "This file changed elsewhere. Close it and open it again." : "Couldn't save the file");
+          showError(
+            conflict(error)
+              ? "This file changed elsewhere. Close it and open it again."
+              : "Couldn't save the file",
+          );
         } finally {
           setSaving(false);
         }
@@ -342,10 +452,23 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
         if (!meta) return;
         setSaving(true);
         try {
-          showSaved(await updateProjectFile(projectId, meta, content, previewOf(content), artifactTypeOf(meta.path) !== null), content);
+          showSaved(
+            await updateProjectFile(
+              projectId,
+              meta,
+              content,
+              previewOf(content),
+              artifactTypeOf(meta.path) !== null,
+            ),
+            content,
+          );
           setVersionList(null);
         } catch (error) {
-          showError(conflict(error) ? "This file changed elsewhere. Close it and open it again." : errorMessage(error, "Couldn't save the file"));
+          showError(
+            conflict(error)
+              ? "This file changed elsewhere. Close it and open it again."
+              : errorMessage(error, "Couldn't save the file"),
+          );
         } finally {
           setSaving(false);
         }
@@ -371,7 +494,9 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
   const frame: ProjectFrame = {
     project,
     header,
-    libraryNote: listing?.files.length ? `${listing.files.length} ${listing.files.length === 1 ? "file" : "files"} in the Library` : undefined,
+    libraryNote: listing?.files.length
+      ? `${listing.files.length} ${listing.files.length === 1 ? "file" : "files"} in the Library`
+      : undefined,
     library: {
       paths: libraryPaths,
       open: (path) => {
@@ -387,7 +512,35 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
 
   const assignable = library.raw.chats
     .filter((c) => c.project_id !== projectId)
-    .map((c) => ({ id: c.id, title: c.title || "New chat", meta: c.project_id ? library.raw.projects.find((p) => p.id === c.project_id)?.name : undefined }));
+    .map((c) => ({
+      id: c.id,
+      title: c.title || "New chat",
+      meta: c.project_id ? library.raw.projects.find((p) => p.id === c.project_id)?.name : undefined,
+    }));
+
+  const confirmDelete = async () => {
+    if (!deleting) return;
+
+    setBusy(true);
+    try {
+      if (deleting.kind === "version" && openMeta) {
+        await deleteFileVersion(projectId, openMeta.id, deleting.ids[0]);
+        setVersionList((all) => all && all.filter((v) => v.id !== deleting.ids[0]));
+        setViewing(null);
+      } else if (deleting.kind === "memory") {
+        await deleteProjectMemoryFile(projectId, deleting.ids[0]);
+        setMemory((m) => (m ?? []).filter((x) => !deleting.ids.includes(x.id)));
+      } else {
+        await deleteProjectFiles(projectId, deleting.ids);
+      }
+      if (open && deleting.ids.includes(open.file.id)) setOpen(null);
+    } catch (error) {
+      showError(deletionErrorText(error, "Couldn't delete that"));
+    } finally {
+      setBusy(false);
+      setDeleting(null);
+    }
+  };
 
   return (
     <ProjectFrameContext.Provider value={frame}>
@@ -420,28 +573,7 @@ export function ProjectScreen({ projectId, children }: { projectId: string; chil
         kind={deleting?.kind === "version" ? "version" : "file"}
         name={deleting?.label ?? ""}
         count={deleting?.ids.length}
-        onConfirm={async () => {
-          if (!deleting) return;
-          setBusy(true);
-          try {
-            if (deleting.kind === "version" && openMeta) {
-              await deleteFileVersion(projectId, openMeta.id, deleting.ids[0]);
-              setVersionList((all) => all && all.filter((v) => v.id !== deleting.ids[0]));
-              setViewing(null);
-            } else if (deleting.kind === "memory") {
-              await deleteProjectMemoryFile(projectId, deleting.ids[0]);
-              setMemory((m) => (m ?? []).filter((x) => !deleting.ids.includes(x.id)));
-            } else {
-              await deleteProjectFiles(projectId, deleting.ids);
-            }
-            if (open && deleting.ids.includes(open.file.id)) setOpen(null);
-          } catch (error) {
-            showError(deletionErrorText(error, "Couldn't delete that"));
-          } finally {
-            setBusy(false);
-            setDeleting(null);
-          }
-        }}
+        onConfirm={confirmDelete}
       />
 
       <AddChatsDialog

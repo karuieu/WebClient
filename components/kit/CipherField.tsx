@@ -12,12 +12,6 @@ type Cell = { ch: string; noise: number };
 
 const pick = () => GLYPHS[(Math.random() * GLYPHS.length) | 0];
 
-/**
- * A field of base64 characters that keep re-encrypting; characters near the
- * pointer brighten. Position it with `className` (absolute inset-0). Canvas,
- * because a few thousand glyphs would be as many DOM nodes. Pauses off-screen
- * and draws one still frame under reduced motion.
- */
 export function CipherField({ className }: { className?: string }): React.JSX.Element {
   const wrapRef = React.useRef<HTMLDivElement>(null);
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
@@ -108,7 +102,6 @@ export function CipherField({ className }: { className?: string }): React.JSX.El
     });
     ro.observe(wrap);
 
-    // The theme toggle flips the `dark` class, which changes the text colour.
     const mo = new MutationObserver(() => {
       readColor();
       draw();

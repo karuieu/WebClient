@@ -7,10 +7,16 @@ import { Ellipsis, Folder, Plus, Sliders, Star, Trash } from "@/components/kit/i
 import { Menu, type MenuItem } from "@/components/kit/Menu";
 import { cx } from "@/lib/ui/cx";
 import { useNow } from "@/components/kit/useMounted";
-import { Enter, cascade } from "@/components/kit/Enter";
+import { cascade, Enter } from "@/components/kit/Enter";
 import { SearchField, standaloneStamp } from "@/components/app/ChatsView";
 
-export type ProjectCardData = { id: string; name: string; goal?: string; starred: boolean; updatedAt: string };
+export type ProjectCardData = {
+  id: string;
+  name: string;
+  goal?: string;
+  starred: boolean;
+  updatedAt: string;
+};
 
 type ProjectsViewProps = {
   projects: ProjectCardData[];
@@ -43,9 +49,18 @@ function Card({
       icon: <Star filled={project.starred} className="size-3.5" />,
       onSelect: () => actions.onStar(project),
     },
-    { label: "Project settings", icon: <Sliders className="size-3.5" />, onSelect: () => actions.onEdit(project) },
+    {
+      label: "Project settings",
+      icon: <Sliders className="size-3.5" />,
+      onSelect: () => actions.onEdit(project),
+    },
     { type: "separator" },
-    { label: "Delete", icon: <Trash className="size-3.5" />, danger: true, onSelect: () => actions.onDelete(project) },
+    {
+      label: "Delete",
+      icon: <Trash className="size-3.5" />,
+      danger: true,
+      onSelect: () => actions.onDelete(project),
+    },
   ];
 
   return (
@@ -63,17 +78,28 @@ function Card({
               <Folder className="size-4" />
             </span>
             <span className="mt-5 flex items-center gap-2 pr-8">
-              <span className="truncate text-[1.0625rem] font-medium tracking-[-0.015em]">{project.name}</span>
+              <span className="truncate text-[1.0625rem] font-medium tracking-[-0.015em]">
+                {project.name}
+              </span>
               {project.starred && <Star filled className="size-3 shrink-0 text-muted" />}
             </span>
             <span className="mt-1.5 line-clamp-2 text-[14px] leading-relaxed text-muted">
               {project.goal || "No goal yet."}
             </span>
-            <span className="mt-auto pt-5 font-mono text-[11px] text-muted">{now ? `Updated ${standaloneStamp(project.updatedAt, now)}` : "\u00a0"}</span>
+            <span className="mt-auto pt-5 font-mono text-[11px] text-muted">
+              {now
+                ? `Updated ${standaloneStamp(project.updatedAt, now)}`
+                : "\u00a0"}
+            </span>
           </span>
         </Enter>
       </Link>
-      <Menu label={`Actions for ${project.name}`} items={items} onOpenChange={setMenuOpen} className="absolute right-4 top-5">
+      <Menu
+        label={`Actions for ${project.name}`}
+        items={items}
+        onOpenChange={setMenuOpen}
+        className="absolute right-4 top-5"
+      >
         {({ open, triggerProps }) => (
           <button
             {...triggerProps}
@@ -93,23 +119,98 @@ function Card({
   );
 }
 
-export function ProjectsView({ projects, loading, query, onQueryChange, onNew, actions }: ProjectsViewProps): React.JSX.Element {
+export function ProjectsView({
+  projects,
+  loading,
+  query,
+  onQueryChange,
+  onNew,
+  actions,
+}: ProjectsViewProps): React.JSX.Element {
   const now = useNow();
   const searchRef = React.useRef<HTMLInputElement>(null);
+
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "/" || (e.target as HTMLElement)?.closest?.("input, textarea, [contenteditable]")) return;
+      const target = e.target as HTMLElement;
+      if (e.key !== "/" || target?.closest?.("input, textarea, [contenteditable]")) return;
       e.preventDefault();
       searchRef.current?.focus();
     };
+
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const first = React.useRef(true);
+  const firstLoad = React.useRef(true);
+
   React.useEffect(() => {
-    if (!loading && projects.length) first.current = false;
+    if (!loading && projects.length) firstLoad.current = false;
   }, [loading, projects.length]);
+
+  let content: React.ReactNode;
+  if (loading) {
+    content = (
+      <ul
+        aria-label="Loading projects"
+        className="grid gap-px overflow-hidden rounded-3xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-3"
+      >
+        {[0, 1, 2].map((i) => (
+          <li key={i} className="flex min-h-44 flex-col bg-bg p-6">
+            <span className="size-9 animate-pulse rounded-xl bg-surface-2" />
+            <span className="mt-5 h-3.5 w-1/2 animate-pulse rounded-full bg-surface-2" />
+            <span className="mt-3 h-2.5 w-4/5 animate-pulse rounded-full bg-surface-2" />
+          </li>
+        ))}
+      </ul>
+    );
+  } else if (projects.length === 0) {
+    content = (
+      <Enter delay={100} blur={false}>
+        <div className="rounded-3xl border border-line px-6 py-16 text-center">
+          {query ? (
+            <p className="text-[15px] font-medium tracking-[-0.01em]">Nothing matches “{query}”.</p>
+          ) : (
+            <>
+              <p className="text-[15px] font-medium tracking-[-0.01em]">No projects yet.</p>
+              <p className="mt-1.5 text-[14px] text-muted">
+                Your projects will live here, encrypted.
+              </p>
+            </>
+          )}
+        </div>
+      </Enter>
+    );
+  } else {
+    const smFills = projects.length % 2 ? 1 : 0;
+    const lgFills = (3 - (projects.length % 3)) % 3;
+    content = (
+      <Enter delay={100} blur={false}>
+        <ul className="grid gap-px overflow-hidden rounded-3xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
+          {projects.map((project, i) => (
+            <Card
+              key={project.id}
+              project={project}
+              now={now}
+              actions={actions}
+              enterDelay={firstLoad.current ? cascade(i, 180, 45, 8) : 0}
+            />
+          ))}
+          {Array.from({ length: 2 }).map((_, i) => (
+            <li
+              key={`fill-${i}`}
+              aria-hidden="true"
+              className={cx(
+                "hidden bg-bg",
+                i < smFills ? "sm:block" : "sm:hidden",
+                i < lgFills ? "lg:block" : "lg:hidden",
+              )}
+            />
+          ))}
+        </ul>
+      </Enter>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-[60rem] px-4 pb-24 pt-16 sm:px-6 md:pt-20">
@@ -128,58 +229,19 @@ export function ProjectsView({ projects, loading, query, onQueryChange, onNew, a
       {(projects.length > 0 || query) && (
         <Enter delay={60}>
           <div className="mt-10">
-            <SearchField ref={searchRef} value={query} onChange={onQueryChange} placeholder="Search your projects" label="Search projects" shortcut="/" />
+            <SearchField
+              ref={searchRef}
+              value={query}
+              onChange={onQueryChange}
+              placeholder="Search your projects"
+              label="Search projects"
+              shortcut="/"
+            />
           </div>
         </Enter>
       )}
 
-      <div className="mt-8">
-        {loading ? (
-          <ul aria-label="Loading projects" className="grid gap-px overflow-hidden rounded-3xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
-            {[0, 1, 2].map((i) => (
-              <li key={i} className="flex min-h-44 flex-col bg-bg p-6">
-                <span className="size-9 animate-pulse rounded-xl bg-surface-2" />
-                <span className="mt-5 h-3.5 w-1/2 animate-pulse rounded-full bg-surface-2" />
-                <span className="mt-3 h-2.5 w-4/5 animate-pulse rounded-full bg-surface-2" />
-              </li>
-            ))}
-          </ul>
-        ) : projects.length === 0 ? (
-          <Enter delay={100} blur={false}>
-            <div className="rounded-3xl border border-line px-6 py-16 text-center">
-              {query ? (
-                <p className="text-[15px] font-medium tracking-[-0.01em]">Nothing matches “{query}”.</p>
-              ) : (
-                <>
-                  <p className="text-[15px] font-medium tracking-[-0.01em]">No projects yet.</p>
-                  <p className="mt-1.5 text-[14px] text-muted">
-                    Your projects will live here, encrypted.
-                  </p>
-                </>
-              )}
-            </div>
-          </Enter>
-        ) : (
-          <Enter delay={100} blur={false}>
-            <ul className="grid gap-px overflow-hidden rounded-3xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-3">
-              {projects.map((p, i) => (
-                <Card key={p.id} project={p} now={now} actions={actions} enterDelay={first.current ? cascade(i, 180, 45, 8) : 0} />
-              ))}
-              {Array.from({ length: 2 }).map((_, i) => {
-                const sm = projects.length % 2 ? 1 : 0;
-                const lg = (3 - (projects.length % 3)) % 3;
-                return (
-                  <li
-                    key={`fill-${i}`}
-                    aria-hidden="true"
-                    className={cx("hidden bg-bg", i < sm ? "sm:block" : "sm:hidden", i < lg ? "lg:block" : "lg:hidden")}
-                  />
-                );
-              })}
-            </ul>
-          </Enter>
-        )}
-      </div>
+      <div className="mt-8">{content}</div>
     </div>
   );
 }

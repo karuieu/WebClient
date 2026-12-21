@@ -9,24 +9,27 @@ export type ReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh" | "ma
 // DeepSeek V4.1 Flash (Light) at Tinfoil accepts none/low/high/xhigh/max; unsupported values return 400.
 const DEEPSEEK: ReasoningEffort[] = ["none", "low", "high", "xhigh", "max"];
 
-// GLM 5.3, GLM 5.3 Uncensored and GLM 5.3 Flash: the chat template reads "low" as about no thinking, "high" as a
-// short thought, and anything else as "max", full thinking like sending no level (measured 2026-10-09). So the
-// picker names them by effect: Off, Low, High. Real off (enable_thinking: false) makes GLM think inside the
-// answer instead, so Off sends "low".
+// GLM 5.3, GLM 5.3 Uncensored and GLM 5.3 Flash: the chat template reads "low" as about no thinking, "high"
+// as a short thought, and anything else as "max" (measured 2026-10-09). The picker names them by effect: Off,
+// Low, High; Off sends "low" because real off makes GLM think inside the answer instead.
 const GLM: ReasoningEffort[] = ["none", "low", "high"];
 const GLM_TEMPLATE: Partial<Record<ReasoningEffort, string>> = { none: "low", low: "high", high: "max" };
 
 const LEVELS: Record<ReasoningFamily, ReasoningEffort[]> = { deepseek: DEEPSEEK, glm: GLM };
 
-// What a model's template is sent for a picker level; a family without an entry gets the level itself.
-const TEMPLATE_EFFORT: Partial<Record<ReasoningFamily, Partial<Record<ReasoningEffort, string>>>> = { glm: GLM_TEMPLATE };
+const TEMPLATE_EFFORT: Partial<Record<ReasoningFamily, Partial<Record<ReasoningEffort, string>>>> = {
+  glm: GLM_TEMPLATE,
+};
 
 export function templateEffort(modelId: string, effort: ReasoningEffort): string {
   const family = modelFacts(modelId)?.reasoning;
   return (family && TEMPLATE_EFFORT[family]?.[effort]) ?? effort;
 }
 
-export function buildReasoningParams(modelId: string, effort: ReasoningEffort | null): { reasoning_effort?: string } {
+export function buildReasoningParams(
+  modelId: string,
+  effort: ReasoningEffort | null,
+): { reasoning_effort?: string } {
   return effort ? { reasoning_effort: templateEffort(modelId, effort) } : {};
 }
 
@@ -41,10 +44,11 @@ export const REASONING_EFFORT_LABELS: Record<ReasoningEffort, string> = {
 
 export function getReasoningLevelsFor(
   modelId: string,
-  provider: ProviderId | null
+  provider: ProviderId | null,
 ): ReasoningEffort[] {
   const facts = modelFacts(modelId);
-  return facts && facts.provider === provider ? LEVELS[facts.reasoning] : [];
+  if (!facts || facts.provider !== provider) return [];
+  return LEVELS[facts.reasoning];
 }
 
 export function getReasoningLevelsForModel(modelId: string): ReasoningEffort[] {
@@ -55,8 +59,8 @@ const STORAGE_KEY = "karui_reasoning_effort";
 const DEFAULT_EFFORT: ReasoningEffort = "low";
 const ORDER: ReasoningEffort[] = ["none", "low", "medium", "high", "xhigh", "max"];
 
-function isReasoningEffort(v: string): v is ReasoningEffort {
-  return (ORDER as string[]).includes(v);
+function isReasoningEffort(value: string): value is ReasoningEffort {
+  return (ORDER as string[]).includes(value);
 }
 
 export function getReasoningEffort(): ReasoningEffort {
@@ -78,7 +82,7 @@ export function setReasoningEffort(effort: ReasoningEffort | null): void {
 
 export function clampReasoningEffort(
   modelId: string,
-  effort: ReasoningEffort | null
+  effort: ReasoningEffort | null,
 ): ReasoningEffort | null {
   const levels = getReasoningLevelsForModel(modelId);
   if (levels.length === 0 || !effort) return null;

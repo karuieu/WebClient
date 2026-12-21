@@ -39,36 +39,56 @@ function bitsOf(bytes: Uint8Array): string {
 export async function parseRecoveryPhrase(input: string): Promise<Uint8Array<ArrayBuffer>> {
   let words = input.toLowerCase().split(/[^a-z]+/).filter(Boolean);
   const heading = PHRASE_FILE_HEADING.toLowerCase().split(" ");
-  if (words.length > PHRASE_WORDS && heading.every((w, i) => words[i] === w)) words = words.slice(heading.length);
+  if (words.length > PHRASE_WORDS && heading.every((w, i) => words[i] === w)) {
+    words = words.slice(heading.length);
+  }
 
   if (words.length !== PHRASE_WORDS) {
-    throw new RecoveryPhraseError(`Enter all ${PHRASE_WORDS} words, there ${words.length === 1 ? "is" : "are"} ${words.length} now.`);
+    const verb = words.length === 1 ? "is" : "are";
+    throw new RecoveryPhraseError(`Enter all ${PHRASE_WORDS} words, there ${verb} ${words.length} now.`);
   }
+
   wordIndex ??= new Map(RECOVERY_WORDS.map((w, i) => [w, i]));
   let bits = "";
-  for (const w of words) {
-    const i = wordIndex.get(w);
-    if (i === undefined) throw new RecoveryPhraseError(`"${w}" isn't one of the recovery words, check its spelling.`);
-    bits += i.toString(2).padStart(11, "0");
+  for (const word of words) {
+    const index = wordIndex.get(word);
+    if (index === undefined) {
+      throw new RecoveryPhraseError(`"${word}" isn't one of the recovery words, check its spelling.`);
+    }
+    bits += index.toString(2).padStart(11, "0");
   }
+
   const entropy = new Uint8Array(ENTROPY_BYTES);
-  for (let i = 0; i < ENTROPY_BYTES; i++) entropy[i] = parseInt(bits.slice(i * 8, i * 8 + 8), 2);
+  for (let i = 0; i < ENTROPY_BYTES; i++) {
+    entropy[i] = parseInt(bits.slice(i * 8, i * 8 + 8), 2);
+  }
+
   if (bits.slice(ENTROPY_BYTES * 8) !== (await checksumBits(entropy))) {
     throw new RecoveryPhraseError("Those words don't form a recovery phrase, check their order.");
   }
   return entropy;
 }
 
-async function phraseKeys(entropy: Uint8Array<ArrayBuffer>): Promise<{ wrapKey: CryptoKey; recoveryKey: string }> {
+async function phraseKeys(
+  entropy: Uint8Array<ArrayBuffer>,
+): Promise<{ wrapKey: CryptoKey; recoveryKey: string }> {
   const base = await window.crypto.subtle.importKey("raw", entropy, "HKDF", false, [
     "deriveKey",
     "deriveBits",
   ]);
-  const params = (info: string): HkdfParams => ({ name: "HKDF", hash: "SHA-256", salt: HKDF_SALT, info: encoder.encode(info) });
-  const wrapKey = await window.crypto.subtle.deriveKey(params("wrap"), base, { name: "AES-GCM", length: 256 }, false, [
-    "encrypt",
-    "decrypt",
-  ]);
+  const params = (info: string): HkdfParams => ({
+    name: "HKDF",
+    hash: "SHA-256",
+    salt: HKDF_SALT,
+    info: encoder.encode(info),
+  });
+  const wrapKey = await window.crypto.subtle.deriveKey(
+    params("wrap"),
+    base,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
   const verify = await window.crypto.subtle.deriveBits(params("verify"), base, 256);
   return { wrapKey, recoveryKey: bytesToBase64(new Uint8Array(verify)) };
 }
@@ -76,12 +96,15 @@ async function phraseKeys(entropy: Uint8Array<ArrayBuffer>): Promise<{ wrapKey: 
 export async function createRecoveryKit(rawKey: Uint8Array<ArrayBuffer>): Promise<RecoveryKit> {
   const entropy = window.crypto.getRandomValues(new Uint8Array(ENTROPY_BYTES));
   const bits = bitsOf(entropy) + (await checksumBits(entropy));
-  const words = Array.from({ length: PHRASE_WORDS }, (_, i) => RECOVERY_WORDS[parseInt(bits.slice(i * 11, i * 11 + 11), 2)]);
+  const words = Array.from(
+    { length: PHRASE_WORDS },
+    (_, i) => RECOVERY_WORDS[parseInt(bits.slice(i * 11, i * 11 + 11), 2)],
+  );
 
   const { wrapKey, recoveryKey } = await phraseKeys(entropy);
   const nonce = window.crypto.getRandomValues(new Uint8Array(NONCE_SIZE));
   const ciphertext = new Uint8Array(
-    await window.crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, wrapKey, rawKey)
+    await window.crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, wrapKey, rawKey),
   );
   const envelope = new Uint8Array(1 + NONCE_SIZE + ciphertext.length);
   envelope[0] = ENVELOPE_VERSION;
@@ -90,22 +113,25 @@ export async function createRecoveryKit(rawKey: Uint8Array<ArrayBuffer>): Promis
   return { words, envelope: bytesToBase64(envelope), recoveryKey };
 }
 
-export async function openWithPhrase(input: string, envelopeB64: string): Promise<{ rawKey: Uint8Array<ArrayBuffer>; recoveryKey: string }> {
+export async function openWithPhrase(
+  input: string,
+  envelopeB64: string,
+): Promise<{ rawKey: Uint8Array<ArrayBuffer>; recoveryKey: string }> {
   const entropy = await parseRecoveryPhrase(input);
   const envelope = base64ToUint8Array(envelopeB64);
   if (envelope[0] !== ENVELOPE_VERSION || envelope.length <= 1 + NONCE_SIZE) {
     throw new Error(`Unsupported recovery envelope version: ${envelope[0]}`);
   }
+
   const { wrapKey, recoveryKey } = await phraseKeys(entropy);
   try {
     const raw = await window.crypto.subtle.decrypt(
       { name: "AES-GCM", iv: envelope.slice(1, 1 + NONCE_SIZE) },
       wrapKey,
-      envelope.slice(1 + NONCE_SIZE)
+      envelope.slice(1 + NONCE_SIZE),
     );
     return { rawKey: new Uint8Array(raw), recoveryKey };
   } catch {
-
     throw new RecoveryPhraseError("That phrase doesn't match, check the words and their order.");
   }
 }

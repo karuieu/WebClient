@@ -12,9 +12,9 @@ function trimAddress(text: string): string {
   let end = tail;
   for (const [open, close] of delimiters) {
     if (!text.includes(close, tail)) continue;
-    const unclosed = body.split(open).length - body.split(close).length;
+    const unpaired = body.split(open).length - body.split(close).length;
     let position = tail;
-    for (let count = 0; count < unclosed; count++) {
+    for (let count = 0; count < unpaired; count++) {
       const index = text.indexOf(close, position);
       if (index < 0) break;
       position = index + 1;
@@ -25,7 +25,9 @@ function trimAddress(text: string): string {
 }
 
 export function* webLinks(text: string): Generator<WebLink> {
-  for (const { index: start, 1: prefix, 2: candidate } of text.matchAll(webAddress)) {
+  for (const match of text.matchAll(webAddress)) {
+    const [, prefix, candidate] = match;
+    const start = match.index;
     const address = trimAddress(candidate);
     if (!address) continue;
     const label = prefix + address;

@@ -10,8 +10,8 @@ import { formatBytes } from "@/lib/ui/formatBytes";
 import { Tile } from "@/components/app/settings/ConnectorParts";
 import { ConnectorsLocked } from "@/components/app/settings/Connectors";
 import { Group, Row, SectionIntro } from "@/components/app/settings/Layout";
-import { SettingsFrame, type FrameTab } from "@/components/app/settings/SettingsFrame";
-import { UsageMeter, type LibraryUsage } from "@/components/app/project/Library";
+import { type FrameTab, SettingsFrame } from "@/components/app/settings/SettingsFrame";
+import { type LibraryUsage, UsageMeter } from "@/components/app/project/Library";
 
 export type ProjectSettingsTab = "general" | "memory" | "connectors" | "skills" | "danger";
 export type YouMode = "live" | "copy" | "off";
@@ -24,6 +24,18 @@ const TABS: FrameTab<ProjectSettingsTab>[] = [
   { id: "danger", label: "Danger zone", icon: <AlertCircle className="size-4" />, danger: true },
 ];
 
+type ProjectMemorySettings = {
+  on: boolean;
+  onToggle: (on: boolean) => void;
+  you: YouMode;
+  onYou: (mode: YouMode) => void;
+  copiedAt?: string | null;
+  copying?: boolean;
+  onCopyAgain: () => void;
+  youAvailable: boolean;
+  mainMemoryOff?: boolean;
+};
+
 type ProjectSettingsProps = {
   open: boolean;
   tab: ProjectSettingsTab;
@@ -35,17 +47,7 @@ type ProjectSettingsProps = {
   saving?: boolean;
   onSave: (name: string, goal: string) => void;
   storage: { project: LibraryUsage; account: { used: number; limit: number } } | null;
-  memory: {
-    on: boolean;
-    onToggle: (on: boolean) => void;
-    you: YouMode;
-    onYou: (mode: YouMode) => void;
-    copiedAt?: string | null;
-    copying?: boolean;
-    onCopyAgain: () => void;
-    youAvailable: boolean;
-    mainMemoryOff?: boolean;
-  };
+  memory: ProjectMemorySettings;
   connectors: {
     locked: boolean;
     items: { id: string; name: string; host: string; logo?: string }[];
@@ -72,12 +74,22 @@ const YOU_NOTE: Record<YouMode, string> = {
   off: "Chats here know only what's in this project.",
 };
 
+function memoryNote(m: ProjectMemorySettings): string {
+  if (!m.youAvailable) return "There's no “You” folder in your memory, so there's nothing to bring in.";
+  if (m.mainMemoryOff && m.you !== "copy") {
+    return "Memory is off in your settings, so there's nothing to read live. A copy still works.";
+  }
+  return YOU_NOTE[m.you];
+}
+
 function General(p: ProjectSettingsProps) {
   const [name, setName] = React.useState(p.project.name);
   const [goal, setGoal] = React.useState(p.project.goal);
   React.useEffect(() => setName(p.project.name), [p.project.name]);
   React.useEffect(() => setGoal(p.project.goal), [p.project.goal]);
-  const dirty = name.trim() !== p.project.name || goal.trim() !== p.project.goal;
+  const trimmedName = name.trim();
+  const trimmedGoal = goal.trim();
+  const dirty = trimmedName !== p.project.name || trimmedGoal !== p.project.goal;
 
   return (
     <>
@@ -92,7 +104,11 @@ function General(p: ProjectSettingsProps) {
             className={cx(input, "h-10")}
           />
         </Row>
-        <Row label="Goal" description="What this project is for. Every chat here starts from it." htmlFor="project-settings-goal">
+        <Row
+          label="Goal"
+          description="What this project is for. Every chat here starts from it."
+          htmlFor="project-settings-goal"
+        >
           <textarea
             id="project-settings-goal"
             data-focus="within"
@@ -105,7 +121,11 @@ function General(p: ProjectSettingsProps) {
           />
           {dirty && (
             <div className="mt-3 flex justify-end">
-              <Button loading={p.saving} disabled={!name.trim()} onClick={() => p.onSave(name.trim(), goal.trim())}>
+              <Button
+                loading={p.saving}
+                disabled={!trimmedName}
+                onClick={() => p.onSave(trimmedName, trimmedGoal)}
+              >
                 Save
               </Button>
             </div>
@@ -117,7 +137,11 @@ function General(p: ProjectSettingsProps) {
         {p.storage === null ? (
           <div className="flex flex-col gap-3 px-4 py-4" aria-label="Loading storage">
             {[45, 30].map((w, i) => (
-              <span key={i} className="h-3 animate-pulse rounded-full bg-surface-2" style={{ width: `${w}%` }} />
+              <span
+                key={i}
+                className="h-3 animate-pulse rounded-full bg-surface-2"
+                style={{ width: `${w}%` }}
+              />
             ))}
           </div>
         ) : (
@@ -143,13 +167,13 @@ function General(p: ProjectSettingsProps) {
 
 function Memory({ memory: m }: ProjectSettingsProps) {
   const liveBlocked = !m.youAvailable || !!m.mainMemoryOff;
-  const note = !m.youAvailable
-    ? "There's no “You” folder in your memory, so there's nothing to bring in."
-    : m.mainMemoryOff && m.you !== "copy"
-      ? "Memory is off in your settings, so there's nothing to read live. A copy still works."
-      : YOU_NOTE[m.you];
+  const note = memoryNote(m);
   const copied = m.copiedAt
-    ? new Date(m.copiedAt).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" })
+    ? new Date(m.copiedAt).toLocaleDateString("en-US", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
     : null;
 
   return (
@@ -162,7 +186,10 @@ function Memory({ memory: m }: ProjectSettingsProps) {
         />
       </Group>
 
-      <Group title="Your memory" footer="Only the “You” folder comes in. The rest of your memory stays out of this project, and nothing from here goes back.">
+      <Group
+        title="Your memory"
+        footer="Only the “You” folder comes in. The rest of your memory stays out of this project, and nothing from here goes back."
+      >
         <Row label="The “You” folder" description={note}>
           <Segmented
             id="project-you-mode"
@@ -191,7 +218,8 @@ function Memory({ memory: m }: ProjectSettingsProps) {
       </Group>
 
       <SectionIntro>
-        This project keeps its own memory, apart from the rest of Karui. Chats here read it and add what&apos;s worth keeping. You&apos;ll find it in the Library, in the Memory folder.
+        This project keeps its own memory, apart from the rest of Karui. Chats here read it and add
+        what&apos;s worth keeping. You&apos;ll find it in the Library, in the Memory folder.
       </SectionIntro>
     </>
   );
@@ -199,7 +227,7 @@ function Memory({ memory: m }: ProjectSettingsProps) {
 
 function Connectors({ connectors: c }: ProjectSettingsProps) {
   if (c.locked) return <ConnectorsLocked onUpgrade={c.onUpgrade} />;
-  if (!c.items.length)
+  if (!c.items.length) {
     return (
       <div className="flex flex-col items-center px-2 py-14 text-center">
         <h3 className="text-heading">No connectors yet</h3>
@@ -211,6 +239,7 @@ function Connectors({ connectors: c }: ProjectSettingsProps) {
         </Button>
       </div>
     );
+  }
   return (
     <>
       <Group footer="Your connectors live on this device. On another one, this project only sees the connectors added there.">
@@ -223,20 +252,26 @@ function Connectors({ connectors: c }: ProjectSettingsProps) {
                 <span className="block truncate text-[14.5px] font-medium tracking-[-0.01em]">{it.name}</span>
                 <span className="block truncate font-mono text-[11px] text-muted">{it.host}</span>
               </span>
-              <Switch checked={on} onChange={(v) => c.onToggle(it.id, v)} label={`Use ${it.name} in this project`} />
+              <Switch
+                checked={on}
+                onChange={(v) => c.onToggle(it.id, v)}
+                label={`Use ${it.name} in this project`}
+              />
             </div>
           );
         })}
       </Group>
 
-
-      <SectionIntro>Pick the connectors chats in this project can use. They start switched off, so a project only reaches what you allow.</SectionIntro>
+      <SectionIntro>
+        Pick the connectors chats in this project can use. They start switched off, so a project only reaches
+        what you allow.
+      </SectionIntro>
     </>
   );
 }
 
 function Skills({ skills: s }: ProjectSettingsProps) {
-  if (!s.items.length)
+  if (!s.items.length) {
     return (
       <div className="flex flex-col items-center px-2 py-14 text-center">
         <h3 className="text-heading">No skills yet</h3>
@@ -248,6 +283,7 @@ function Skills({ skills: s }: ProjectSettingsProps) {
         </Button>
       </div>
     );
+  }
   return (
     <>
       <Group footer="A skill switched off in Workspace stays off here too.">
@@ -257,13 +293,19 @@ function Skills({ skills: s }: ProjectSettingsProps) {
               <span className="block truncate text-[14.5px] font-medium tracking-[-0.01em]">{it.name}</span>
               <span className="block truncate text-[12.5px] text-muted">{it.description}</span>
             </span>
-            <Switch checked={s.enabled.includes(it.id)} onChange={(v) => s.onToggle(it.id, v)} label={`Use ${it.name} in this project`} />
+            <Switch
+              checked={s.enabled.includes(it.id)}
+              onChange={(v) => s.onToggle(it.id, v)}
+              label={`Use ${it.name} in this project`}
+            />
           </div>
         ))}
       </Group>
 
-
-      <SectionIntro>Pick the skills chats in this project can use. They start switched off, so a project only follows what you choose.</SectionIntro>
+      <SectionIntro>
+        Pick the skills chats in this project can use. They start switched off, so a project only follows what
+        you choose.
+      </SectionIntro>
     </>
   );
 }
@@ -273,7 +315,9 @@ function Danger(p: ProjectSettingsProps) {
     <section className="rounded-2xl border border-danger/35 p-5">
       <h3 className="text-[15px] font-medium tracking-[-0.01em]">Delete project</h3>
       <p className="mt-1.5 max-w-[34rem] text-pretty text-[13.5px] leading-relaxed text-muted">
-        Removes {p.project.name} with its Library and memory. Its chats stay in your library as ordinary chats. This can&apos;t be undone.
+        Removes {p.project.name}{" "}
+        with its Library and memory. Its chats stay in your library as ordinary chats. This can&apos;t be
+        undone.
       </p>
       <div className="mt-5 flex justify-end">
         <Button variant="danger" onClick={p.onDelete}>

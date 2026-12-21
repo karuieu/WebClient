@@ -6,12 +6,11 @@ import { Logo } from "@/components/kit/Logo";
 import { ThemeToggle } from "@/components/kit/ThemeToggle";
 import { cx } from "@/lib/ui/cx";
 
-/**
- * `form` is the narrow column for sign-in screens. `system` is the wide, centred
- * page for 404s: ciphertext backdrop and the full site footer.
- */
-export function AuthShell({ children, variant = "form" }: { children: React.ReactNode; variant?: "form" | "system" }): React.JSX.Element {
+type AuthShellProps = { children: React.ReactNode; variant?: "form" | "system" };
+
+export function AuthShell({ children, variant = "form" }: AuthShellProps): React.JSX.Element {
   const system = variant === "system";
+
   return (
     <div data-auth-shell className="flex min-h-dvh flex-col bg-bg text-fg">
       <a
@@ -42,10 +41,16 @@ export function AuthShell({ children, variant = "form" }: { children: React.Reac
           <div className="shell flex h-14 items-center justify-between gap-4 px-5 md:px-10">
             <p className="text-label text-muted">© {new Date().getFullYear()} Karui</p>
             <nav aria-label="Legal" className="flex items-center gap-5">
-              <Link href={`${LANDING_URL}/terms`} className="text-label text-muted transition-colors duration-150 hover:text-fg">
+              <Link
+                href={`${LANDING_URL}/terms`}
+                className="text-label text-muted transition-colors duration-150 hover:text-fg"
+              >
                 Terms
               </Link>
-              <Link href={`${LANDING_URL}/privacy`} className="text-label text-muted transition-colors duration-150 hover:text-fg">
+              <Link
+                href={`${LANDING_URL}/privacy`}
+                className="text-label text-muted transition-colors duration-150 hover:text-fg"
+              >
                 Privacy
               </Link>
             </nav>

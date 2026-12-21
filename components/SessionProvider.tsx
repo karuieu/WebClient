@@ -1,12 +1,10 @@
-
-
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { afterLoginPath } from "@/lib/account/afterLogin";
-import { restoreKey, isSignedIn, getUser, updateUser, clearSession, type User } from "@/lib/account/session";
-import { getMe, checkSession, getAuthControls } from "@/lib/account/auth";
+import { clearSession, getUser, isSignedIn, restoreKey, updateUser, type User } from "@/lib/account/session";
+import { checkSession, getAuthControls, getMe } from "@/lib/account/auth";
 import { setSessionRejectedHandler } from "@/lib/core/api";
 
 interface SessionContextType {
@@ -14,9 +12,7 @@ interface SessionContextType {
   isLoggedIn: boolean;
   user: User | null;
   refreshUser: () => Promise<void>;
-  /** Takes over the session a sign-in just stored, so the app can open without reloading the page. */
   adoptSession: () => Promise<void>;
-  /** AppLayout reports session rejection because this provider sits above ToastProvider and cannot use its context. */
   sessionExpired: boolean;
   sessionVerified: boolean;
   appPaused: boolean;
@@ -37,10 +33,8 @@ export function useSession(): SessionContextType {
   return useContext(SessionContext);
 }
 
-/**
- * Redirect auth visitors only after verifying a complete session, including the IndexedDB AES key.   Return
- * true while loading or redirecting so callers hide the form.
- */
+// Redirect auth visitors only after verifying a complete session including the AES key; true while loading or
+// redirecting so callers hide the form.
 export function useRedirectIfLoggedIn(): boolean {
   const { isInitialized, isLoggedIn, sessionVerified } = useSession();
   const router = useRouter();
@@ -62,7 +56,6 @@ export function SessionProvider({ children }: { children: ReactNode }): React.JS
   const [appPaused, setAppPaused] = useState(false);
   const sessionLive = useRef(false);
 
-  // Clear first, then hide the app: the screens hand their unsent text to the sign-out only while they are still mounted.
   const endSession = useCallback(async (): Promise<void> => {
     sessionLive.current = false;
     await clearSession().catch(() => {});
@@ -82,8 +75,8 @@ export function SessionProvider({ children }: { children: ReactNode }): React.JS
     let cancelled = false;
 
     (async () => {
-      // Restore the IndexedDB key before startup; verify the session separately so network outages do not
-      // block cached use.
+      // Restore the IndexedDB key before startup; verify the session apart so network outages don't block
+      // cached use.
       const signedIn = isSignedIn();
       const storedUser = getUser();
       const hasKey = await restoreKey();
@@ -94,26 +87,25 @@ export function SessionProvider({ children }: { children: ReactNode }): React.JS
         setIsLoggedIn(true);
         sessionLive.current = true;
 
-        // Clear the session only on confirmed rejection; network failures do not prove invalidity and must
-        // not delete the AES key.
-        checkSession().then((result) => {
+        // Clear the session only on confirmed rejection; network failures must not delete the AES key.
+        checkSession()
+          .then((result) => {
+            if (cancelled) return;
 
-          if (cancelled) return;
+            const status = result.status;
+            if (status === "ok") {
+              updateUser(result.user);
+              setUser(result.user);
+              return;
+            }
 
-          if (result.status === "ok") {
-            updateUser(result.user);
-            setUser(result.user);
-            return;
-          }
-
-          if (result.status === "rejected") void endSession();
-          if (result.status === "paused") setAppPaused(true);
-          // Backend unreachable: keep the cached session.
-        }).finally(() => {
-          if (!cancelled) setSessionVerified(true);
-        });
+            if (status === "rejected") void endSession();
+            if (status === "paused") setAppPaused(true);
+          })
+          .finally(() => {
+            if (!cancelled) setSessionVerified(true);
+          });
       } else {
-
         setSessionVerified(true);
       }
 
@@ -127,6 +119,7 @@ export function SessionProvider({ children }: { children: ReactNode }): React.JS
 
   useEffect(() => {
     if (!isInitialized || !isLoggedIn) return;
+
     const refresh = () => {
       getAuthControls().then((controls) => setAppPaused(!controls.login_enabled), () => {});
     };
@@ -154,7 +147,18 @@ export function SessionProvider({ children }: { children: ReactNode }): React.JS
   }, []);
 
   return (
-    <SessionContext.Provider value={{ isInitialized, isLoggedIn, user, refreshUser, adoptSession, sessionExpired, sessionVerified, appPaused }}>
+    <SessionContext.Provider
+      value={{
+        isInitialized,
+        isLoggedIn,
+        user,
+        refreshUser,
+        adoptSession,
+        sessionExpired,
+        sessionVerified,
+        appPaused,
+      }}
+    >
       {children}
     </SessionContext.Provider>
   );

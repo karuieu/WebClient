@@ -67,9 +67,7 @@ function RippleButton({
           initial={{ scale: 0, opacity: 0.35 }}
           animate={{ scale: 12, opacity: 0 }}
           transition={{ duration: 0.55, ease: "easeOut" }}
-          onAnimationComplete={() =>
-            setRipples((prev) => prev.filter((r) => r.id !== ripple.id))
-          }
+          onAnimationComplete={() => setRipples((prev) => prev.filter((r) => r.id !== ripple.id))}
           style={{
             position: "absolute",
             top: ripple.y - 10,
@@ -87,7 +85,6 @@ function RippleButton({
 }
 
 type SlidingIndicatorProps = Omit<HTMLMotionProps<"span">, "layoutId"> & {
-
   active: boolean;
   group: string;
 };

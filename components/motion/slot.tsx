@@ -72,16 +72,11 @@ function Slot<T extends HTMLElement = HTMLElement>({
     childType !== null &&
     isMotionComponent(childType);
 
-  // Keep the motion.create result stable so React does not remount the subtree on every render.
-  const Base = React.useMemo(
-    () =>
-      !childType
-        ? null
-        : isAlreadyMotion
-          ? childType
-          : motion.create(childType),
-    [isAlreadyMotion, childType]
-  );
+  const Base = React.useMemo(() => {
+    if (!childType) return null;
+    if (isAlreadyMotion) return childType;
+    return motion.create(childType);
+  }, [isAlreadyMotion, childType]);
 
   if (!React.isValidElement(children) || !Base) return null;
 

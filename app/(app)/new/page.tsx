@@ -3,7 +3,7 @@
 import { Suspense, useContext, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/components/SessionProvider";
-import { truncateName, GREETING_NAME_MAX_CHARS } from "@/lib/account/auth";
+import { GREETING_NAME_MAX_CHARS, truncateName } from "@/lib/account/auth";
 import { registerDraftRescue, takeDraft } from "@/lib/ui/draftRescue";
 import { takeUnsentMessage } from "@/lib/ui/handoff";
 import { draftOffered, unsentMessage } from "@/lib/core/events";
@@ -29,7 +29,7 @@ export default function NewChatPage(): React.JSX.Element {
   );
 }
 
-function NewChat() {
+function NewChat(): React.JSX.Element {
   const router = useRouter();
   const incognito = useSearchParams().has("incognito");
   const [incognitoFirst, setIncognitoFirst] = useState<TurnRequest | null>(null);
@@ -41,7 +41,6 @@ function NewChat() {
   const project = raw.projects.find((p) => p.id === projectId);
   const textRef = useRef("");
   const now = useNow();
-  // Drawn once per visit: toggling incognito only changes the query, so the costume stays and the chat header gets the same one.
   const [costume] = useState(pickCostume);
   const halloween = now && isHalloweenSeason(now) ? costume : undefined;
 
@@ -56,25 +55,25 @@ function NewChat() {
   useEffect(() => registerDraftRescue(() => textRef.current), []);
   const setComposerText = composer.setText;
   useEffect(() => {
-    const take = () => {
+    const applyDraft = () => {
       const draft = takeDraft();
       if (draft) setComposerText(draft);
     };
-    take();
-    return draftOffered.listen(take);
+    applyDraft();
+    return draftOffered.listen(applyDraft);
   }, [setComposerText]);
 
   const { restore, setModel } = composer;
   useEffect(() => {
-    const take = () => {
+    const applyUnsent = () => {
       if (textRef.current) return;
       const unsent = takeUnsentMessage();
       if (!unsent) return;
       restore(unsent.content, unsent.skill, unsent.artifacts, unsent.images, unsent.files);
       setModel(unsent.model);
     };
-    take();
-    return unsentMessage.listen(take);
+    applyUnsent();
+    return unsentMessage.listen(applyUnsent);
   }, [restore, setModel]);
 
   const firstMessage = (): TurnRequest => ({
@@ -122,7 +121,11 @@ function NewChat() {
                 : undefined,
             project: incognito
               ? undefined
-              : { name: project?.name ?? null, onPick: () => setPicking(true), onClear: () => setProjectId(null) },
+              : {
+                  name: project?.name ?? null,
+                  onPick: () => setPicking(true),
+                  onClear: () => setProjectId(null),
+                },
           }}
         />
         {enclave && <EnclavePanel {...enclave.panel} />}

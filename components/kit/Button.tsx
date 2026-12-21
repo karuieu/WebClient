@@ -25,7 +25,9 @@ const base =
 type Common = { variant?: Variant; size?: Size; arrow?: boolean };
 
 function Arrow() {
-  return <ArrowRight className="transition-transform duration-200 ease-out-soft group-hover:translate-x-0.5" />;
+  return (
+    <ArrowRight className="transition-transform duration-200 ease-out-soft group-hover:translate-x-0.5" />
+  );
 }
 
 export function Button({
@@ -39,6 +41,9 @@ export function Button({
   type = "button",
   ...props
 }: React.ComponentProps<"button"> & Common & { loading?: boolean }): React.JSX.Element {
+  let spinnerTone: "inverse" | "danger" | "default" = "default";
+  if (variant === "primary") spinnerTone = "inverse";
+  else if (variant === "danger") spinnerTone = "danger";
   return (
     <button
       type={type}
@@ -47,13 +52,18 @@ export function Button({
       className={cx(base, variants[variant], sizes[size], loading && "!opacity-100", className)}
       {...props}
     >
-      <span className={cx("inline-flex items-center gap-2 transition-opacity duration-150", loading && "opacity-0")}>
+      <span
+        className={cx(
+          "inline-flex items-center gap-2 transition-opacity duration-150",
+          loading && "opacity-0",
+        )}
+      >
         {children}
         {arrow && <Arrow />}
       </span>
       {loading && (
         <span className="absolute inset-0 grid place-items-center">
-          <Spinner tone={variant === "primary" ? "inverse" : variant === "danger" ? "danger" : "default"} />
+          <Spinner tone={spinnerTone} />
         </span>
       )}
     </button>

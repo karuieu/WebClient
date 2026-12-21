@@ -1,4 +1,3 @@
-
 export { Effect, Reveal, Stagger } from "@/components/motion/Effect";
 export type { EffectProps, StaggerProps, SlideDirection } from "@/components/motion/Effect";
 

@@ -1,12 +1,12 @@
-import { readChatMessages, type Chat, type Message } from "@/lib/chat/chat";
-import { latestChatFiles, type LatestChatFile } from "@/lib/artifacts/chatFiles";
+import { type Chat, type Message, readChatMessages } from "@/lib/chat/chat";
+import { type LatestChatFile, latestChatFiles } from "@/lib/artifacts/chatFiles";
 import { visibleMessages } from "@/lib/messages/conversation";
 import { decryptMessage, encryptMessage } from "@/lib/account/crypto";
 import { ensureAesKey, onSessionCleared } from "@/lib/account/session";
 import { fold, matchesAll, messageSearchText } from "@/lib/search/searchText";
 
-// Plaintext lives in memory
-// only; IndexedDB holds the same data sealed with the user's AES key. Signing out deletes the database.
+// Plaintext lives in memory only; IndexedDB holds the same data sealed with the user's AES key. Signing out
+// deletes the database.
 
 type IndexedMessage = { id: string; role: "user" | "assistant"; text: string; folded: string };
 type IndexProgress = { done: number; total: number; paused: boolean };
@@ -40,7 +40,8 @@ function snapshot(progress: IndexProgress | null): IndexState {
   const ready = loaded;
   return {
     progress,
-    searchMessages: (terms, chatIds, perChat, maxChats) => searchMessages(entries, terms, chatIds, perChat, maxChats),
+    searchMessages: (terms, chatIds, perChat, maxChats) =>
+      searchMessages(entries, terms, chatIds, perChat, maxChats),
     indexedArtifacts: () => ready ? indexedArtifacts(entries) : null,
   };
 }
@@ -64,10 +65,10 @@ const hasDB = (): boolean => typeof indexedDB !== "undefined";
 function openDB(): Promise<IDBDatabase> | null {
   if (!hasDB()) return null;
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
   });
 }
 
@@ -87,41 +88,49 @@ async function withStore(mode: IDBTransactionMode, run: (store: IDBObjectStore) 
 }
 
 async function readStored(): Promise<Map<string, StoredChat>> {
-  const out = new Map<string, StoredChat>();
+  const stored = new Map<string, StoredChat>();
   await withStore("readonly", (store) => {
-    const req = store.openCursor();
-    req.onsuccess = () => {
-      const cursor = req.result;
+    const request = store.openCursor();
+    request.onsuccess = () => {
+      const cursor = request.result;
       if (!cursor) return;
-      out.set(String(cursor.key), cursor.value as StoredChat);
+      stored.set(String(cursor.key), cursor.value as StoredChat);
       cursor.continue();
     };
   });
-  return out;
+  return stored;
 }
 
-function isStoredMessage(v: unknown): v is StoredMessage {
-  if (!v || typeof v !== "object") return false;
-  const m = v as Record<string, unknown>;
-  return typeof m.id === "string" && (m.role === "user" || m.role === "assistant") && typeof m.text === "string";
-}
-
-function isStoredFile(v: unknown): v is LatestChatFile {
-  if (!v || typeof v !== "object") return false;
-  const f = v as Record<string, unknown>;
+function isStoredMessage(value: unknown): value is StoredMessage {
+  if (!value || typeof value !== "object") return false;
+  const message = value as Record<string, unknown>;
   return (
-    ["path", "title", "content", "messageId", "savedAt"].every((k) => typeof f[k] === "string") &&
-    (f.type === "markdown" || f.type === "html" || f.type === "code" || f.type === "slides") &&
-    typeof f.version === "number" &&
-    typeof f.block === "number"
+    typeof message.id === "string" &&
+    (message.role === "user" || message.role === "assistant") &&
+    typeof message.text === "string"
   );
 }
 
-// Records from before files were indexed are a bare array: they count as broken and the chat is read again.
-function isSealedChat(v: unknown): v is SealedChat {
-  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
-  const c = v as Record<string, unknown>;
-  return Array.isArray(c.messages) && c.messages.every(isStoredMessage) && Array.isArray(c.files) && c.files.every(isStoredFile);
+function isStoredFile(value: unknown): value is LatestChatFile {
+  if (!value || typeof value !== "object") return false;
+  const file = value as Record<string, unknown>;
+  return (
+    ["path", "title", "content", "messageId", "savedAt"].every((key) => typeof file[key] === "string") &&
+    (file.type === "markdown" || file.type === "html" || file.type === "code" || file.type === "slides") &&
+    typeof file.version === "number" &&
+    typeof file.block === "number"
+  );
+}
+
+function isSealedChat(value: unknown): value is SealedChat {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const chat = value as Record<string, unknown>;
+  return (
+    Array.isArray(chat.messages) &&
+    chat.messages.every(isStoredMessage) &&
+    Array.isArray(chat.files) &&
+    chat.files.every(isStoredFile)
+  );
 }
 
 function indexed(messages: StoredMessage[]): IndexedMessage[] {
@@ -136,21 +145,33 @@ async function loadStored(key: CryptoKey): Promise<void> {
       try {
         const parsed: unknown = JSON.parse(await decryptMessage(key, record.sealed));
         if (!isSealedChat(parsed)) throw new Error("bad record");
-        index.set(id, { updatedAt: record.updatedAt, messages: indexed(parsed.messages), files: parsed.files });
+        index.set(id, {
+          updatedAt: record.updatedAt,
+          messages: indexed(parsed.messages),
+          files: parsed.files,
+        });
       } catch {
         broken.push(id);
       }
     }),
   );
-  if (broken.length) await withStore("readwrite", (store) => broken.forEach((id) => store.delete(id))).catch(() => {});
+  if (broken.length) {
+    await withStore("readwrite", (store) => broken.forEach((id) => store.delete(id))).catch(() => {});
+  }
 }
 
 async function save(key: CryptoKey, entries: [string, IndexedChat][]): Promise<void> {
   if (!hasDB()) return;
   const records = await Promise.all(
     entries.map(async ([id, chat]) => {
-      const plain: SealedChat = { messages: chat.messages.map(({ id, role, text }) => ({ id, role, text })), files: chat.files };
-      return [id, { updatedAt: chat.updatedAt, sealed: await encryptMessage(key, JSON.stringify(plain)) }] as const;
+      const plain: SealedChat = {
+        messages: chat.messages.map(({ id, role, text }) => ({ id, role, text })),
+        files: chat.files,
+      };
+      return [id, {
+        updatedAt: chat.updatedAt,
+        sealed: await encryptMessage(key, JSON.stringify(plain)),
+      }] as const;
     }),
   );
   await withStore("readwrite", (store) => records.forEach(([id, record]) => store.put(record, id)));
@@ -187,7 +208,9 @@ async function run(chats: Chat[]): Promise<void> {
   const live = new Set(chats.map((c) => c.id));
   const gone = [...index.keys()].filter((id) => !live.has(id));
   gone.forEach((id) => index.delete(id));
-  if (gone.length) void withStore("readwrite", (store) => gone.forEach((id) => store.delete(id))).catch(() => {});
+  if (gone.length) {
+    void withStore("readwrite", (store) => gone.forEach((id) => store.delete(id))).catch(() => {});
+  }
 
   const stale = chats.filter((c) => index.get(c.id)?.updatedAt !== stamp(c));
   const total = chats.length;
@@ -210,20 +233,23 @@ async function run(chats: Chat[]): Promise<void> {
     if (gen !== generation) return;
 
     const fresh: [string, IndexedChat][] = [];
-    for (const c of batch) {
-      const messages = fetched.get(c.id);
+    for (const chat of batch) {
+      const messages = fetched.get(chat.id);
       if (!messages) {
-        index.delete(c.id);
+        index.delete(chat.id);
         continue;
       }
       const shown = visibleMessages(messages, {}).filter((m) => !m.decryptionFailed);
+      const searchable = shown
+        .map((m) => ({ id: m.id, role: m.role, text: messageSearchText(m.role, m.content) }))
+        .filter((m) => m.text);
       const entry: IndexedChat = {
-        updatedAt: stamp(c),
-        messages: indexed(shown.map((m) => ({ id: m.id, role: m.role, text: messageSearchText(m.role, m.content) })).filter((m) => m.text)),
+        updatedAt: stamp(chat),
+        messages: indexed(searchable),
         files: latestChatFiles(shown),
       };
-      index.set(c.id, entry);
-      fresh.push([c.id, entry]);
+      index.set(chat.id, entry);
+      fresh.push([chat.id, entry]);
     }
     void save(key, fresh).catch(() => {});
     done += batch.length;
@@ -234,7 +260,13 @@ async function run(chats: Chat[]): Promise<void> {
 
 export type MessageGroup = { chatId: string; hits: IndexedMessage[]; more: number };
 
-function searchMessages(entries: ReadonlyMap<string, IndexedChat>, terms: string[], chatIds: string[], perChat = 3, maxChats = 30): MessageGroup[] {
+function searchMessages(
+  entries: ReadonlyMap<string, IndexedChat>,
+  terms: string[],
+  chatIds: string[],
+  perChat = 3,
+  maxChats = 30,
+): MessageGroup[] {
   const groups: MessageGroup[] = [];
   if (!terms.length) return groups;
   for (const chatId of chatIds) {
@@ -242,7 +274,8 @@ function searchMessages(entries: ReadonlyMap<string, IndexedChat>, terms: string
     if (!chat) continue;
     const hits = chat.messages.filter((m) => matchesAll(m.folded, terms));
     if (!hits.length) continue;
-    groups.push({ chatId, hits: hits.slice(0, perChat), more: hits.length - Math.min(hits.length, perChat) });
+    const more = hits.length - Math.min(hits.length, perChat);
+    groups.push({ chatId, hits: hits.slice(0, perChat), more });
     if (groups.length === maxChats) break;
   }
   return groups;

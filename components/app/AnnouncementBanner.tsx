@@ -8,9 +8,24 @@ import { ArrowUpRight, X } from "@/components/kit/icons";
 import { Sheet } from "@/components/kit/Sheet";
 import { useMediaQuery } from "@/components/kit/useMounted";
 
-export type Announcement = { title: string; message: string; link?: { label: string; url: string }; action?: { label: string; onSelect: () => void } };
+export type Announcement = {
+  title: string;
+  message: string;
+  link?: { label: string; url: string };
+  action?: { label: string; onSelect: () => void };
+};
 
-export function AnnouncementBanner({ announcement, open, onDismiss }: { announcement: Announcement; open: boolean; onDismiss: () => void }): React.JSX.Element {
+interface AnnouncementBannerProps {
+  announcement: Announcement;
+  open: boolean;
+  onDismiss: () => void;
+}
+
+export function AnnouncementBanner({
+  announcement,
+  open,
+  onDismiss,
+}: AnnouncementBannerProps): React.JSX.Element {
   const phone = useMediaQuery("(max-width: 639px)");
   const [reading, setReading] = React.useState(false);
 
@@ -20,7 +35,13 @@ export function AnnouncementBanner({ announcement, open, onDismiss }: { announce
   };
 
   const link = announcement.link && (
-    <ButtonLink href={announcement.link.url} target="_blank" rel="noopener noreferrer" size="lg" variant="secondary">
+    <ButtonLink
+      href={announcement.link.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      size="lg"
+      variant="secondary"
+    >
       {announcement.link.label}
       <ArrowUpRight className="size-4" />
     </ButtonLink>
@@ -49,11 +70,23 @@ export function AnnouncementBanner({ announcement, open, onDismiss }: { announce
 
   return (
     <>
-      <AnimatePresence>{open && <AnnouncementPill title={announcement.title} onRead={() => setReading(true)} onDismiss={dismiss} />}</AnimatePresence>
-      <Dialog open={open && reading && !phone} onClose={() => setReading(false)} title={announcement.title} footer={<>{link}{gotIt}</>}>
+      <AnimatePresence>
+        {open && (
+          <AnnouncementPill
+            title={announcement.title}
+            onRead={() => setReading(true)}
+            onDismiss={dismiss}
+          />
+        )}
+      </AnimatePresence>
+      <Dialog
+        open={open && reading && !phone}
+        onClose={() => setReading(false)}
+        title={announcement.title}
+        footer={<>{link}{gotIt}</>}
+      >
         <p className={MESSAGE}>{announcement.message}</p>
       </Dialog>
-      {/* A phone has no room for the pill, so the notice opens by itself and has to be closed first. */}
       <Sheet open={open && phone} onClose={dismiss} title={announcement.title}>
         <div className="flex flex-col gap-2 px-6 pb-2 pt-1">
           <p className={`${MESSAGE} mb-5`}>{announcement.message}</p>
@@ -65,10 +98,16 @@ export function AnnouncementBanner({ announcement, open, onDismiss }: { announce
   );
 }
 
-const MESSAGE = "max-h-[50dvh] overflow-y-auto whitespace-pre-wrap break-words text-[15px] leading-relaxed text-muted";
+const MESSAGE =
+  "max-h-[50dvh] overflow-y-auto whitespace-pre-wrap break-words text-[15px] leading-relaxed text-muted";
 
-// Floats over the screen so incognito and the chat header stay put; one line, so it covers almost nothing.
-function AnnouncementPill({ title, onRead, onDismiss }: { title: string; onRead: () => void; onDismiss: () => void }) {
+interface AnnouncementPillProps {
+  title: string;
+  onRead: () => void;
+  onDismiss: () => void;
+}
+
+function AnnouncementPill({ title, onRead, onDismiss }: AnnouncementPillProps): React.JSX.Element {
   return (
     <motion.div
       data-motion-effect=""
@@ -82,9 +121,15 @@ function AnnouncementPill({ title, onRead, onDismiss }: { title: string; onRead:
         aria-label="Announcement"
         className="pointer-events-auto flex h-10 min-w-0 max-w-[34rem] items-center rounded-full border border-line-strong bg-elevated pl-4 pr-1 text-[13.5px] shadow-soft"
       >
-        <button type="button" onClick={onRead} className="group flex h-full min-w-0 cursor-pointer items-center gap-3 rounded-full pr-2">
+        <button
+          type="button"
+          onClick={onRead}
+          className="group flex h-full min-w-0 cursor-pointer items-center gap-3 rounded-full pr-2"
+        >
           <span className="truncate font-medium">{title}</span>
-          <span className="shrink-0 text-muted underline-offset-4 transition-colors duration-150 group-hover:text-fg group-hover:underline">Read</span>
+          <span className="shrink-0 text-muted underline-offset-4 transition-colors duration-150 group-hover:text-fg group-hover:underline">
+            Read
+          </span>
         </button>
         <button
           type="button"

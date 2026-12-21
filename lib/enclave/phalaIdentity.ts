@@ -1,8 +1,8 @@
 import { fromHex, toHex } from "@/lib/enclave/hex";
 
-// Genuine TDX hardware alone doesn't make a gateway Phala's: anyone can rent it. The boot measurements show the
-// guest runs an unmodified dstack, dstack records which app it started and which KMS gave it keys, and Phala's KMS
-// gives this app's keys only to composes Phala allowed for it.
+// Genuine TDX hardware alone doesn't make a gateway Phala's: anyone can rent it. The boot measurements show
+// the guest runs an unmodified dstack, dstack records which app it started and which KMS gave it keys, and
+// Phala's KMS gives this app's keys only to composes Phala allowed for it.
 
 interface GatewayApp {
   // MRTD, then RTMR0 to RTMR2. RTMR0 also depends on the machine's size, so a resized gateway has a new one.
@@ -70,15 +70,18 @@ async function runtimeEventDigest(name: string, payload: Uint8Array): Promise<st
   return toHex(new Uint8Array(await crypto.subtle.digest("SHA-384", input)));
 }
 
-// The events dstack measured before it started the app, null if any of them is forged. The quote covers only the
-// digests, so a name and payload count only if they hash to theirs. After system-ready the app can add its own events.
+// The events dstack measured before it started the app, null if any of them is forged. The quote covers only
+// the digests, so a name and payload count only if they hash to theirs; after system-ready the app can add
+// its own events.
 async function bootEvents(eventLog: string): Promise<{ name: string; payload: string }[] | null> {
   const events: { name: string; payload: string }[] = [];
   for (const entry of JSON.parse(eventLog) as Record<string, unknown>[]) {
     if (entry.imr !== 3) continue;
     const { event: name, event_payload: payload, digest } = entry;
-    if (entry.event_type !== RUNTIME_EVENT_TYPE || typeof name !== "string" || typeof payload !== "string") return null;
-    if (await runtimeEventDigest(name, fromHex(payload)) !== digest) return null;
+    if (entry.event_type !== RUNTIME_EVENT_TYPE || typeof name !== "string" || typeof payload !== "string") {
+      return null;
+    }
+    if ((await runtimeEventDigest(name, fromHex(payload))) !== digest) return null;
     if (name === "system-ready") return events;
     events.push({ name, payload: payload.toLowerCase() });
   }
@@ -86,14 +89,21 @@ async function bootEvents(eventLog: string): Promise<{ name: string; payload: st
 }
 
 // Call only after the quote verified and its RTMR3 matched the digests in the event log (id-1 and id-4).
-export async function isPhalaGateway({ quote, event_log: eventLog, app_compose: appCompose }: GatewayEvidence): Promise<boolean> {
-  if (typeof quote !== "string" || typeof eventLog !== "string" || typeof appCompose !== "string") return false;
+export async function isPhalaGateway({
+  quote,
+  event_log: eventLog,
+  app_compose: appCompose,
+}: GatewayEvidence): Promise<boolean> {
+  if (typeof quote !== "string" || typeof eventLog !== "string" || typeof appCompose !== "string") {
+    return false;
+  }
   const booted = bootMeasurements(quote);
   const app = GATEWAY_APPS.find((candidate) => candidate.boot === booted);
   if (!app) return false;
   try {
     const events = await bootEvents(eventLog);
     if (!events) return false;
+
     const measuredOnce = (name: string, payload: string): boolean => {
       const found = events.filter((event) => event.name === name);
       return found.length === 1 && found[0].payload === payload;

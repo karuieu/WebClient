@@ -1,10 +1,7 @@
 import { onSessionCleared } from "@/lib/account/session";
 import { draftOffered } from "@/lib/core/events";
 
-/**
- * Hard reloads lose the
- * draft; sessionStorage/localStorage would leave plaintext on disk after logout.
- */
+// Hard reloads lose the draft; storage would leave plaintext on disk after logout.
 let rescuedDraft: string | null = null;
 
 export function saveDraft(text: string): void {

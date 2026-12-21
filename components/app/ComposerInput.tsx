@@ -2,16 +2,41 @@
 
 import * as React from "react";
 import {
-  composerCodeBlocks, composerCodeExit, composerFenceEdit, composerLanguage, composerLanguageEdit, type ComposerCodeBlock, type ComposerEdit,
+  type ComposerCodeBlock,
+  composerCodeBlocks,
+  composerCodeExit,
+  type ComposerEdit,
+  composerFenceEdit,
+  composerLanguage,
+  composerLanguageEdit,
 } from "@/lib/ui/composerCode";
 import { composerLinks } from "@/lib/ui/composerLinks";
-import { composerListBreak, composerListItems, composerListJoin, composerListUnmark, type ComposerListItem } from "@/lib/ui/composerLists";
+import {
+  composerListBreak,
+  type ComposerListItem,
+  composerListItems,
+  composerListJoin,
+  composerListUnmark,
+} from "@/lib/ui/composerLists";
 import type { WebLink } from "@/lib/ui/webLinks";
 import { skillCommandName } from "@/lib/messages/skillInvocation";
-import { mentionText, readMentionClipboard, writeMentionClipboard, type CopiedMention, type CopiedPart } from "@/components/app/mentionClipboard";
-import { ARTIFACT_KINDS, artifactMentionKey, type ComposerArtifact, type ComposerSkill } from "@/components/app/ComposerCommands";
+import {
+  type CopiedMention,
+  type CopiedPart,
+  mentionText,
+  readMentionClipboard,
+  writeMentionClipboard,
+} from "@/components/app/mentionClipboard";
+import {
+  ARTIFACT_KINDS,
+  artifactMentionKey,
+  type ComposerArtifact,
+  type ComposerSkill,
+} from "@/components/app/ComposerCommands";
 
-export type TokenItem = { kind: "skill"; skill: ComposerSkill } | { kind: "artifact"; artifact: ComposerArtifact };
+export type TokenItem =
+  | { kind: "skill"; skill: ComposerSkill }
+  | { kind: "artifact"; artifact: ComposerArtifact };
 export type ComposerToken = TokenItem & { at: number };
 
 export type ComposerInputHandle = {
@@ -24,14 +49,17 @@ type Caret = { at: number; afterToken: boolean };
 type Snapshot = { text: string; tokens: ComposerToken[]; caret: Caret };
 type TokenPosition = { id: string; at: number };
 type Contents = {
-  text: string; tokens: TokenPosition[]; codeBlocks: ComposerCodeBlock[]; links: WebLink[]; listItems: Pick<ComposerListItem, "start" | "markerEnd" | "end">[];
+  text: string;
+  tokens: TokenPosition[];
+  codeBlocks: ComposerCodeBlock[];
+  links: WebLink[];
+  listItems: Pick<ComposerListItem, "start" | "markerEnd" | "end">[];
 };
 
 function tokenId(item: TokenItem): string {
   return item.kind === "skill" ? `skill:${item.skill.id}` : `artifact:${artifactMentionKey(item.artifact)}`;
 }
 
-// Tokens at the same offset may sit in any order, so compare them as a set.
 function tokensKey(tokens: TokenPosition[]): string {
   return tokens.map(({ id, at }) => `${at}:${id}`).sort().join("\n");
 }
@@ -68,17 +96,23 @@ function readContents(root: Node, partialCodeBlock = false): Contents {
       if (result.text && !result.text.endsWith("\n")) result.text += "\n";
       const start = result.text.length;
       node.childNodes.forEach(visit);
-      result.listItems.push({ start, markerEnd: start + Number(node.dataset.listItem), end: result.text.length });
+      result.listItems.push({
+        start,
+        markerEnd: start + Number(node.dataset.listItem),
+        end: result.text.length,
+      });
       if (node.nextSibling) result.text += "\n";
     } else if (node instanceof HTMLAnchorElement && node.dataset.draftLink !== undefined) {
       const start = result.text.length;
       node.childNodes.forEach(visit);
       result.links.push({ start, end: result.text.length, href: node.getAttribute("href") ?? "" });
     } else if (node.nodeType === Node.TEXT_NODE) {
-      result.text += node.textContent;
+      result.text += node.textContent ?? "";
     } else if (node instanceof HTMLBRElement) {
       const next = node.nextSibling;
-      if (!node.dataset.editorEnd && next && !(next instanceof HTMLBRElement && next.dataset.editorEnd)) result.text += "\n";
+      if (!node.dataset.editorEnd && next && !(next instanceof HTMLBRElement && next.dataset.editorEnd)) {
+        result.text += "\n";
+      }
     } else {
       const block = node instanceof HTMLElement && (node.tagName === "DIV" || node.tagName === "P");
       if (block && node.previousSibling && !result.text.endsWith("\n")) result.text += "\n";
@@ -98,7 +132,9 @@ function readCaret(root: HTMLElement): Caret {
     const range = document.createRange();
     range.selectNodeContents(root);
     range.setEnd(selection.focusNode, selection.focusOffset);
-    const focus = selection.focusNode instanceof Element ? selection.focusNode : selection.focusNode.parentElement;
+    const focus = selection.focusNode instanceof Element
+      ? selection.focusNode
+      : selection.focusNode.parentElement;
     contents = readContents(range.cloneContents(), !!focus?.closest("[data-code-open]"));
   }
   return { at: contents.text.length, afterToken: contents.tokens.at(-1)?.at === contents.text.length };
@@ -107,7 +143,9 @@ function readCaret(root: HTMLElement): Caret {
 function codeAtCaret(root: HTMLElement): { selection: Selection; element: HTMLElement } | undefined {
   const selection = window.getSelection();
   if (!selection?.isCollapsed || !selection.focusNode || !root.contains(selection.focusNode)) return;
-  const focus = selection.focusNode instanceof Element ? selection.focusNode : selection.focusNode.parentElement;
+  const focus = selection.focusNode instanceof Element
+    ? selection.focusNode
+    : selection.focusNode.parentElement;
   const element = focus?.closest<HTMLElement>("pre[data-code-open]");
   return element ? { selection, element } : undefined;
 }
@@ -148,9 +186,13 @@ function highlightListMarkers(root: HTMLElement): () => void {
   for (const item of root.querySelectorAll<HTMLElement>(":scope > div[data-list-item]")) {
     const indent = Number(item.dataset.listIndent);
     const bullet = item.dataset.listBullet !== undefined;
+    const markerEnd = Number(item.dataset.listItem);
     const marks: [string, number, number][] = bullet
-      ? [["karui-composer-list-bullet", indent, indent + 1], ["karui-composer-list-marker", indent + 1, Number(item.dataset.listItem)]]
-      : [["karui-composer-list-marker", indent, Number(item.dataset.listItem)]];
+      ? [
+        ["karui-composer-list-bullet", indent, indent + 1],
+        ["karui-composer-list-marker", indent + 1, markerEnd],
+      ]
+      : [["karui-composer-list-marker", indent, markerEnd]];
     for (const [key, from, to] of marks) {
       const range = document.createRange();
       range.setStart(...textPoint(item, from));
@@ -238,7 +280,7 @@ function placeCaret(root: HTMLElement, caret: Caret): void {
   revealCaret(root, range);
 }
 
-/** The browser scrolls to the caret only after its own edits, so a caret placed by code is scrolled to here. */
+/** The browser scrolls to the caret only after its own edits, so a caret placed by code is scrolled here. */
 function revealCaret(root: HTMLElement, caret: Range): void {
   let rect = caret.getBoundingClientRect();
   if (!rect.height) {
@@ -258,7 +300,8 @@ function tokenElement(token: ComposerToken, icons: HTMLElement | null): HTMLElem
   const element = document.createElement("span");
   element.contentEditable = "false";
   element.dataset.tokenId = tokenId(token);
-  element.className = "inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-[4px] bg-link/12 px-1 align-bottom text-link";
+  element.className =
+    "inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-[4px] bg-link/12 px-1 align-bottom text-link";
   const label = document.createElement("span");
   label.className = "min-w-0 truncate";
   if (token.kind === "artifact") {
@@ -273,14 +316,26 @@ function tokenElement(token: ComposerToken, icons: HTMLElement | null): HTMLElem
 }
 
 function copiedOf(token: ComposerToken): CopiedMention {
-  if (token.kind === "skill") return { kind: "skill", id: token.skill.id, source: token.skill.source, label: skillCommandName(token.skill.name) };
+  if (token.kind === "skill") {
+    return {
+      kind: "skill",
+      id: token.skill.id,
+      source: token.skill.source,
+      label: skillCommandName(token.skill.name),
+    };
+  }
   const { chatId, path, title, type } = token.artifact;
   return { kind: "artifact", chatId, path, title, type };
 }
 
 function writeContents(
-  root: HTMLElement, text: string, tokens: ComposerToken[], icons: HTMLElement | null,
-  blocks: ComposerCodeBlock[], links: WebLink[], listItems: ComposerListItem[],
+  root: HTMLElement,
+  text: string,
+  tokens: ComposerToken[],
+  icons: HTMLElement | null,
+  blocks: ComposerCodeBlock[],
+  links: WebLink[],
+  listItems: ComposerListItem[],
 ): void {
   const fragment = document.createDocumentFragment();
 
@@ -295,7 +350,8 @@ function writeContents(
         anchor.target = "_blank";
         anchor.rel = "noopener noreferrer";
         anchor.tabIndex = 0;
-        anchor.className = "cursor-pointer text-link hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link";
+        anchor.className =
+          "cursor-pointer text-link hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link";
         anchor.textContent = text.slice(link.start, link.end);
         parent.append(anchor);
         from = link.end;
@@ -320,7 +376,8 @@ function writeContents(
     block.dataset.codeOpen = text.slice(start, bodyStart);
     block.dataset.codeClose = text.slice(bodyEnd, end);
     block.spellcheck = false;
-    block.className = "my-2 min-h-9 whitespace-pre-wrap rounded-lg bg-surface-2 px-3 py-2 font-mono text-sm leading-relaxed tracking-normal [overflow-wrap:anywhere] data-[code-language]:before:mb-1 data-[code-language]:before:block data-[code-language]:before:select-none data-[code-language]:before:text-xs data-[code-language]:before:text-muted data-[code-language]:before:content-[attr(data-code-language)]";
+    block.className =
+      "my-2 min-h-9 whitespace-pre-wrap rounded-lg bg-surface-2 px-3 py-2 font-mono text-sm leading-relaxed tracking-normal [overflow-wrap:anywhere] data-[code-language]:before:mb-1 data-[code-language]:before:block data-[code-language]:before:select-none data-[code-language]:before:text-xs data-[code-language]:before:text-muted data-[code-language]:before:content-[attr(data-code-language)]";
     appendText(block, bodyStart, bodyEnd);
     fragment.append(block);
     position = end;
@@ -347,14 +404,21 @@ function writeContents(
     appendText(fragment, position, segment.start);
     segment.append();
   }
-  // A list item renders the newline after it only when a sibling follows, so the end gets no empty text node.
   if (position < text.length || nextToken < tokens.length) appendText(fragment, position, text.length);
   root.replaceChildren(fragment);
 }
 
-function replaceText(snapshot: Snapshot, start: number, end: number, insert: string, at = start + insert.length): Snapshot {
+function replaceText(
+  snapshot: Snapshot,
+  start: number,
+  end: number,
+  insert: string,
+  at = start + insert.length,
+): Snapshot {
   const tokens = snapshot.tokens.flatMap((token) => {
-    if (end <= token.at && !(start === end && end === token.at)) return [{ ...token, at: token.at + insert.length - (end - start) }];
+    if (end <= token.at && !(start === end && end === token.at)) {
+      return [{ ...token, at: token.at + insert.length - (end - start) }];
+    }
     if (start < token.at && end > token.at) return [];
     return [token];
   });
@@ -365,7 +429,6 @@ function replaceText(snapshot: Snapshot, start: number, end: number, insert: str
   };
 }
 
-// A token glued to the next word or token would read as part of it, so a space follows every token.
 function spaceAfterTokens(snapshot: Snapshot): Snapshot {
   let { text, tokens, caret } = snapshot;
   for (let i = tokens.length - 1; i >= 0; i--) {
@@ -376,6 +439,20 @@ function spaceAfterTokens(snapshot: Snapshot): Snapshot {
     if (caret.at > at || (caret.at === at && caret.afterToken)) caret = { ...caret, at: caret.at + 1 };
   }
   return { text, tokens, caret };
+}
+
+interface ComposerInputProps extends React.AriaAttributes {
+  ref: React.Ref<ComposerInputHandle>;
+  value: string;
+  tokens: ComposerToken[];
+  onChange: (text: string, tokens: ComposerToken[]) => void;
+  onCaretChange: (at: number) => void;
+  onFocus: () => void;
+  onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
+  onPaste?: (event: React.ClipboardEvent<HTMLElement>) => void;
+  resolveMention?: (mention: CopiedMention) => TokenItem | null;
+  autoFocus?: boolean;
+  placeholder: string;
 }
 
 export function ComposerInput({
@@ -391,22 +468,14 @@ export function ComposerInput({
   autoFocus,
   placeholder,
   ...accessibility
-}: React.AriaAttributes & {
-  ref: React.Ref<ComposerInputHandle>;
-  value: string;
-  tokens: ComposerToken[];
-  onChange: (text: string, tokens: ComposerToken[]) => void;
-  onCaretChange: (at: number) => void;
-  onFocus: () => void;
-  onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
-  onPaste?: (event: React.ClipboardEvent<HTMLElement>) => void;
-  resolveMention?: (mention: CopiedMention) => TokenItem | null;
-  autoFocus?: boolean;
-  placeholder: string;
-}): React.JSX.Element {
+}: ComposerInputProps): React.JSX.Element {
   const rootRef = React.useRef<HTMLDivElement>(null);
   const iconsRef = React.useRef<HTMLSpanElement>(null);
-  const current = React.useRef<Snapshot>({ text: value, tokens, caret: { at: value.length, afterToken: tokens.length > 0 } });
+  const current = React.useRef<Snapshot>({
+    text: value,
+    tokens,
+    caret: { at: value.length, afterToken: tokens.length > 0 },
+  });
   const history = React.useRef<{ past: Snapshot[]; future: Snapshot[] }>({ past: [], future: [] });
   const composition = React.useRef<Snapshot | null>(null);
   const pendingCaret = React.useRef<Caret | null>(null);
@@ -415,9 +484,13 @@ export function ComposerInput({
   const commit = (next: Snapshot, record = true): void => {
     const change = composition.current ? next : spaceAfterTokens(next);
     if (change.text !== next.text) pendingCaret.current = change.caret;
-    if (record && !composition.current && (change.text !== current.current.text || tokensKey(positions(change.tokens)) !== tokensKey(positions(current.current.tokens)))) {
-      history.current.past.push(current.current);
-      history.current.future = [];
+    if (record && !composition.current) {
+      const changed = change.text !== current.current.text ||
+        tokensKey(positions(change.tokens)) !== tokensKey(positions(current.current.tokens));
+      if (changed) {
+        history.current.past.push(current.current);
+        history.current.future = [];
+      }
     }
     current.current = change;
     onCaretChange(change.caret.at);
@@ -444,7 +517,10 @@ export function ComposerInput({
     } else if (at === text.length) {
       applyEdit({ start: at - 1, end: at, insert: "", caretAt: block.bodyEnd });
     } else {
-      const caret = { at: block.bodyEnd, afterToken: current.current.tokens.some((token) => token.at <= block.bodyEnd) };
+      const caret = {
+        at: block.bodyEnd,
+        afterToken: current.current.tokens.some((token) => token.at <= block.bodyEnd),
+      };
       placeCaret(root, caret);
       current.current = { ...current.current, caret };
       onCaretChange(caret.at);
@@ -458,8 +534,12 @@ export function ComposerInput({
     const items = composerListItems(text, composerCodeBlocks(text), tokens.map((token) => token.at));
     if (!items.length) return;
     const { at } = readCaret(root);
-    if (inputType === "insertParagraph" || inputType === "insertLineBreak") return composerListBreak(text, at, items);
-    if (inputType === "deleteContentBackward") return composerListUnmark(at, items) ?? composerListJoin(text, at - 1, items);
+    if (inputType === "insertParagraph" || inputType === "insertLineBreak") {
+      return composerListBreak(text, at, items);
+    }
+    if (inputType === "deleteContentBackward") {
+      return composerListUnmark(at, items) ?? composerListJoin(text, at - 1, items);
+    }
     if (inputType === "deleteContentForward") return composerListJoin(text, at, items);
     return undefined;
   };
@@ -477,7 +557,8 @@ export function ComposerInput({
       }),
       caret: readCaret(root),
     };
-    const edit = typedFence && !composition.current && composerFenceEdit(contents.text, snapshot.caret.at, contents.codeBlocks);
+    const edit = typedFence && !composition.current &&
+      composerFenceEdit(contents.text, snapshot.caret.at, contents.codeBlocks);
     if (edit) applyEdit(edit, snapshot);
     else commit(snapshot);
   };
@@ -485,7 +566,9 @@ export function ComposerInput({
   const insertText = (text: string): void => {
     const root = rootRef.current;
     const selection = window.getSelection();
-    if (!root || !selection?.rangeCount || !selection.focusNode || !root.contains(selection.focusNode)) return;
+    if (!root || !selection?.rangeCount || !selection.focusNode || !root.contains(selection.focusNode)) {
+      return;
+    }
     const range = selection.getRangeAt(0);
     range.deleteContents();
     const node = document.createTextNode(text);
@@ -520,28 +603,37 @@ export function ComposerInput({
     if (cut) insertText("");
   };
 
-  // A mention the composer can't resolve, or one already in the message, is pasted as its text.
   const insertParts = (parts: CopiedPart[]): void => {
     insertText("");
     const { text, tokens, caret } = current.current;
     const added: ComposerToken[] = [];
     let inserted = "";
-    const taken = (item: TokenItem): boolean => item.kind === "skill"
-      ? added.some((token) => token.kind === "skill")
-      : [...tokens, ...added].some((token) => tokenId(token) === tokenId(item));
+    const taken = (item: TokenItem): boolean =>
+      item.kind === "skill"
+        ? added.some((token) => token.kind === "skill")
+        : [...tokens, ...added].some((token) => tokenId(token) === tokenId(item));
     for (const part of parts) {
       const item = typeof part === "string" ? null : resolveMention?.(part) ?? null;
       if (typeof part === "string") inserted += part;
       else if (!item || taken(item)) inserted += mentionText(part);
       else added.push({ ...item, at: caret.at + inserted.length });
     }
-    const kept = added.some((token) => token.kind === "skill") ? tokens.filter((token) => token.kind !== "skill") : tokens;
+    const kept = added.some((token) => token.kind === "skill")
+      ? tokens.filter((token) => token.kind !== "skill")
+      : tokens;
     const before = kept.filter((token) => token.at < caret.at || (token.at === caret.at && caret.afterToken));
-    const after = kept.filter((token) => !before.includes(token)).map((token) => ({ ...token, at: token.at + inserted.length }));
+    const after = kept.filter((token) => !before.includes(token)).map((token) => ({
+      ...token,
+      at: token.at + inserted.length,
+    }));
     const end = caret.at + inserted.length;
     const next = { at: end, afterToken: added.at(-1)?.at === end };
     pendingCaret.current = next;
-    commit({ text: text.slice(0, caret.at) + inserted + text.slice(caret.at), tokens: [...before, ...added, ...after], caret: next });
+    commit({
+      text: text.slice(0, caret.at) + inserted + text.slice(caret.at),
+      tokens: [...before, ...added, ...after],
+      caret: next,
+    });
   };
 
   const restoreHistory = (direction: "undo" | "redo"): void => {
@@ -557,13 +649,21 @@ export function ComposerInput({
   const removeToken = (token: ComposerToken): void => {
     const caret = { at: token.at, afterToken: false };
     pendingCaret.current = caret;
-    commit({ text: current.current.text, tokens: current.current.tokens.filter((other) => other !== token), caret });
+    commit({
+      text: current.current.text,
+      tokens: current.current.tokens.filter((other) => other !== token),
+      caret,
+    });
   };
 
   React.useImperativeHandle(ref, () => ({
     focus: (at) => {
       const root = rootRef.current;
-      if (root) placeCaret(root, at === undefined ? current.current.caret : { at, afterToken: current.current.tokens.some((token) => token.at <= at) });
+      if (!root) return;
+      const caret = at === undefined
+        ? current.current.caret
+        : { at, afterToken: current.current.tokens.some((token) => token.at <= at) };
+      placeCaret(root, caret);
     },
     insertToken: (item, start, end) => {
       const { text, tokens } = current.current;
@@ -571,13 +671,19 @@ export function ComposerInput({
       const separator = suffix.startsWith(" ") && !tokens.some((token) => token.at === end) ? "" : " ";
       const shift = separator.length - (end - start);
       const kept = tokens
-        .filter((token) => !(item.kind === "skill" && token.kind === "skill") && (token.at <= start || token.at >= end))
+        .filter((token) =>
+          !(item.kind === "skill" && token.kind === "skill") && (token.at <= start || token.at >= end)
+        )
         .map((token) => (token.at > start ? { ...token, at: token.at + shift } : token));
       const caret = { at: start + 1, afterToken: false };
       pendingCaret.current = caret;
       commit({
         text: text.slice(0, start) + separator + suffix,
-        tokens: [...kept.filter((token) => token.at <= start), { ...item, at: start }, ...kept.filter((token) => token.at > start)],
+        tokens: [
+          ...kept.filter((token) => token.at <= start),
+          { ...item, at: start },
+          ...kept.filter((token) => token.at > start),
+        ],
         caret,
       });
     },
@@ -599,20 +705,25 @@ export function ComposerInput({
     const tokenAts = tokens.map((token) => token.at);
     const blocks = composerCodeBlocks(value);
     const links = composerLinks(value, blocks, tokenAts);
-    const sameBlocks = blocks.length === contents.codeBlocks.length && blocks.every(({ start, bodyStart, bodyEnd, end }, index) => {
-      const rendered = contents.codeBlocks[index];
-      return start === rendered.start && bodyStart === rendered.bodyStart && bodyEnd === rendered.bodyEnd && end === rendered.end;
-    });
+    const sameBlocks = blocks.length === contents.codeBlocks.length &&
+      blocks.every(({ start, bodyStart, bodyEnd, end }, index) => {
+        const rendered = contents.codeBlocks[index];
+        return start === rendered.start && bodyStart === rendered.bodyStart && bodyEnd === rendered.bodyEnd &&
+          end === rendered.end;
+      });
     const sameLinks = links.length === contents.links.length && links.every(({ start, end, href }, index) => {
       const rendered = contents.links[index];
       return start === rendered.start && end === rendered.end && href === rendered.href;
     });
     const listItems = composerListItems(value, blocks, tokenAts);
-    const sameListItems = listItems.length === contents.listItems.length && listItems.every(({ start, markerEnd, end }, index) => {
-      const rendered = contents.listItems[index];
-      return start === rendered.start && markerEnd === rendered.markerEnd && end === rendered.end;
-    });
-    if (contents.text !== value || tokensKey(contents.tokens) !== tokenKey || !sameBlocks || (!composition.current && (!sameLinks || !sameListItems))) {
+    const sameListItems = listItems.length === contents.listItems.length &&
+      listItems.every(({ start, markerEnd, end }, index) => {
+        const rendered = contents.listItems[index];
+        return start === rendered.start && markerEnd === rendered.markerEnd && end === rendered.end;
+      });
+    const needsRewrite = contents.text !== value || tokensKey(contents.tokens) !== tokenKey || !sameBlocks ||
+      (!composition.current && (!sameLinks || !sameListItems));
+    if (needsRewrite) {
       const focused = root.contains(document.activeElement);
       writeContents(root, value, tokens, iconsRef.current, blocks, links, listItems);
       if (focused && !pendingCaret.current) pendingCaret.current = current.current.caret;
@@ -642,7 +753,6 @@ export function ComposerInput({
       const indentLength = Number(item.dataset.listIndent);
       const indent = textWidth(item, indentLength);
       const marker = textWidth(item, Number(item.dataset.listItem));
-      // Like the lists in answers: the marker hangs in a gutter of at least 1.5rem, right against the text.
       const column = indent + Math.max(marker - indent, 1.5 * parseFloat(getComputedStyle(root).fontSize));
       item.style.paddingLeft = `${column}px`;
       item.style.textIndent = `-${marker}px`;
@@ -728,7 +838,9 @@ export function ComposerInput({
       edit = composerLanguageEdit(value, block, at);
     } else {
       const down = key === "ArrowDown";
-      if (at === (down ? block.bodyEnd : block.bodyStart) || atCodeEdge(focus.selection, focus.element, down)) {
+      if (
+        at === (down ? block.bodyEnd : block.bodyStart) || atCodeEdge(focus.selection, focus.element, down)
+      ) {
         edit = composerCodeExit(value, block, down);
       }
     }
@@ -736,6 +848,86 @@ export function ComposerInput({
       event.preventDefault();
       applyEdit(edit);
     }
+  };
+
+  const handleInput = (event: React.FormEvent<HTMLDivElement>): void => {
+    const input = event.nativeEvent;
+    const typedFence = input instanceof InputEvent && input.inputType === "insertText" &&
+      !!input.data?.endsWith("`");
+    readInput(typedFence);
+  };
+
+  const handleClick = (event: React.MouseEvent<HTMLDivElement>): void => {
+    if (event.target instanceof Element) {
+      const link = event.target.closest<HTMLAnchorElement>("a[data-draft-link]");
+      if (link) {
+        event.preventDefault();
+        if (window.getSelection()?.isCollapsed) window.open(link.href, "_blank", "noopener,noreferrer");
+      }
+    }
+    updateCaret();
+  };
+
+  const handlePaste = (event: React.ClipboardEvent<HTMLDivElement>): void => {
+    onPaste?.(event);
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    const html = event.clipboardData.getData("text/html");
+    const parts = html ? readMentionClipboard(html) : null;
+    if (parts) insertParts(parts);
+    else insertText(event.clipboardData.getData("text/plain"));
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (event.nativeEvent.isComposing) return;
+
+    if (
+      event.key === "Enter" && event.target instanceof HTMLAnchorElement &&
+      event.target.dataset.draftLink !== undefined
+    ) {
+      event.preventDefault();
+      window.open(event.target.href, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    const shortcutKey = event.key.toLowerCase();
+    if ((event.metaKey || event.ctrlKey) && (shortcutKey === "z" || shortcutKey === "y")) {
+      event.preventDefault();
+      restoreHistory(event.shiftKey || shortcutKey === "y" ? "redo" : "undo");
+      return;
+    }
+
+    if (event.key === "Backspace" && rootRef.current && window.getSelection()?.isCollapsed) {
+      const at = readCaret(rootRef.current).at;
+      const block = composerCodeBlocks(value).find(({ bodyStart }) => bodyStart === at);
+      if (block) {
+        event.preventDefault();
+        const body = value.slice(block.bodyStart, block.bodyEnd);
+        const next = replaceText(current.current, block.start, block.end, body, block.start);
+        pendingCaret.current = next.caret;
+        commit(next);
+        return;
+      }
+    }
+
+    if (
+      rootRef.current && window.getSelection()?.isCollapsed &&
+      (event.key === "Backspace" || event.key === "Delete")
+    ) {
+      const caret = readCaret(rootRef.current);
+      const tokensAtCaret = current.current.tokens.filter((token) => token.at === caret.at);
+      const token = event.key === "Backspace"
+        ? caret.afterToken && tokensAtCaret.at(-1)
+        : !caret.afterToken && tokensAtCaret[0];
+      if (token) {
+        event.preventDefault();
+        removeToken(token);
+        return;
+      }
+    }
+
+    handleCodeKey(event);
+    if (!event.defaultPrevented) onKeyDown(event);
   };
 
   return (
@@ -753,8 +945,10 @@ export function ComposerInput({
         data-placeholder={placeholder}
         aria-multiline="true"
         aria-placeholder={placeholder}
-        onInput={(event) => readInput(event.nativeEvent instanceof InputEvent && event.nativeEvent.inputType === "insertText" && !!event.nativeEvent.data?.endsWith("`"))}
-        onCompositionStart={() => { composition.current = current.current; }}
+        onInput={handleInput}
+        onCompositionStart={() => {
+          composition.current = current.current;
+        }}
         onCompositionEnd={() => {
           const before = composition.current;
           composition.current = null;
@@ -762,66 +956,13 @@ export function ComposerInput({
           readInput();
         }}
         onFocus={onFocus}
-        onClick={(event) => {
-          if (event.target instanceof Element) {
-            const link = event.target.closest<HTMLAnchorElement>("a[data-draft-link]");
-            if (link) {
-              event.preventDefault();
-              if (window.getSelection()?.isCollapsed) window.open(link.href, "_blank", "noopener,noreferrer");
-            }
-          }
-          updateCaret();
-        }}
+        onClick={handleClick}
         onKeyUp={updateCaret}
         onMouseUp={updateCaret}
         onCopy={(event) => copySelection(event, false)}
         onCut={(event) => copySelection(event, true)}
-        onPaste={(event) => {
-          onPaste?.(event);
-          if (event.defaultPrevented) return;
-          event.preventDefault();
-          const html = event.clipboardData.getData("text/html");
-          const parts = html ? readMentionClipboard(html) : null;
-          if (parts) insertParts(parts);
-          else insertText(event.clipboardData.getData("text/plain"));
-        }}
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return;
-          if (event.key === "Enter" && event.target instanceof HTMLAnchorElement && event.target.dataset.draftLink !== undefined) {
-            event.preventDefault();
-            window.open(event.target.href, "_blank", "noopener,noreferrer");
-            return;
-          }
-          if ((event.metaKey || event.ctrlKey) && (event.key.toLowerCase() === "z" || event.key.toLowerCase() === "y")) {
-            event.preventDefault();
-            restoreHistory(event.shiftKey || event.key.toLowerCase() === "y" ? "redo" : "undo");
-            return;
-          }
-          if (event.key === "Backspace" && rootRef.current && window.getSelection()?.isCollapsed) {
-            const at = readCaret(rootRef.current).at;
-            const block = composerCodeBlocks(value).find(({ bodyStart }) => bodyStart === at);
-            if (block) {
-              event.preventDefault();
-              const body = value.slice(block.bodyStart, block.bodyEnd);
-              const next = replaceText(current.current, block.start, block.end, body, block.start);
-              pendingCaret.current = next.caret;
-              commit(next);
-              return;
-            }
-          }
-          if (rootRef.current && window.getSelection()?.isCollapsed && (event.key === "Backspace" || event.key === "Delete")) {
-            const caret = readCaret(rootRef.current);
-            const atCaret = current.current.tokens.filter((token) => token.at === caret.at);
-            const token = event.key === "Backspace" ? caret.afterToken && atCaret.at(-1) : !caret.afterToken && atCaret[0];
-            if (token) {
-              event.preventDefault();
-              removeToken(token);
-              return;
-            }
-          }
-          handleCodeKey(event);
-          if (!event.defaultPrevented) onKeyDown(event);
-        }}
+        onPaste={handlePaste}
+        onKeyDown={handleKeyDown}
         className="thin-scrollbar mr-1.5 mt-2 max-h-[40vh] min-h-12 overflow-y-auto whitespace-pre-wrap break-words pb-2 pl-5 pr-3.5 pt-2 text-[1.0625rem] leading-relaxed tracking-[-0.01em] text-fg outline-none [overflow-wrap:anywhere] data-[empty=true]:not-focus-within:before:pointer-events-none data-[empty=true]:not-focus-within:before:text-muted data-[empty=true]:not-focus-within:before:content-[attr(data-placeholder)]"
       />
       <span ref={iconsRef} hidden>

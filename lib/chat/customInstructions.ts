@@ -21,21 +21,26 @@ interface RawSavedCustomInstructions {
   updated_at: string;
 }
 
-/** Throws when the document can't be loaded or decrypted, so an editor never mistakes it for an empty one and saves over it. */
+/** Throws when the document can't load or decrypt, so an editor can't save over an empty one. */
 export async function getCustomInstructionsDoc(): Promise<UserCustomInstructions> {
   const key = await requireAesKey();
   const raw = await apiJSON<RawCustomInstructions>("/api/custom-instructions", { method: "GET" });
   if (!raw.exists || !raw.encrypted_content) {
     return { content: "", updatedAt: raw.updated_at, exists: raw.exists };
   }
-  const content = await decryptField(key, raw.encrypted_content, fieldAad("custom-instructions")).catch(() => {
+  let content: string;
+  try {
+    content = await decryptField(key, raw.encrypted_content, fieldAad("custom-instructions"));
+  } catch {
     throw new Error("Your instructions can't be decrypted on this device.");
-  });
+  }
   return { content, updatedAt: raw.updated_at, exists: true };
 }
 
-// expectedUpdatedAt is the loaded version, passed back verbatim (a Date would drop microseconds); a newer stored version is refused with 409.
-export async function saveCustomInstructions(content: string, expectedUpdatedAt: string | null): Promise<UserCustomInstructions> {
+export async function saveCustomInstructions(
+  content: string,
+  expectedUpdatedAt: string | null,
+): Promise<UserCustomInstructions> {
   const key = await requireAesKey();
   const trimmed = content.trim().slice(0, CUSTOM_INSTRUCTIONS_MAX_CHARS);
   const encrypted_content = trimmed ? await encryptField(key, trimmed, fieldAad("custom-instructions")) : "";

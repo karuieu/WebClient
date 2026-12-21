@@ -1,7 +1,8 @@
-import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from "jose";
+import { createLocalJWKSet, type JSONWebKeySet, jwtVerify } from "jose";
 
 const NVIDIA_ISSUER = "https://nras.attestation.nvidia.com";
-// NRAS stamps iat/nbf up to a second ahead of NTP time, and the SDK allows no skew, so the tolerance is added here. Freshness still comes from eat_nonce, which must match our fresh nonce.
+// NRAS stamps iat/nbf up to a second ahead of NTP time, and the SDK allows no skew, so the tolerance is added
+// here. Freshness still comes from eat_nonce, which must match our fresh nonce.
 export const CLOCK_TOLERANCE_SECONDS = 300;
 
 function payloadNonce(payload: string): string {
@@ -12,18 +13,24 @@ function payloadNonce(payload: string): string {
 }
 
 function nrasToken(body: unknown): string {
-  const entry = Array.isArray(body) ? (body[0] as unknown) : null;
+  const entry: unknown = Array.isArray(body) ? body[0] : null;
   if (!Array.isArray(entry) || entry[0] !== "JWT" || typeof entry[1] !== "string") {
     throw new Error("Unexpected response from NVIDIA's attestation service");
   }
   return entry[1];
 }
 
-export function createGpuEvidenceVerifier(urls: { nrasUrl: string; jwksUrl: string }): (payload: string) => Promise<void> {
+export function createGpuEvidenceVerifier(
+  urls: { nrasUrl: string; jwksUrl: string },
+): (payload: string) => Promise<void> {
   return async (payload) => {
     const nonce = payloadNonce(payload);
     const [nras, jwks] = await Promise.all([
-      fetch(urls.nrasUrl, { method: "POST", headers: { "content-type": "application/json" }, body: payload }),
+      fetch(urls.nrasUrl, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: payload,
+      }),
       fetch(urls.jwksUrl),
     ]);
     if (!nras.ok) throw new Error(`NVIDIA's attestation service answered ${nras.status}`);
@@ -37,7 +44,7 @@ export function createGpuEvidenceVerifier(urls: { nrasUrl: string; jwksUrl: stri
         issuer: NVIDIA_ISSUER,
         requiredClaims: ["exp", "nbf", "iat"],
         clockTolerance: CLOCK_TOLERANCE_SECONDS,
-      }
+      },
     );
     const eatNonce = claims.eat_nonce;
     if (typeof eatNonce !== "string" || eatNonce.toLowerCase() !== nonce) {

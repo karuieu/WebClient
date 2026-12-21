@@ -7,7 +7,11 @@ export const MEMORY_WRITE_LABEL_EDIT = "[Memory already updated during this conv
 export function parseMemoryWrite(data: Fields): MemoryWrite | null {
   if (data.action !== "edit" && data.action !== "proposal") return null;
   if (typeof data.text !== "string" || !data.text.trim()) return null;
-  const optional = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value : null);
+
+  const optional = (value: unknown): string | null => {
+    return typeof value === "string" && value.trim() ? value : null;
+  };
+
   return {
     action: data.action,
     file_id: optional(data.file_id),

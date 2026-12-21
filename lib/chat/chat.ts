@@ -14,35 +14,53 @@ import {
   type MemoryFileForChat,
 } from "@/lib/chat/memory";
 import { removeBlocks, STOPPED_NOTICE, stripReasoning, UI_STEP_TAGS } from "@/lib/messages/blocks";
-import { isUnverifiedAnswer, lastToolCallFailure, parseMessageBlocks, unverifiedAnswerContext } from "@/lib/messages/messageBlocks";
+import {
+  isUnverifiedAnswer,
+  lastToolCallFailure,
+  parseMessageBlocks,
+  unverifiedAnswerContext,
+} from "@/lib/messages/messageBlocks";
 import { getCustomInstructionsContext } from "@/lib/chat/customInstructions";
-import { chatChanged, refreshChat, type OpenedChat } from "@/lib/chat/openedChats";
+import { chatChanged, type OpenedChat, refreshChat } from "@/lib/chat/openedChats";
 import { forgetPhotos, openPhoto, sealPhoto } from "@/lib/chat/photos";
 import { getSkillsForChat } from "@/lib/chat/skills";
-import { BRIEF_CLOSE, BRIEF_OPEN, TITLE_CLOSE, TITLE_OPEN, createTagFilter, stripTitleBlock, stripToolCalls } from "@/lib/messages/streamTags";
+import {
+  BRIEF_CLOSE,
+  BRIEF_OPEN,
+  createTagFilter,
+  stripTitleBlock,
+  stripToolCalls,
+  TITLE_CLOSE,
+  TITLE_OPEN,
+} from "@/lib/messages/streamTags";
 import { resolveReasoningEffort } from "@/lib/models/reasoning";
-import { streamE2EChat, contextBudgetFor, availableModelInfo, type E2EStreamOptions } from "@/lib/chat/inference";
+import {
+  availableModelInfo,
+  contextBudgetFor,
+  type E2EStreamOptions,
+  streamE2EChat,
+} from "@/lib/chat/inference";
 import { type AnswerActivity } from "@/lib/chat/answerTools";
 import { getModelProvider, type ProviderId } from "@/lib/models/providers";
 import type { ModelType } from "@/lib/models/catalog";
 import {
-  maybeCompressChat,
   clearChatSummary,
-  compressionRequired,
-  getCompressionQuota,
   type CompressionOutcome,
   type CompressionQuota,
+  compressionRequired,
+  getCompressionQuota,
+  maybeCompressChat,
 } from "@/lib/chat/compression";
 import { afterSummary, type ChatTurn, type HistoryMessage } from "@/lib/messages/conversation";
 import { statusOf } from "@/lib/core/errors";
 import {
   type ChatImage,
   type ChatTextFile,
+  IMAGES_UNSUPPORTED_NOTE,
+  modelSupportsImages,
   packMessageContent,
   parseMessageContent,
   turnContentForAI,
-  modelSupportsImages,
-  IMAGES_UNSUPPORTED_NOTE,
 } from "@/lib/messages/vision";
 import type { SkillReference } from "@/lib/messages/skillInvocation";
 import type { ArtifactReference } from "@/lib/messages/artifactReference";
@@ -109,7 +127,8 @@ export function stripHiddenBlocks(content: string, role: ChatTurn["role"] = "ass
 
 function requireAnswer(content: string): void {
   const parsed = parseMessageBlocks(content);
-  const stoppedAfterWork = content.includes(STOPPED_NOTICE) && parsed.steps.some((step) => step.kind !== "notice");
+  const stoppedAfterWork = content.includes(STOPPED_NOTICE) &&
+    parsed.steps.some((step) => step.kind !== "notice");
   if (parsed.answer.trim() || stoppedAfterWork) return;
   throw new Error(lastToolCallFailure(content) ?? "The model returned an empty response");
 }
@@ -125,20 +144,35 @@ function isReadable(turn: ChatTurn): boolean {
 function turnsForAI(chatId: string, turns: (ChatTurn & { id?: string })[], readsImages: boolean) {
   return collapseOldVersions(turns.filter(isReadable)).map((turn) => {
     const { id } = turn;
-    const { content, images } = turnContentForAI(stripHiddenBlocks(turn.content, turn.role), readsImages, id === undefined ? undefined : (photo) => openPhoto(chatId, id, photo));
+    const { content, images } = turnContentForAI(
+      stripHiddenBlocks(turn.content, turn.role),
+      readsImages,
+      id === undefined ? undefined : (photo) => openPhoto(chatId, id, photo),
+    );
     return {
       role: turn.role,
-      content: turn.role === "assistant" && isUnverifiedAnswer(turn.content) ? unverifiedAnswerContext(content) : content,
+      content: turn.role === "assistant" && isUnverifiedAnswer(turn.content)
+        ? unverifiedAnswerContext(content)
+        : content,
       ...(images && images.length > 0 ? { images } : {}),
     };
   });
 }
 
+function isSummarisable(message: HistoryMessage): boolean {
+  return !message.decryptionFailed &&
+    isReadable(message) &&
+    !(message.role === "assistant" && isUnverifiedAnswer(message.content));
+}
+
 function summarisableTurns(messages: HistoryMessage[]): { turns: ChatTurn[]; ids: string[] } {
-  const kept = collapseOldVersions(messages.filter((m) => !m.decryptionFailed && isReadable(m) && !(m.role === "assistant" && isUnverifiedAnswer(m.content))));
+  const kept = collapseOldVersions(messages.filter(isSummarisable));
   return {
-    turns: kept.map((m) => ({ role: m.role, content: turnContentForAI(stripHiddenBlocks(m.content, m.role), false).content })),
-    ids: kept.map((m) => m.id),
+    turns: kept.map((message) => ({
+      role: message.role,
+      content: turnContentForAI(stripHiddenBlocks(message.content, message.role), false).content,
+    })),
+    ids: kept.map((message) => message.id),
   };
 }
 
@@ -146,7 +180,12 @@ function summaryBoundary(chat: Chat | null): string | undefined {
   return chat?.summary ? chat.summary_up_to_message_id : undefined;
 }
 
-async function sinceSummary(key: CryptoKey, chatId: string, chat: Chat | null, history: HistoryMessage[]): Promise<{ history: HistoryMessage[]; summary: string }> {
+async function sinceSummary(
+  key: CryptoKey,
+  chatId: string,
+  chat: Chat | null,
+  history: HistoryMessage[],
+): Promise<{ history: HistoryMessage[]; summary: string }> {
   const cut = afterSummary(history, summaryBoundary(chat));
   if (!cut.valid) await clearChatSummary(key, chatId).catch(() => {});
   return { history: cut.messages, summary: cut.valid ? (chat?.summary ?? "") : "" };
@@ -184,8 +223,13 @@ async function decryptOptional(key: CryptoKey, envelope: string | undefined, aad
 
 async function decryptChat(key: CryptoKey, raw: RawChat): Promise<Chat> {
   const [title, summary, brief] = await Promise.all([
-    decryptField(key, raw.encrypted_title, fieldAad("chat-title", raw.id)).catch(() => UNDECRYPTABLE_PLACEHOLDER),
-    decryptOptional(key, raw.encrypted_summary, fieldAad("chat-summary", raw.id, raw.summary_up_to_message_id ?? "")),
+    decryptField(key, raw.encrypted_title, fieldAad("chat-title", raw.id))
+      .catch(() => UNDECRYPTABLE_PLACEHOLDER),
+    decryptOptional(
+      key,
+      raw.encrypted_summary,
+      fieldAad("chat-summary", raw.id, raw.summary_up_to_message_id ?? ""),
+    ),
     decryptOptional(key, raw.encrypted_brief, fieldAad("chat-brief", raw.id)),
   ]);
   return {
@@ -203,7 +247,8 @@ async function decryptChat(key: CryptoKey, raw: RawChat): Promise<Chat> {
 }
 
 async function decryptMessageRow(key: CryptoKey, raw: RawMessage): Promise<Message> {
-  const decrypted = await decryptField(key, raw.encrypted_content, messageAad(raw.chat_id, raw.id, raw.role)).then(
+  const aad = messageAad(raw.chat_id, raw.id, raw.role);
+  const decrypted = await decryptField(key, raw.encrypted_content, aad).then(
     (content) => ({ content }),
     () => ({ content: UNDECRYPTABLE_PLACEHOLDER, decryptionFailed: true }),
   );
@@ -274,7 +319,10 @@ export async function renameChat(id: string, title: string): Promise<Chat> {
 export async function setChatBrief(id: string, brief: string): Promise<void> {
   const key = await requireAesKey();
   const encrypted_brief = brief ? await encryptField(key, brief, fieldAad("chat-brief", id)) : "";
-  await apiJSON<void>(`/api/chats/${id}/brief`, { method: "PATCH", body: JSON.stringify({ encrypted_brief }) });
+  await apiJSON<void>(`/api/chats/${id}/brief`, {
+    method: "PATCH",
+    body: JSON.stringify({ encrypted_brief }),
+  });
 }
 
 export async function deleteChat(id: string): Promise<void> {
@@ -309,11 +357,16 @@ export async function readChatMessages(chatIds: string[]): Promise<Map<string, M
   const out = new Map<string, Message[]>();
   let pending = chatIds;
   while (pending.length) {
-    const res = await apiJSON<{ chats: { chat_id: string; messages: RawMessage[] }[]; skipped: string[] }>("/api/chats/messages/read", {
+    const res = await apiJSON<{
+      chats: { chat_id: string; messages: RawMessage[] }[];
+      skipped: string[];
+    }>("/api/chats/messages/read", {
       method: "POST",
       body: JSON.stringify({ chat_ids: pending }),
     });
-    for (const c of res.chats) out.set(c.chat_id, await Promise.all(c.messages.map((m) => decryptMessageRow(key, m))));
+    for (const c of res.chats) {
+      out.set(c.chat_id, await Promise.all(c.messages.map((m) => decryptMessageRow(key, m))));
+    }
     if (!res.chats.length) break;
     pending = res.skipped;
   }
@@ -324,10 +377,10 @@ async function getMessagePositions(chatId: string): Promise<Map<string, number>>
   const raw = await apiJSON<RawMessage[]>(`/api/chats/${chatId}/messages`, { method: "GET" });
   const groupStart = new Map<string, number>();
   const positions = new Map<string, number>();
-  raw.forEach((m, i) => {
-    const group = m.variant_group;
+  raw.forEach((message, i) => {
+    const group = message.variant_group;
     if (group && !groupStart.has(group)) groupStart.set(group, i);
-    positions.set(m.id, group ? (groupStart.get(group) ?? i) : i);
+    positions.set(message.id, group ? (groupStart.get(group) ?? i) : i);
   });
   return positions;
 }
@@ -349,26 +402,36 @@ export class MessageSaveError extends Error {
   }
 }
 
-async function appendMessages(chatId: string, key: CryptoKey, inputs: NewMessage[], discard: string[] = []): Promise<Message[]> {
+async function appendMessages(
+  chatId: string,
+  key: CryptoKey,
+  inputs: NewMessage[],
+  discard: string[] = [],
+): Promise<Message[]> {
   const sealed = await Promise.all(
-    inputs.map(async (m) => {
+    inputs.map(async (input) => {
       const id = crypto.randomUUID();
-      const photos = await Promise.all((m.photos ?? []).map((photo) => sealPhoto(key, chatId, id, photo.id, photo.data)));
+      const sealedPhotos = await Promise.all(
+        (input.photos ?? []).map((photo) => sealPhoto(key, chatId, id, photo.id, photo.data)),
+      );
       const row = {
         id,
-        role: m.role,
-        encrypted_content: await encryptField(key, m.content, messageAad(chatId, id, m.role)),
-        model: m.model,
-        provider: m.provider,
-        variant_group: m.variant_group,
-        tokens: m.tokens,
-        ...(photos.length ? { photo_ids: photos.map((photo) => photo.id) } : {}),
+        role: input.role,
+        encrypted_content: await encryptField(key, input.content, messageAad(chatId, id, input.role)),
+        model: input.model,
+        provider: input.provider,
+        variant_group: input.variant_group,
+        tokens: input.tokens,
+        ...(sealedPhotos.length ? { photo_ids: sealedPhotos.map((photo) => photo.id) } : {}),
       };
-      return { row, photos };
-    })
+      return { row, photos: sealedPhotos };
+    }),
   );
   const photos = sealed.flatMap((message) => message.photos);
-  const batch = JSON.stringify({ messages: sealed.map((message) => message.row), ...(discard.length > 0 ? { discard } : {}) });
+  const batch = JSON.stringify({
+    messages: sealed.map((message) => message.row),
+    ...(discard.length > 0 ? { discard } : {}),
+  });
   const requestBody = (): string | FormData => {
     if (photos.length === 0) return batch;
     const form = new FormData();
@@ -377,19 +440,40 @@ async function appendMessages(chatId: string, key: CryptoKey, inputs: NewMessage
     return form;
   };
   const persist = async (): Promise<Message[]> => {
-    const raw = await apiJSON<RawMessage[]>(`/api/chats/${chatId}/messages/batch`, { method: "POST", body: requestBody() });
+    const raw = await apiJSON<RawMessage[]>(`/api/chats/${chatId}/messages/batch`, {
+      method: "POST",
+      body: requestBody(),
+    });
     const saved = await Promise.all(raw.map((r) => decryptMessageRow(key, r)));
     for (const photo of photos) photo.remember();
-    chatChanged(chatId, (entry) => ({ ...entry, messages: [...entry.messages.filter((m) => !discard.includes(m.id)), ...saved] }));
+    chatChanged(chatId, (entry) => ({
+      ...entry,
+      messages: [...entry.messages.filter((m) => !discard.includes(m.id)), ...saved],
+    }));
     return saved;
   };
-  const pending: Message[] = inputs.map(({ role, content, model, provider, variant_group, tokens = 0 }, i) => ({
-    role, content, model, provider, variant_group, tokens,
-    id: sealed[i].row.id, chat_id: chatId, pinned: false, created_at: new Date().toISOString(),
+  const pending: Message[] = inputs.map((input, i) => ({
+    role: input.role,
+    content: input.content,
+    model: input.model,
+    provider: input.provider,
+    variant_group: input.variant_group,
+    tokens: input.tokens ?? 0,
+    id: sealed[i].row.id,
+    chat_id: chatId,
+    pinned: false,
+    created_at: new Date().toISOString(),
   }));
   const reconcileThenPersist = async (): Promise<Message[]> => {
     const existing = await getMessages(chatId);
-    const committed = pending.map((message) => existing.find((row) => row.id === message.id && row.role === message.role && row.content === message.content));
+    const committed = pending.map((message) =>
+      existing.find(
+        (row) =>
+          row.id === message.id &&
+          row.role === message.role &&
+          row.content === message.content,
+      )
+    );
     if (!committed.every((message) => message !== undefined)) return persist();
     chatChanged(chatId);
     return committed;
@@ -418,21 +502,36 @@ async function projectTurn(chat: Chat | null): Promise<ProjectTurn | null> {
   try {
     const [project, listing] = await Promise.all([getProject(projectId), listProjectFiles(projectId)]);
     const { settings } = project;
+
     const [memory, you] = await Promise.all([
       settings.memory ? listProjectMemory(projectId) : Promise.resolve([]),
       settings.you === "live" ? getYouFilesForProject() : Promise.resolve([]),
     ]);
     return {
-      context: [`Project: ${project.name}`, project.goal && `Goal: ${project.goal}`].filter(Boolean).join("\n"),
+      context: [`Project: ${project.name}`, project.goal && `Goal: ${project.goal}`]
+        .filter(Boolean)
+        .join("\n"),
       memoryFiles: [
-        ...you.map((f) => ({ ...f, category: "You", readOnly: true })),
-        ...memory.map((f) => ({ id: f.id, category: "Memory", name: f.name, description: f.description, content: f.content, updatedAt: f.updated_at })),
+        ...you.map((file) => ({ ...file, category: "You", readOnly: true })),
+        ...memory.map((file) => ({
+          id: file.id,
+          category: "Memory",
+          name: file.name,
+          description: file.description,
+          content: file.content,
+          updatedAt: file.updated_at,
+        })),
       ],
       memoryWrites: settings.memory,
       applyMemoryEdit: applyProjectMemoryEdit(projectId),
       project: {
-        files: listing.files.map((f) => ({ id: f.id, path: f.path, size: f.size, preview: f.preview })),
-        read: (ids) => readProjectFiles(projectId, listing.files.filter((f) => ids.includes(f.id))),
+        files: listing.files.map((file) => ({
+          id: file.id,
+          path: file.path,
+          size: file.size,
+          preview: file.preview,
+        })),
+        read: (ids) => readProjectFiles(projectId, listing.files.filter((file) => ids.includes(file.id))),
         connectorIds: settings.connectorIds,
       },
       skillIds: settings.skillIds,
@@ -465,13 +564,22 @@ export async function readReferencedArtifact(reference: ArtifactReference): Prom
   return artifact;
 }
 
-async function referencedArtifactsFor(history: HistoryMessage[], selected?: ArtifactReference[]): Promise<ReferencedArtifact[]> {
-  const earlier = selected ? undefined : history.findLast((message) => message.role === "user" && parseMessageContent(message.content).artifacts);
+async function referencedArtifactsFor(
+  history: HistoryMessage[],
+  selected?: ArtifactReference[],
+): Promise<ReferencedArtifact[]> {
+  const earlier = selected ? undefined : history.findLast(
+    (message) => message.role === "user" && parseMessageContent(message.content).artifacts,
+  );
   const artifacts = selected ?? (earlier && parseMessageContent(earlier.content).artifacts);
   if (!artifacts?.length) return [];
   const resolved = await readReferencedArtifacts(artifacts, artifactSources);
   const missing = selected && resolved.find((artifact) => !artifact.current);
-  if (missing) throw new Error(`Couldn't load “${missing.reference.title}”. Try again or remove the artifact from your message.`);
+  if (missing) {
+    throw new Error(
+      `Couldn't load “${missing.reference.title}”. Try again or remove the artifact from your message.`,
+    );
+  }
   return resolved;
 }
 
@@ -500,13 +608,29 @@ interface SavedChatTurn {
   memoryWrites: boolean;
 }
 
-async function loadSavedChatTurn(key: CryptoKey, chatId: string, model: ModelType, history: HistoryMessage[], skill?: SkillReference, selectedArtifacts?: ArtifactReference[]): Promise<SavedChatTurn> {
+async function loadSavedChatTurn(
+  key: CryptoKey,
+  chatId: string,
+  model: ModelType,
+  history: HistoryMessage[],
+  skill?: SkillReference,
+  selectedArtifacts?: ArtifactReference[],
+): Promise<SavedChatTurn> {
   const artifactsLoad = referencedArtifactsFor(history, selectedArtifacts);
   const instructionsLoad = getCustomInstructionsContext();
   const chatLoad = skill ? getChat(chatId) : getChat(chatId).catch(() => null);
   const projectLoad = chatLoad.then(projectTurn);
   const ownMemoryLoad = chatLoad.then(usesOwnMemory, () => false);
-  const [modelInfo, since, project, ownMemoryFiles, usesMemory, skills, customInstructions, artifacts] = await Promise.all([
+  const [
+    modelInfo,
+    since,
+    project,
+    ownMemoryFiles,
+    usesMemory,
+    skills,
+    customInstructions,
+    artifacts,
+  ] = await Promise.all([
     availableModelInfo(model, requireProvider(model)),
     chatLoad.then((chat) => sinceSummary(key, chatId, chat, history)),
     projectLoad,
@@ -548,12 +672,22 @@ interface Answer {
   outputTokens: number;
 }
 
-async function streamAnswer(chatId: string, model: ModelType, turns: (ChatTurn & { id?: string })[], context: TurnContext, options: AnswerOptions): Promise<Answer> {
+async function streamAnswer(
+  chatId: string,
+  model: ModelType,
+  turns: (ChatTurn & { id?: string })[],
+  context: TurnContext,
+  options: AnswerOptions,
+): Promise<Answer> {
   const { onToken, onActivity, onTitle, onBrief, webSearch, signal } = options;
   const written: { title?: string; brief?: string } = {};
-  const briefFilter = onBrief ? createTagFilter(BRIEF_OPEN, BRIEF_CLOSE, onToken, (brief) => (written.brief = brief)) : null;
+  const briefFilter = onBrief
+    ? createTagFilter(BRIEF_OPEN, BRIEF_CLOSE, onToken, (brief) => (written.brief = brief))
+    : null;
   const afterTitle = briefFilter ? briefFilter.push : onToken;
-  const titleFilter = onTitle ? createTagFilter(TITLE_OPEN, TITLE_CLOSE, afterTitle, (title) => (written.title = title)) : null;
+  const titleFilter = onTitle
+    ? createTagFilter(TITLE_OPEN, TITLE_CLOSE, afterTitle, (title) => (written.title = title))
+    : null;
 
   const answer = await streamE2EChat(
     {
@@ -568,7 +702,7 @@ async function streamAnswer(chatId: string, model: ModelType, turns: (ChatTurn &
       onActivity,
       signal,
     },
-    titleFilter ? titleFilter.push : afterTitle
+    titleFilter ? titleFilter.push : afterTitle,
   );
   titleFilter?.flush();
   briefFilter?.flush();
@@ -579,10 +713,21 @@ async function streamAnswer(chatId: string, model: ModelType, turns: (ChatTurn &
     if (written.title !== undefined) onTitle?.(written.title);
     if (written.brief !== undefined) onBrief?.(written.brief);
   }
-  return { content, provider: answer.provider, inputTokens: answer.inputTokens, outputTokens: answer.outputTokens };
+  return {
+    content,
+    provider: answer.provider,
+    inputTokens: answer.inputTokens,
+    outputTokens: answer.outputTokens,
+  };
 }
 
-export async function sendMessage(chatId: string, history: HistoryMessage[], request: TurnRequest, listeners: TurnListeners, discard: string[] = []): Promise<Message[]> {
+export async function sendMessage(
+  chatId: string,
+  history: HistoryMessage[],
+  request: TurnRequest,
+  listeners: TurnListeners,
+  discard: string[] = [],
+): Promise<Message[]> {
   requireImageSupport(request);
   const key = await requireAesKey();
   const turn = await loadSavedChatTurn(key, chatId, request.model, history, request.skill, request.artifacts);
@@ -590,26 +735,41 @@ export async function sendMessage(chatId: string, history: HistoryMessage[], req
   const context: TurnContext = {
     ...turn.context,
     memoryWrites: turn.memoryWrites,
-    ...(getMemorySettings().liveWrites ? { applyMemoryEdit: project ? project.applyMemoryEdit : applyLiveMemoryEdit } : {}),
+    ...(getMemorySettings().liveWrites
+      ? { applyMemoryEdit: project ? project.applyMemoryEdit : applyLiveMemoryEdit }
+      : {}),
     connectors: true,
   };
-  const onBrief =
-    project && history.length === 0
-      ? (brief: string) => {
-          void setChatBrief(chatId, brief)
-            .then(() => chatsChanged.emit())
-            .catch(() => {});
-        }
-      : undefined;
+  const onBrief = project && history.length === 0
+    ? (brief: string) => {
+      void setChatBrief(chatId, brief)
+        .then(() => chatsChanged.emit())
+        .catch(() => {});
+    }
+    : undefined;
 
   const { content, model, images, files, skill, artifacts } = request;
   const prompt = packMessageContent(content, images, files, skill, artifacts);
-  const answer = await streamAnswer(chatId, model, [...turn.history, { role: "user", content: prompt }], context, { ...listeners, webSearch: request.webSearch, onBrief });
+  const answer = await streamAnswer(
+    chatId,
+    model,
+    [...turn.history, { role: "user", content: prompt }],
+    context,
+    { ...listeners, webSearch: request.webSearch, onBrief },
+  );
 
-  const assistantContent = !project
-    ? resolveChatArtifacts(answer.content, history)
-    : isUnverifiedAnswer(answer.content) ? answer.content : await project.saveArtifacts(answer.content);
-  const photos = images.map(({ name, mime, data }) => ({ photo: { id: crypto.randomUUID(), name, mime }, data }));
+  let assistantContent: string;
+  if (!project) {
+    assistantContent = resolveChatArtifacts(answer.content, history);
+  } else if (isUnverifiedAnswer(answer.content)) {
+    assistantContent = answer.content;
+  } else {
+    assistantContent = await project.saveArtifacts(answer.content);
+  }
+  const photos = images.map(({ name, mime, data }) => ({
+    photo: { id: crypto.randomUUID(), name, mime },
+    data,
+  }));
   return appendMessages(
     chatId,
     key,
@@ -621,9 +781,15 @@ export async function sendMessage(chatId: string, history: HistoryMessage[], req
         model,
         tokens: answer.inputTokens,
       },
-      { role: "assistant", content: assistantContent, model, provider: answer.provider, tokens: answer.outputTokens },
+      {
+        role: "assistant",
+        content: assistantContent,
+        model,
+        provider: answer.provider,
+        tokens: answer.outputTokens,
+      },
     ],
-    discard
+    discard,
   );
 }
 
@@ -638,15 +804,32 @@ const INCOGNITO_CONTEXT: TurnContext = {
   connectors: false,
 };
 
-export async function sendIncognitoMessage(history: ChatTurn[], request: TurnRequest, listeners: Omit<TurnListeners, "onTitle">): Promise<Message[]> {
+export async function sendIncognitoMessage(
+  history: ChatTurn[],
+  request: TurnRequest,
+  listeners: Omit<TurnListeners, "onTitle">,
+): Promise<Message[]> {
   requireImageSupport(request);
   const { content, model, images, files, webSearch } = request;
   const prompt = packMessageContent(content, images, files);
-  const answer = await streamAnswer(INCOGNITO_CHAT_ID, model, [...history, { role: "user", content: prompt }], { ...INCOGNITO_CONTEXT, chatFiles: chatFileIndex(history) }, { ...listeners, webSearch });
+  const answer = await streamAnswer(
+    INCOGNITO_CHAT_ID,
+    model,
+    [...history, { role: "user", content: prompt }],
+    { ...INCOGNITO_CONTEXT, chatFiles: chatFileIndex(history) },
+    { ...listeners, webSearch },
+  );
   const base = { chat_id: INCOGNITO_CHAT_ID, model, pinned: false, created_at: new Date().toISOString() };
   return [
     { ...base, id: crypto.randomUUID(), role: "user", content: prompt, tokens: answer.inputTokens },
-    { ...base, id: crypto.randomUUID(), role: "assistant", content: resolveChatArtifacts(answer.content, history), provider: answer.provider, tokens: answer.outputTokens },
+    {
+      ...base,
+      id: crypto.randomUUID(),
+      role: "assistant",
+      content: resolveChatArtifacts(answer.content, history),
+      provider: answer.provider,
+      tokens: answer.outputTokens,
+    },
   ];
 }
 
@@ -658,13 +841,23 @@ export interface RetryTarget {
   history: HistoryMessage[];
 }
 
-export async function retryMessage({ chatId, assistantId, variantGroup, model, history }: RetryTarget, listeners: Pick<TurnListeners, "onToken" | "signal">): Promise<string> {
+export async function retryMessage(
+  { chatId, assistantId, variantGroup, model, history }: RetryTarget,
+  listeners: Pick<TurnListeners, "onToken" | "signal">,
+): Promise<string> {
   const key = await requireAesKey();
   await invalidateSummaryIfCovered(key, chatId, assistantId);
 
-  const { skill } = parseMessageContent(history.findLast((message) => message.role === "user")?.content ?? "");
+  const userMessage = history.findLast((message) => message.role === "user");
+  const { skill } = parseMessageContent(userMessage?.content ?? "");
   const turn = await loadSavedChatTurn(key, chatId, model, history, skill);
-  const answer = await streamAnswer(chatId, model, turn.history, { ...turn.context, connectors: false }, { ...listeners, webSearch: false });
+  const answer = await streamAnswer(
+    chatId,
+    model,
+    turn.history,
+    { ...turn.context, connectors: false },
+    { ...listeners, webSearch: false },
+  );
   const saved = turn.project ? answer.content : resolveChatArtifacts(answer.content, history);
 
   const group = variantGroup || crypto.randomUUID();
@@ -678,7 +871,14 @@ export async function retryMessage({ chatId, assistantId, variantGroup, model, h
       messages: entry.messages.map((m) => (m.id === assistantId ? { ...m, variant_group: group } : m)),
     }));
   }
-  await appendMessages(chatId, key, [{ role: "assistant", content: saved, model, provider: answer.provider, variant_group: group, tokens: answer.outputTokens }]);
+  await appendMessages(chatId, key, [{
+    role: "assistant",
+    content: saved,
+    model,
+    provider: answer.provider,
+    variant_group: group,
+    tokens: answer.outputTokens,
+  }]);
   return saved;
 }
 
@@ -691,7 +891,11 @@ async function summaryCovers(chat: Chat, messageId: string): Promise<boolean> {
   return boundary === undefined || changed === undefined || changed <= boundary;
 }
 
-async function invalidateSummaryIfCovered(key: CryptoKey, chatId: string, changedMessageId: string): Promise<void> {
+async function invalidateSummaryIfCovered(
+  key: CryptoKey,
+  chatId: string,
+  changedMessageId: string,
+): Promise<void> {
   const chat = await getChat(chatId).catch(() => null);
   if (!chat?.summary) return;
   if (await summaryCovers(chat, changedMessageId)) await clearChatSummary(key, chatId).catch(() => {});
@@ -701,7 +905,11 @@ export async function invalidateSummaryForMessage(chatId: string, messageId: str
   await invalidateSummaryIfCovered(await requireAesKey(), chatId, messageId);
 }
 
-export async function compressChatNow(chatId: string, model: ModelType, history: HistoryMessage[]): Promise<CompressionOutcome> {
+export async function compressChatNow(
+  chatId: string,
+  model: ModelType,
+  history: HistoryMessage[],
+): Promise<CompressionOutcome> {
   const key = await requireAesKey();
   const [chat, budget] = await Promise.all([getChat(chatId), contextBudgetFor(model)]);
   const cut = afterSummary(history, summaryBoundary(chat));
@@ -718,7 +926,11 @@ export async function compressChatNow(chatId: string, model: ModelType, history:
   });
 }
 
-export async function getCompressionGate(chatId: string, history: HistoryMessage[], model: ModelType): Promise<{ required: boolean; quota: CompressionQuota | null }> {
+export async function getCompressionGate(
+  chatId: string,
+  history: HistoryMessage[],
+  model: ModelType,
+): Promise<{ required: boolean; quota: CompressionQuota | null }> {
   const budget = await contextBudgetFor(model);
   const tier = getUser()?.tier ?? "free";
   const open = { required: false, quota: null };

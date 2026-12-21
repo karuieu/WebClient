@@ -6,7 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useModalFocus } from "@/components/kit/Dialog";
 import { ChevronLeft, ChevronRight, FileText, X } from "@/components/kit/icons";
 import { useMounted } from "@/components/kit/useMounted";
-import { usePhoto, type PhotoSource } from "@/components/app/chat/Photo";
+import { type PhotoSource, usePhoto } from "@/components/app/chat/Photo";
 import { cx } from "@/lib/ui/cx";
 
 export type ViewerAttachment =
@@ -15,15 +15,21 @@ export type ViewerAttachment =
 
 const PROSE_FILE = /\.(txt|md|markdown)$/i;
 
-const darkControl =
-  "grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-white transition-[background-color,opacity] duration-150 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white disabled:pointer-events-none disabled:opacity-30";
+const darkControl = "grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-white transition-[background-color,opacity] duration-150 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white disabled:pointer-events-none disabled:opacity-30";
 
 function lineCount(content: string): string {
-  const n = content ? content.replace(/\n$/, "").split("\n").length : 0;
-  return n === 1 ? "1 line" : `${n} lines`;
+  const count = content ? content.replace(/\n$/, "").split("\n").length : 0;
+  return count === 1 ? "1 line" : `${count} lines`;
 }
 
-export function FileTile({ name, content, meta, small }: { name: string; content: string; meta?: string; small?: boolean }): React.JSX.Element {
+interface FileTileProps {
+  name: string;
+  content: string;
+  meta?: string;
+  small?: boolean;
+}
+
+export function FileTile({ name, content, meta, small }: FileTileProps): React.JSX.Element {
   const dot = name.lastIndexOf(".");
   const type = dot > 0 ? name.slice(dot + 1) : null;
   const base = type ? name.slice(0, dot) : name;
@@ -33,15 +39,22 @@ export function FileTile({ name, content, meta, small }: { name: string; content
     </span>
   );
 
-  if (small)
+  if (small) {
     return (
-      <span title={name} className="flex size-16 flex-col justify-between rounded-xl border border-line bg-surface p-1.5 text-left">
+      <span
+        title={name}
+        className="flex size-16 flex-col justify-between rounded-xl border border-line bg-surface p-1.5 text-left"
+      >
         <span className="line-clamp-2 break-all text-[10px] leading-tight">{base}</span>
         {badge}
       </span>
     );
+  }
   return (
-    <span title={name} className="flex size-28 flex-col justify-between rounded-2xl border border-line bg-surface p-3 text-left">
+    <span
+      title={name}
+      className="flex size-28 flex-col justify-between rounded-2xl border border-line bg-surface p-3 text-left"
+    >
       <span className="min-w-0">
         <span className="block truncate text-[13px] leading-snug">{base}</span>
         <span className="mt-0.5 block text-[11px] text-muted">{lineCount(content)}</span>
@@ -74,13 +87,23 @@ export function AttachmentViewer({
   const prev = images[position - 1];
   const next = images[position + 1];
 
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    const step = current?.kind !== "image" ? undefined : e.key === "ArrowLeft" ? prev : e.key === "ArrowRight" ? next : undefined;
-    if (e.key === "Escape") onClose();
-    else if (step !== undefined) onIndexChange(step);
-    else return trapTab(e);
-    e.preventDefault();
-    e.stopPropagation();
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    let step: number | undefined;
+    if (current?.kind === "image") {
+      if (event.key === "ArrowLeft") step = prev;
+      if (event.key === "ArrowRight") step = next;
+    }
+
+    if (event.key === "Escape") {
+      onClose();
+    } else if (step !== undefined) {
+      onIndexChange(step);
+    } else {
+      trapTab(event);
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
   };
 
   if (!mounted) return null;
@@ -88,7 +111,11 @@ export function AttachmentViewer({
   return createPortal(
     <AnimatePresence>
       {current && (
-        <div key="viewer" className="fixed inset-0 z-[80] flex items-center justify-center font-sans" onKeyDown={onKeyDown}>
+        <div
+          key="viewer"
+          className="fixed inset-0 z-[80] flex items-center justify-center font-sans"
+          onKeyDown={onKeyDown}
+        >
           <motion.div
             aria-hidden="true"
             initial={{ opacity: 0 }}
@@ -96,7 +123,10 @@ export function AttachmentViewer({
             exit={{ opacity: 0, transition: { duration: 0.18 } }}
             transition={{ duration: 0.22 }}
             onClick={onClose}
-            className={cx("absolute inset-0", current.kind === "image" ? "bg-black/90" : "bg-black/40 backdrop-blur-[3px]")}
+            className={cx(
+              "absolute inset-0",
+              current.kind === "image" ? "bg-black/90" : "bg-black/40 backdrop-blur-[3px]",
+            )}
           />
           <motion.div
             ref={panelRef}
@@ -107,7 +137,9 @@ export function AttachmentViewer({
             animate={{ opacity: 1, scale: 1 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.98, transition: { duration: 0.16 } }}
             transition={{ type: "spring", bounce: 0, duration: 0.35 }}
-            className={current.kind === "image" ? "pointer-events-none absolute inset-0 flex flex-col" : "relative"}
+            className={
+              current.kind === "image" ? "pointer-events-none absolute inset-0 flex flex-col" : "relative"
+            }
           >
             {current.kind === "image" ? (
               <ImageView
@@ -145,47 +177,79 @@ function ImageView({
   onClose: () => void;
 }) {
   const { src, failed, retry } = usePhoto(image, true);
+  let picture: React.ReactNode;
+  if (src) {
+    picture = (
+      <motion.img
+        key={imageKey}
+        src={src}
+        alt={image.name}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.15 }}
+        className="pointer-events-auto max-h-full max-w-full rounded-xl object-contain"
+      />
+    );
+  } else if (failed) {
+    picture = (
+      <button
+        type="button"
+        onClick={retry}
+        className="pointer-events-auto h-11 cursor-pointer rounded-full px-5 text-[14px] text-white transition-colors duration-150 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
+      >
+        Couldn&apos;t load this photo. Try again
+      </button>
+    );
+  } else {
+    picture = <p role="status" className="text-[14px] text-white/70">Loading…</p>;
+  }
   return (
     <>
       <div className="pointer-events-auto flex items-center gap-3 pl-5 pr-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <p className="min-w-0 flex-1 truncate text-[14px] text-white/85">{image.name}</p>
-        <button type="button" data-autofocus aria-label="Close preview" title="Close · Esc" onClick={onClose} className={darkControl}>
+        <button
+          type="button"
+          data-autofocus
+          aria-label="Close preview"
+          title="Close · Esc"
+          onClick={onClose}
+          className={darkControl}
+        >
           <X className="size-5" />
         </button>
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center px-4 py-3">
-        {src ? (
-          <motion.img
-            key={imageKey}
-            src={src}
-            alt={image.name}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.15 }}
-            className="pointer-events-auto max-h-full max-w-full rounded-xl object-contain"
-          />
-        ) : failed ? (
-          <button type="button" onClick={retry} className="pointer-events-auto h-11 cursor-pointer rounded-full px-5 text-[14px] text-white transition-colors duration-150 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white">
-            Couldn&apos;t load this photo. Try again
-          </button>
-        ) : (
-          <p role="status" className="text-[14px] text-white/70">Loading…</p>
-        )}
+        {picture}
       </div>
       <div className="flex h-16 shrink-0 items-start justify-center pb-[env(safe-area-inset-bottom)]">
         {counter && (
           <div className="pointer-events-auto flex items-center gap-1 rounded-full bg-white/10 px-1">
-            <button type="button" aria-label="Previous image" onClick={onPrev} disabled={!onPrev} className={darkControl}>
+            <button
+              type="button"
+              aria-label="Previous image"
+              onClick={onPrev}
+              disabled={!onPrev}
+              className={darkControl}
+            >
               <ChevronLeft className="size-5" />
             </button>
-            <p aria-live="polite" className="min-w-14 text-center font-mono text-[13px] tabular-nums text-white">
-              <span className="sr-only">Image </span>
+            <p
+              aria-live="polite"
+              className="min-w-14 text-center font-mono text-[13px] tabular-nums text-white"
+            >
+              <span className="sr-only">Image{" "}</span>
               {counter.position + 1}
-              <span aria-hidden="true"> / </span>
-              <span className="sr-only"> of </span>
+              <span aria-hidden="true">{" / "}</span>
+              <span className="sr-only">{" of "}</span>
               {counter.count}
             </p>
-            <button type="button" aria-label="Next image" onClick={onNext} disabled={!onNext} className={darkControl}>
+            <button
+              type="button"
+              aria-label="Next image"
+              onClick={onNext}
+              disabled={!onNext}
+              className={darkControl}
+            >
               <ChevronRight className="size-5" />
             </button>
           </div>
@@ -195,7 +259,12 @@ function ImageView({
   );
 }
 
-function FileView({ file, onClose }: { file: { name: string; content: string; meta?: string }; onClose: () => void }) {
+interface FileViewProps {
+  file: { name: string; content: string; meta?: string };
+  onClose: () => void;
+}
+
+function FileView({ file, onClose }: FileViewProps): React.JSX.Element {
   return (
     <div className="flex max-h-[min(85dvh,48rem)] w-[calc(100vw-2rem)] max-w-3xl flex-col overflow-hidden rounded-[22px] border border-line bg-elevated text-fg shadow-soft">
       <div className="flex items-center gap-3 border-b border-line py-2 pl-5 pr-2">

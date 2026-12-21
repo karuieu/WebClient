@@ -1,6 +1,17 @@
 import { isFields } from "@/lib/core/json";
 
-const WEATHER_ICONS = ["clear", "clear-night", "partly-cloudy", "cloudy", "fog", "rain", "showers", "sleet", "snow", "thunder"] as const;
+const WEATHER_ICONS = [
+  "clear",
+  "clear-night",
+  "partly-cloudy",
+  "cloudy",
+  "fog",
+  "rain",
+  "showers",
+  "sleet",
+  "snow",
+  "thunder",
+] as const;
 type WeatherIcon = (typeof WEATHER_ICONS)[number];
 
 export type WeatherDay = { date: string; icon: WeatherIcon; high: number; low: number };
@@ -8,14 +19,11 @@ export type WeatherDay = { date: string; icon: WeatherIcon; high: number; low: n
 export type PageCard = {
   title: string;
   description?: string;
-  /** An http(s) address, loaded only through the enclave (fetchCardImage). */
   image?: string;
-  /** An encyclopedia article's pictures, with addresses loaded the same way. */
   photos?: { caption: string; image: string }[];
   weather?: { icon: WeatherIcon; temperature: number; condition: string; days: WeatherDay[] };
   exchange?: { amount: string; result: string; rates: string[] };
   source?: string;
-  /** A day (2026-11-16) or a moment (2026-11-16T23:20:38Z). */
   asOf?: string;
 };
 
@@ -23,7 +31,6 @@ const MAX_TEXT = 400;
 const MAX_DAYS = 7;
 const MAX_RATES = 4;
 const MAX_PHOTOS = 4;
-
 
 function text(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() && value.length <= MAX_TEXT ? value : undefined;
@@ -42,7 +49,9 @@ function webAddress(value: unknown): string | undefined {
 }
 
 function day(value: unknown): WeatherDay | undefined {
-  if (!isFields(value) || typeof value.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.date)) return undefined;
+  if (!isFields(value) || typeof value.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.date)) {
+    return undefined;
+  }
   const icon = weatherIcon(value.icon);
   const high = wholeNumber(value.high);
   const low = wholeNumber(value.low);
@@ -55,8 +64,8 @@ function weather(value: unknown): PageCard["weather"] {
   const temperature = wholeNumber(value.temperature);
   const condition = text(value.condition);
   const days = value.days.slice(0, MAX_DAYS).map(day);
-  if (!icon || temperature === undefined || !condition || days.some((d) => !d)) return undefined;
-  return { icon, temperature, condition, days: days.filter((d): d is WeatherDay => !!d) };
+  if (!icon || temperature === undefined || !condition || days.some((item) => !item)) return undefined;
+  return { icon, temperature, condition, days: days.filter((item): item is WeatherDay => !!item) };
 }
 
 function exchange(value: unknown): PageCard["exchange"] {
@@ -64,8 +73,8 @@ function exchange(value: unknown): PageCard["exchange"] {
   const amount = text(value.amount);
   const result = text(value.result);
   const rates = value.rates.slice(0, MAX_RATES).map(text);
-  if (!amount || !result || rates.length === 0 || rates.some((r) => !r)) return undefined;
-  return { amount, result, rates: rates.filter((r): r is string => !!r) };
+  if (!amount || !result || rates.length === 0 || rates.some((rate) => !rate)) return undefined;
+  return { amount, result, rates: rates.filter((rate): rate is string => !!rate) };
 }
 
 function photos(value: unknown): PageCard["photos"] {
@@ -79,11 +88,13 @@ function photos(value: unknown): PageCard["photos"] {
   return list.length ? list : undefined;
 }
 
-// A saved message can hold anything, including a block the model wrote itself, so every field is checked here before the UI sees it.
+// A saved message can hold anything, including a block the model wrote itself, so every field is checked here
+// before the UI sees it.
 export function parsePageCard(value: unknown): PageCard | undefined {
   if (!isFields(value)) return undefined;
   const title = text(value.title);
   if (!title) return undefined;
+
   const card: PageCard = { title };
   const description = text(value.description);
   const image = webAddress(value.image);

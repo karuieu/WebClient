@@ -1,4 +1,3 @@
-
 import { phalaCompletion, phalaVerification, type PhalaVerification } from "@/lib/enclave/phalaClient";
 import { type ProviderId } from "@/lib/models/providers";
 import { buildReasoningParams, getReasoningLevelsFor, templateEffort } from "@/lib/models/reasoning";
@@ -16,7 +15,7 @@ import { lacksBasePrompt } from "@/lib/enclave/systemPrompt";
 import type { ToolResponse } from "@/lib/enclave/jsonTools";
 import { StoppedError, throwIfStopped } from "@/lib/core/errors";
 import { stripReasoning } from "@/lib/messages/blocks";
-import { isFields, parseFields, trimmed, type Fields } from "@/lib/core/json";
+import { type Fields, isFields, parseFields, trimmed } from "@/lib/core/json";
 
 export interface ModelMessage {
   role: string;
@@ -46,8 +45,6 @@ export interface HelperModel {
   reasoningParams: Record<string, unknown>;
 }
 
-// The helper at the selected provider. A chat model at that same provider can
-// replace it after a failure.
 export interface HelperTurn {
   provider: ProviderId;
   main?: () => Promise<HelperModel>;
@@ -60,13 +57,18 @@ async function complete(
   model: HelperModel,
   messages: ModelMessage[],
   tools?: ToolDefinition[],
-  phase?: "compression"
+  phase?: "compression",
 ): Promise<ToolResponse> {
   const call = { ...model, turns: messages, tools, phase, withoutBasePrompt: lacksBasePrompt(messages) };
   return phalaCompletion(call);
 }
 
-async function decide(target: HelperTarget, messages: ModelMessage[], tools?: ToolDefinition[], phase?: "compression"): Promise<ToolResponse> {
+async function decide(
+  target: HelperTarget,
+  messages: ModelMessage[],
+  tools?: ToolDefinition[],
+  phase?: "compression",
+): Promise<ToolResponse> {
   const turn = typeof target === "string" ? { provider: target } : target;
   throwIfStopped(turn.signal);
   const helper = await helperModel(turn.provider);
@@ -90,9 +92,11 @@ async function decide(target: HelperTarget, messages: ModelMessage[], tools?: To
   return result;
 }
 
-// Helper calls send the template's "low" explicitly: left unset, GLM thinks at max, spending a whole answer's worth of tokens on a short decision.
+// Helper calls send the template's "low" explicitly: left unset, GLM thinks at max, spending a whole answer's
+// worth of tokens on a short decision.
 export function helperReasoningParams(model: string, provider: ProviderId): Record<string, unknown> {
-  const level = getReasoningLevelsFor(model, provider).find((l) => templateEffort(model, l) === "low") ?? null;
+  const levels = getReasoningLevelsFor(model, provider);
+  const level = levels.find((l) => templateEffort(model, l) === "low") ?? null;
   return buildReasoningParams(model, level);
 }
 
@@ -113,7 +117,10 @@ async function helperModel(provider: ProviderId): Promise<HelperModel | null> {
   }
   const entry = helperModelsCache[provider];
   if (!entry?.provider_model_id) return null;
-  return { providerModelID: entry.provider_model_id, reasoningParams: helperReasoningParams(entry.model, provider) };
+  return {
+    providerModelID: entry.provider_model_id,
+    reasoningParams: helperReasoningParams(entry.model, provider),
+  };
 }
 
 export async function helperVerification(provider: ProviderId): Promise<PhalaVerification> {
@@ -127,14 +134,14 @@ async function canRun(target: HelperTarget): Promise<boolean> {
   return target.main !== undefined || (await helperModel(target.provider)) !== null;
 }
 
-// A memory note the answering model left: the fact and the file it belongs in.
 export interface MemoryWriteRequest {
   fileId: string | null;
   explicit: boolean;
   note: string;
 }
 
-const EXPLICIT_MEMORY_REQUEST = /\b(?:zapamiętaj|zapisz|zanotuj)\b|\bremember\s*[:,]?\s*(?:that\s+)?(?:i|we|my|our|this|the)\b|\b(?:save|note)\s*[:,]?\s*(?:(?:to|in)\s+(?:your\s+)?memory\s*[:,]?\s*)?(?:that\s+)?(?:i|we|my|our|this|the)\b/iu;
+const EXPLICIT_MEMORY_REQUEST =
+  /\b(?:zapamiętaj|zapisz|zanotuj)\b|\bremember\s*[:,]?\s*(?:that\s+)?(?:i|we|my|our|this|the)\b|\b(?:save|note)\s*[:,]?\s*(?:(?:to|in)\s+(?:your\s+)?memory\s*[:,]?\s*)?(?:that\s+)?(?:i|we|my|our|this|the)\b/iu;
 
 export function isExplicitMemoryRequest(message: string): boolean {
   return EXPLICIT_MEMORY_REQUEST.test(message);
@@ -146,7 +153,10 @@ const RECOVER_MEMORY_WRITE_TOOL = {
   parameters: {
     type: "object",
     properties: {
-      file: { type: "string", description: "The memory file id where the fact belongs, or an empty string when no file fits." },
+      file: {
+        type: "string",
+        description: "The memory file id where the fact belongs, or an empty string when no file fits.",
+      },
       note: { type: "string", description: "The fact to save, one sentence in third person." },
     },
     required: ["file", "note"],
@@ -160,23 +170,34 @@ Call recover_memory_write only when the user directly asks to remember, save or 
 export async function recoverMemoryWrite(
   target: HelperTarget,
   files: MemoryFileForChat[],
-  lastUserMessage: string
+  lastUserMessage: string,
 ): Promise<MemoryWriteRequest | null> {
   const writable = files.filter((file) => !file.readOnly);
-  const index = writable.map((file) => ({ id: file.id, category: file.category, name: file.name, description: file.description }));
+  const index = writable.map((file) => ({
+    id: file.id,
+    category: file.category,
+    name: file.name,
+    description: file.description,
+  }));
   try {
+    const indexJson = JSON.stringify(index);
     const { toolCalls } = await decide(
       target,
       [
         { role: "system", content: RECOVER_MEMORY_WRITE_PROMPT },
-        { role: "user", content: `<memory_index>${JSON.stringify(index)}</memory_index>\n\n<latest_user_message>\n${lastUserMessage}\n</latest_user_message>` },
+        {
+          role: "user",
+          content: `<memory_index>${indexJson}</memory_index>\n\n<latest_user_message>\n${lastUserMessage}\n</latest_user_message>`,
+        },
       ],
-      [RECOVER_MEMORY_WRITE_TOOL]
+      [RECOVER_MEMORY_WRITE_TOOL],
     );
     for (const args of argumentsOf(toolCalls, RECOVER_MEMORY_WRITE_TOOL)) {
       const note = trimmed(args.note);
       if (!note || note.length > 1000) continue;
-      const fileId = typeof args.file === "string" && writable.some((file) => file.id === args.file) ? args.file : null;
+      const fileId = typeof args.file === "string" && writable.some((file) => file.id === args.file)
+        ? args.file
+        : null;
       return { fileId, explicit: true, note };
     }
   } catch (error) {
@@ -185,8 +206,8 @@ export async function recoverMemoryWrite(
   return null;
 }
 
-// The write phase sees one file's full content and no other file.
-// Never creates files: a new topic needs the whole tree to avoid duplicates, so it stays a proposal for the organising pass.
+// The write phase sees one file's full content and no other file. Never creates files: a new topic needs the
+// whole tree to avoid duplicates, so it stays a proposal for the organising pass.
 
 const EDIT_MEMORY_FILE_TOOL = {
   name: "edit_memory_file",
@@ -227,14 +248,16 @@ type MemoryWriteDecision =
   | { kind: "edit"; content: string; description: string; summary: string }
   | { kind: "proposal"; text: string };
 
-// Edits that keep less than this fraction of a file are rejected. edit_memory_file rewrites whole files, and a cheap model can silently drop facts; the edit becomes a proposal instead.
+// Edits that keep less than this fraction of a file are rejected. edit_memory_file rewrites whole files, and
+// a cheap model can silently drop facts; the edit becomes a proposal instead.
 const EDIT_MIN_KEPT_RATIO = 0.5;
 
-// The write policy is enforced in code, not in the prompt: nothing changes without an explicit user request. A call to an edit tool the model was never given becomes a proposal.
+// The write policy is enforced in code, not in the prompt: nothing changes without an explicit user request.
+// A call to an edit tool the model was never given becomes a proposal.
 export function parseMemoryWriteDecision(
   calls: ToolCall[],
   file: Pick<MemoryFileForChat, "content" | "description">,
-  request: MemoryWriteRequest
+  request: MemoryWriteRequest,
 ): MemoryWriteDecision | null {
   let attemptedEdit = false;
 
@@ -265,12 +288,11 @@ export function parseMemoryWriteDecision(
   return null;
 }
 
-// Uses the selected helper provider. Returns null on error: a failed memory write must not stop the answer.
 export async function decideMemoryWrite(
   target: HelperTarget,
   file: MemoryFileForChat,
   lastUserMessage: string,
-  request: MemoryWriteRequest
+  request: MemoryWriteRequest,
 ): Promise<MemoryWriteDecision | null> {
   if (!(await canRun(target))) return null;
 
@@ -287,12 +309,10 @@ export async function decideMemoryWrite(
         {
           role: "user",
           content:
-            `<memory_file category=${JSON.stringify(file.category)} name=${JSON.stringify(file.name)} description=${JSON.stringify(file.description)}>\n${file.content}\n</memory_file>\n\n` +
-            `<latest_user_message>\n${lastUserMessage}\n</latest_user_message>\n\n` +
-            `<note explicit="${request.explicit}">${request.note}</note>`,
+            `<memory_file category=${JSON.stringify(file.category)} name=${JSON.stringify(file.name)} description=${JSON.stringify(file.description)}>\n${file.content}\n</memory_file>\n\n<latest_user_message>\n${lastUserMessage}\n</latest_user_message>\n\n<note explicit="${request.explicit}">${request.note}</note>`,
         },
       ],
-      tools
+      tools,
     ));
   } catch (error) {
     if (error instanceof StoppedError) throw error;
@@ -302,7 +322,9 @@ export async function decideMemoryWrite(
   return parseMemoryWriteDecision(toolCalls, file, request);
 }
 
-// Organising pass: the model reads the facts the chat model flagged and the whole memory tree, and returns create/update operations. The browser applies them and encrypts each field, so the server only receives ciphertext.
+// Organising pass: the model reads the facts the chat model flagged and the whole memory tree, and returns
+// create/update operations. The browser applies them and encrypts each field, so the server only receives
+// ciphertext.
 
 const REWRITE_MEMORY_TOOL = {
   name: "rewrite_memory",
@@ -377,7 +399,6 @@ export const MEMORY_TRANSCRIPT_MAX_CHARS = 120_000;
 const MEMORY_TREE_MAX_CHARS = 80_000;
 const FLAG_SAID_MAX_CHARS = 600;
 
-// A fact the chat model flagged in a <memory_note>, with the user message it came from.
 export interface MemoryFlag {
   fact: string;
   suggestedFile: string | null;
@@ -389,7 +410,9 @@ function flagsBlock(flags: MemoryFlag[]): string {
     JSON.stringify({
       fact: flag.fact,
       ...(flag.suggestedFile ? { suggested_file: flag.suggestedFile } : {}),
-      user_said: flag.said.length > FLAG_SAID_MAX_CHARS ? `${flag.said.slice(0, FLAG_SAID_MAX_CHARS)} […]` : flag.said,
+      user_said: flag.said.length > FLAG_SAID_MAX_CHARS
+        ? `${flag.said.slice(0, FLAG_SAID_MAX_CHARS)} […]`
+        : flag.said,
     }).replace(/</g, "\\u003c")
   );
   return `<flagged_facts>\n${lines.join("\n")}\n</flagged_facts>`;
@@ -416,9 +439,10 @@ export interface MemoryOperation {
   content: string;
 }
 
-// The model must see file ids, or it cannot point at a file to update and creates duplicates. Only files it saw in full may be updated, since update_file replaces the whole content.
-// The tree is JSON with the keys the tools answer in: shown a file's content as an unlabelled element body, Gemma
-// wrote it back without its "content" key.
+// The model must see file ids, or it cannot point at a file to update and creates duplicates. Only files it
+// saw in full may be updated, since update_file replaces the whole content.
+// The tree is JSON with the keys the tools answer in: shown a file's content as an unlabelled element body,
+// Gemma wrote it back without its "content" key.
 function serializeMemoryTree(tree: MemoryTreeCategory[]): { block: string; shown: Set<string> } {
   const shown = new Set<string>();
   let budget = MEMORY_TREE_MAX_CHARS;
@@ -444,7 +468,6 @@ function serializeMemoryTree(tree: MemoryTreeCategory[]): { block: string; shown
   return { block: `<current_memory_tree>\n${JSON.stringify({ categories })}${note}\n</current_memory_tree>`, shown };
 }
 
-// Validates operations: a missing field would otherwise pass downstream as an empty category or a nameless file.
 function parseMemoryOperations(calls: ToolCall[]): MemoryOperation[] {
   const out: MemoryOperation[] = [];
   for (const call of calls) {
@@ -469,11 +492,12 @@ function parseMemoryOperations(calls: ToolCall[]): MemoryOperation[] {
   return out;
 }
 
-// Throws when the provider has no model for this role. Otherwise the run would 'succeed' with zero operations and the cursors would advance past conversations that never reached memory.
+// Throws when the provider has no model for this role. Otherwise the run would 'succeed' with zero operations
+// and the cursors would advance past conversations that never reached memory.
 export async function organizeMemoryE2E(
   provider: ProviderId,
   tree: MemoryTreeCategory[],
-  flags: MemoryFlag[]
+  flags: MemoryFlag[],
 ): Promise<MemoryOperation[]> {
   const helper = await helperModel(provider);
   if (!helper) {
@@ -481,23 +505,25 @@ export async function organizeMemoryE2E(
   }
 
   const { block: treeBlock, shown } = serializeMemoryTree(tree);
-
+  const now = new Date().toUTCString();
   const { toolCalls } = await complete(
     helper,
     [
       {
         role: "system",
-        content: `${MEMORY_ORGANIZE_PROMPT}\n\n<current_datetime>${new Date().toUTCString()}</current_datetime>`,
+        content: `${MEMORY_ORGANIZE_PROMPT}\n\n<current_datetime>${now}</current_datetime>`,
       },
       {
         role: "user",
         content: `${treeBlock}\n\n${flagsBlock(flags)}\n\nSave what holds up via apply_memory_changes.`,
       },
     ],
-    [APPLY_MEMORY_CHANGES_TOOL]
+    [APPLY_MEMORY_CHANGES_TOOL],
   );
 
-  return parseMemoryOperations(toolCalls).filter((op) => op.action !== "update_file" || shown.has(op.file_id ?? ""));
+  return parseMemoryOperations(toolCalls).filter((op) =>
+    op.action !== "update_file" || shown.has(op.file_id ?? "")
+  );
 }
 
 export interface RewrittenCategory {
@@ -505,31 +531,38 @@ export interface RewrittenCategory {
   files: { name: string; description: string; content: string }[];
 }
 
-// A rewrite that keeps less than this share of the text it replaces has dropped facts, and nothing is changed.
 const REWRITE_MIN_KEPT_RATIO = 0.6;
 
-// `replaced` holds the files the model saw in full. Only those may go: one too long to show is kept as it is.
 export async function rewriteMemoryE2E(
   provider: ProviderId,
-  tree: MemoryTreeCategory[]
+  tree: MemoryTreeCategory[],
 ): Promise<{ categories: RewrittenCategory[]; replaced: Set<string> }> {
   const helper = await helperModel(provider);
   if (!helper) throw new Error("The selected provider has no model for organizing memory");
 
   const { block: treeBlock, shown } = serializeMemoryTree(tree);
+  const now = new Date().toUTCString();
   const { toolCalls } = await complete(
     helper,
     [
-      { role: "system", content: `${MEMORY_REWRITE_PROMPT}\n\n<current_datetime>${new Date().toUTCString()}</current_datetime>` },
+      {
+        role: "system",
+        content: `${MEMORY_REWRITE_PROMPT}\n\n<current_datetime>${now}</current_datetime>`,
+      },
       { role: "user", content: `${treeBlock}\n\nReturn the reorganised tree via rewrite_memory.` },
     ],
-    [REWRITE_MEMORY_TOOL]
+    [REWRITE_MEMORY_TOOL],
   );
 
   const categories = parseRewrittenTree(toolCalls);
-  if (categories.length === 0) throw new Error("The model returned no memory to save, so nothing was changed. Try again.");
-  const before = tree.flatMap((c) => c.files).filter((f) => shown.has(f.fileId)).reduce((n, f) => n + f.content.trim().length, 0);
-  const after = categories.flatMap((c) => c.files).reduce((n, f) => n + f.content.trim().length, 0);
+  if (categories.length === 0) {
+    throw new Error("The model returned no memory to save, so nothing was changed. Try again.");
+  }
+  const shownFiles = tree.flatMap((category) => category.files).filter((file) => shown.has(file.fileId));
+  const before = shownFiles.reduce((total, file) => total + file.content.trim().length, 0);
+  const after = categories
+    .flatMap((category) => category.files)
+    .reduce((total, file) => total + file.content.trim().length, 0);
   if (after < before * REWRITE_MIN_KEPT_RATIO) {
     console.warn(`[karui] memory rewrite kept ${after} of ${before} characters`);
     throw new Error("The update would have lost part of your memory, so nothing was changed. Try again.");
@@ -546,8 +579,12 @@ function parseRewrittenTree(calls: ToolCall[]): RewrittenCategory[] {
       if (!name || !Array.isArray(raw.files)) continue;
       const files = raw.files
         .filter(isFields)
-        .map((f) => ({ name: trimmed(f.name), description: trimmed(f.description), content: trimmed(f.content) }))
-        .filter((f) => f.name && f.content);
+        .map((file) => ({
+          name: trimmed(file.name),
+          description: trimmed(file.description),
+          content: trimmed(file.content),
+        }))
+        .filter((file) => file.name && file.content);
       if (files.length > 0) categories.push({ name, files });
     }
     return categories;
@@ -580,9 +617,11 @@ function parseBriefs(calls: ToolCall[], chatIds: Set<string>): Map<string, strin
   const out = new Map<string, string>();
   for (const args of argumentsOf(calls, SET_CHAT_BRIEFS_TOOL)) {
     if (!Array.isArray(args.briefs)) continue;
-    for (const b of args.briefs.filter(isFields)) {
-      const brief = trimmed(b.brief).slice(0, BRIEF_MAX_CHARS);
-      if (typeof b.chat_id === "string" && chatIds.has(b.chat_id) && brief) out.set(b.chat_id, brief);
+    for (const entry of args.briefs.filter(isFields)) {
+      const brief = trimmed(entry.brief).slice(0, BRIEF_MAX_CHARS);
+      if (typeof entry.chat_id === "string" && chatIds.has(entry.chat_id) && brief) {
+        out.set(entry.chat_id, brief);
+      }
     }
   }
   return out;
@@ -593,29 +632,39 @@ export async function organizeProjectMemoryE2E(
   project: { name: string; goal: string },
   files: MemoryTreeFile[],
   transcript: string,
-  chatIds: string[]
+  chatIds: string[],
 ): Promise<{ operations: MemoryOperation[]; briefs: Map<string, string> }> {
   const helper = await helperModel(provider);
   if (!helper) throw new Error("The selected provider has no model for organizing memory");
 
-  const clipped = transcript.length > MEMORY_TRANSCRIPT_MAX_CHARS ? transcript.slice(0, MEMORY_TRANSCRIPT_MAX_CHARS) : transcript;
+  const clipped = transcript.length > MEMORY_TRANSCRIPT_MAX_CHARS
+    ? transcript.slice(0, MEMORY_TRANSCRIPT_MAX_CHARS)
+    : transcript;
   const { block: treeBlock, shown } = serializeMemoryTree([{ name: "Memory", files }]);
-  const projectBlock = `<project name=${JSON.stringify(project.name)}>${project.goal ? `\nGoal: ${project.goal}\n` : ""}</project>`;
+  const goal = project.goal ? `\nGoal: ${project.goal}\n` : "";
+  const projectBlock = `<project name=${JSON.stringify(project.name)}>${goal}</project>`;
 
+  const now = new Date().toUTCString();
   const { toolCalls } = await complete(
     helper,
     [
-      { role: "system", content: `${PROJECT_MEMORY_ORGANIZE_PROMPT}\n\n<current_datetime>${new Date().toUTCString()}</current_datetime>` },
+      {
+        role: "system",
+        content: `${PROJECT_MEMORY_ORGANIZE_PROMPT}\n\n<current_datetime>${now}</current_datetime>`,
+      },
       {
         role: "user",
-        content: `${projectBlock}\n\n${treeBlock}\n\n<recent_conversations>\n${clipped}\n</recent_conversations>\n\nUpdate the project's memory via apply_memory_changes and the briefs via set_chat_briefs.`,
+        content:
+          `${projectBlock}\n\n${treeBlock}\n\n<recent_conversations>\n${clipped}\n</recent_conversations>\n\nUpdate the project's memory via apply_memory_changes and the briefs via set_chat_briefs.`,
       },
     ],
-    [APPLY_MEMORY_CHANGES_TOOL, SET_CHAT_BRIEFS_TOOL]
+    [APPLY_MEMORY_CHANGES_TOOL, SET_CHAT_BRIEFS_TOOL],
   );
 
   return {
-    operations: parseMemoryOperations(toolCalls).filter((op) => op.action !== "update_file" || shown.has(op.file_id ?? "")),
+    operations: parseMemoryOperations(toolCalls).filter((op) =>
+      op.action !== "update_file" || shown.has(op.file_id ?? "")
+    ),
     briefs: parseBriefs(toolCalls, new Set(chatIds)),
   };
 }
@@ -652,16 +701,16 @@ function buildCompressionInput(turns: CompressionTurn[], previousSummary: string
   return parts.join("\n");
 }
 
-// Summarises older turns with a model in the enclave. Compression is an improvement, not a precondition: on failure the old turns are simply trimmed.
+// Summarises older turns with a model in the enclave. Compression is an improvement, not a precondition: on
+// failure the old turns are simply trimmed.
 export async function compressHistoryE2E(
   target: HelperTarget,
   turns: CompressionTurn[],
-  previousSummary: string
+  previousSummary: string,
 ): Promise<string> {
   if (turns.length === 0) return "";
   if (!(await canRun(target))) return "";
 
-  // phase: "compression" — billed from the separate pool (Free), not the plan.
   const { content } = await decide(
     target,
     [
@@ -669,7 +718,7 @@ export async function compressHistoryE2E(
       { role: "user", content: buildCompressionInput(turns, previousSummary) },
     ],
     undefined,
-    "compression"
+    "compression",
   );
 
   return stripReasoning(content).trim();

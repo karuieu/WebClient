@@ -39,7 +39,10 @@ export function WelcomeHost({ onMemoryChange }: { onMemoryChange: () => void }):
     const result = await saveFirstRecovery();
     setSaving(false);
     if (result.gone) showError(result.error ?? "Couldn't save the phrase");
-    else if (result.error) return setError(result.error);
+    else if (result.error) {
+      setError(result.error);
+      return;
+    }
     setStep("memory");
   };
 
@@ -55,9 +58,7 @@ export function WelcomeHost({ onMemoryChange }: { onMemoryChange: () => void }):
     try {
       await completeFirstRun();
       await refreshUser();
-    } catch {
-      // Not marked done (e.g. a banned account is refused): the dialog comes back on the next visit, which is harmless.
-    }
+    } catch {}
   };
 
   return (

@@ -3,7 +3,13 @@
 import { AnimatePresence, motion } from "motion/react";
 import { Paperclip } from "@/components/kit/icons";
 
-export function DropOverlay({ active, note, label = "Drop to attach" }: { active: boolean; note?: string; label?: string }): React.JSX.Element {
+interface DropOverlayProps {
+  active: boolean;
+  note?: string;
+  label?: string;
+}
+
+export function DropOverlay({ active, note, label = "Drop to attach" }: DropOverlayProps): React.JSX.Element {
   return (
     <AnimatePresence>
       {active && (

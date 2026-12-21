@@ -7,7 +7,6 @@ export type Keys = readonly string[];
 
 const MAC: Record<string, string> = { Mod: "⌘", Shift: "⇧", Alt: "⌥" };
 
-/** The shortcut as this device writes it; null until mounted, since the server can't know the platform. */
 export function useShortcut(keys: Keys): string | null {
   const mounted = useMounted();
   if (!mounted) return null;

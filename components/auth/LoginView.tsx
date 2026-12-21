@@ -28,7 +28,6 @@ export function LoginView({
   notice?: React.ReactNode;
   registerHref?: string;
   forgotHref?: string;
-
   captcha?: React.ReactNode;
   onChange: <K extends keyof LoginValues>(field: K, value: LoginValues[K]) => void;
   onSubmit: () => void;
@@ -78,7 +77,10 @@ export function LoginView({
             id="password"
             label="Password"
             labelAside={
-              <Link href={forgotHref} className="text-[0.8125rem] text-muted underline-offset-4 hover:text-fg hover:underline">
+              <Link
+                href={forgotHref}
+                className="text-[0.8125rem] text-muted underline-offset-4 hover:text-fg hover:underline"
+              >
                 Forgot password?
               </Link>
             }
@@ -89,7 +91,11 @@ export function LoginView({
             error={errors.password}
             onChange={(e) => onChange("password", e.target.value)}
           />
-          <Checkbox id="remember" checked={values.remember} onChange={(e) => onChange("remember", e.target.checked)}>
+          <Checkbox
+            id="remember"
+            checked={values.remember}
+            onChange={(e) => onChange("remember", e.target.checked)}
+          >
             <span className="text-fg">Keep me signed in</span>
             <span className="block text-[12.5px]">Recommended on trusted devices.</span>
           </Checkbox>

@@ -23,10 +23,21 @@ export function useGoogleDocsExport(id: string | null, artifact: Artifact | unde
     setConnected(false);
     const refresh = () => {
       const attempt = ++generation;
-      if (!isPaidTier(user?.tier)) { setConnected(false); return; }
-      loadConnectors({ fresh: true }).then((list) => {
-        if (attempt === generation) setConnected(list.some((c) => c.api === "docs" && !!c.oauth && !c.signedOut));
-      }).catch(() => { if (attempt === generation) setConnected(false); });
+      if (!isPaidTier(user?.tier)) {
+        setConnected(false);
+        return;
+      }
+      loadConnectors({ fresh: true })
+        .then((list) => {
+          if (attempt === generation) {
+            setConnected(
+              list.some((connector) => connector.api === "docs" && !!connector.oauth && !connector.signedOut),
+            );
+          }
+        })
+        .catch(() => {
+          if (attempt === generation) setConnected(false);
+        });
     };
     refresh();
     const stopListening = connectorsChanged.listen(refresh);
@@ -60,5 +71,6 @@ export function useGoogleDocsExport(id: string | null, artifact: Artifact | unde
     }
   };
 
-  return { onExportGoogleDocs: connected && id && artifact && !artifact.edit && !artifact.streaming ? save : undefined, exportingGoogleDocs: exporting };
+  const canExport = connected && id && artifact && !artifact.edit && !artifact.streaming;
+  return { onExportGoogleDocs: canExport ? save : undefined, exportingGoogleDocs: exporting };
 }

@@ -26,13 +26,26 @@ import {
 } from "@/components/kit/icons";
 import { Logo } from "@/components/kit/Logo";
 import { Menu, type MenuItem } from "@/components/kit/Menu";
-import { Kbd, useShortcut, type Keys } from "@/components/kit/Shortcut";
+import { Kbd, type Keys, useShortcut } from "@/components/kit/Shortcut";
 import { Tooltip } from "@/components/kit/Tooltip";
 import { cx } from "@/lib/ui/cx";
 import { useNow } from "@/components/kit/useMounted";
 import { groupChats, useRecentMode } from "@/components/app/sidebarHistory";
 
-export type SidebarChat = { id: string; title: string; starred: boolean; projectId?: string; projectName?: string; updatedAt?: string };
+function rowTextClass(active: boolean, menuOpen: boolean): string {
+  if (active) return "text-fg";
+  if (menuOpen) return "bg-surface-2/70 text-fg";
+  return "text-muted group-hover/row:bg-surface-2/70 group-hover/row:text-fg";
+}
+
+export type SidebarChat = {
+  id: string;
+  title: string;
+  starred: boolean;
+  projectId?: string;
+  projectName?: string;
+  updatedAt?: string;
+};
 export type SidebarProject = { id: string; name: string };
 type SidebarUser = { name: string | null; email: string; plan: string; isFree: boolean };
 type SidebarWorkspace = { label: string; href: string };
@@ -43,7 +56,11 @@ export type SidebarProps = {
   loading?: boolean;
   error?: string;
   onRetry?: () => void;
-  active?: { section?: "new" | "chats" | "projects" | "artifacts" | "workspace" | null; chatId?: string | null; projectId?: string | null };
+  active?: {
+    section?: "new" | "chats" | "projects" | "artifacts" | "workspace" | null;
+    chatId?: string | null;
+    projectId?: string | null;
+  };
   user: SidebarUser;
   workspace?: SidebarWorkspace;
   onStarChat: (chat: SidebarChat) => void;
@@ -145,18 +162,31 @@ function SearchRow({ onClick }: { onClick: () => void }) {
   );
 }
 
-function RowMenu({ label, items, icon, onOpenChange }: { label: string; items: MenuItem[]; icon?: React.ReactNode; onOpenChange?: (o: boolean) => void }) {
+function RowMenu({
+  label,
+  items,
+  icon,
+  onOpenChange,
+}: {
+  label: string;
+  items: MenuItem[];
+  icon?: React.ReactNode;
+  onOpenChange?: (open: boolean) => void;
+}) {
   return (
-    <Menu label={label} items={items} onOpenChange={onOpenChange} className="absolute right-1 top-1/2 -translate-y-1/2">
+    <Menu
+      label={label}
+      items={items}
+      onOpenChange={onOpenChange}
+      className="absolute right-1 top-1/2 -translate-y-1/2"
+    >
       {({ open, triggerProps }) => (
         <button
           {...triggerProps}
           aria-label={label}
           className={cx(
             "sidebar-icon-button relative isolate grid cursor-pointer place-items-center rounded-lg text-muted transition-[opacity,color] duration-150 before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:transition-colors before:duration-150 hover:text-fg hover:before:bg-fg/10",
-            open
-              ? "text-fg opacity-100 before:bg-fg/10"
-              : "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-has-[:focus-visible]/row:opacity-100 [@media(hover:hover)]:group-hover/row:opacity-100",
+            open ? "text-fg opacity-100 before:bg-fg/10" : "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-has-[:focus-visible]/row:opacity-100 [@media(hover:hover)]:group-hover/row:opacity-100",
           )}
         >
           {icon ?? <Ellipsis />}
@@ -178,8 +208,8 @@ function useMenuState(onMenuOpenChange?: (open: boolean) => void) {
   return [open, change] as const;
 }
 
-function ChatRow({ chat, active, p }: { chat: SidebarChat; active: boolean; p: Internal }) {
-  const [menuOpen, setMenuOpen] = useMenuState(p.onMenuOpenChange);
+function ChatRow({ chat, active, sidebar }: { chat: SidebarChat; active: boolean; sidebar: Internal }) {
+  const [menuOpen, setMenuOpen] = useMenuState(sidebar.onMenuOpenChange);
   const [editing, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState(chat.title);
   const inputRef = React.useRef<HTMLInputElement>(null);
@@ -193,9 +223,9 @@ function ChatRow({ chat, active, p }: { chat: SidebarChat; active: boolean; p: I
   }, [editing]);
 
   const commit = () => {
-    const t = draft.trim();
+    const title = draft.trim();
     setEditing(false);
-    if (t && t !== chat.title) p.onRenameChat(chat, t);
+    if (title && title !== chat.title) sidebar.onRenameChat(chat, title);
     else setDraft(chat.title);
   };
 
@@ -203,7 +233,7 @@ function ChatRow({ chat, active, p }: { chat: SidebarChat; active: boolean; p: I
     {
       label: chat.starred ? "Unstar" : "Star",
       icon: <Star filled={chat.starred} className="size-3.5" />,
-      onSelect: () => p.onStarChat(chat),
+      onSelect: () => sidebar.onStarChat(chat),
     },
     {
       label: "Rename",
@@ -213,9 +243,18 @@ function ChatRow({ chat, active, p }: { chat: SidebarChat; active: boolean; p: I
         setEditing(true);
       },
     },
-    { label: "Move to project", icon: <FolderInput className="size-3.5" />, onSelect: () => p.onMoveChat(chat) },
+    {
+      label: "Move to project",
+      icon: <FolderInput className="size-3.5" />,
+      onSelect: () => sidebar.onMoveChat(chat),
+    },
     { type: "separator" },
-    { label: "Delete", icon: <Trash className="size-3.5" />, danger: true, onSelect: () => p.onDeleteChat(chat) },
+    {
+      label: "Delete",
+      icon: <Trash className="size-3.5" />,
+      danger: true,
+      onSelect: () => sidebar.onDeleteChat(chat),
+    },
   ];
 
   return (
@@ -251,19 +290,24 @@ function ChatRow({ chat, active, p }: { chat: SidebarChat; active: boolean; p: I
         <>
           <Link
             href={chat.projectId ? `/projects/${chat.projectId}/${chat.id}` : `/chat/${chat.id}`}
-            onClick={p.onNavigate}
+            onClick={sidebar.onNavigate}
             title={chat.title}
             aria-current={active ? "page" : undefined}
             className={cx(
               "sidebar-row sidebar-chat relative flex items-center gap-2 rounded-xl pl-3 pr-10 text-[13.5px] tracking-[-0.01em] transition-colors duration-150",
-              active ? "text-fg" : menuOpen ? "bg-surface-2/70 text-fg" : "text-muted group-hover/row:bg-surface-2/70 group-hover/row:text-fg",
+              rowTextClass(active, menuOpen),
             )}
           >
-            {active && <ActivePill id={`sidebar-active-${p.variant}`} />}
+            {active && <ActivePill id={`sidebar-active-${sidebar.variant}`} />}
             <span className="relative min-w-0 flex-1 truncate">{chat.title}</span>
             {chat.projectName && (
-              <span className={cx("relative max-w-[6.5rem] shrink-0 truncate font-mono text-[11px] group-hover/row:text-fg/80", menuOpen ? "text-fg/80" : "text-muted")}>
-                <span className="sr-only">in project </span>
+              <span
+                className={cx(
+                  "relative max-w-[6.5rem] shrink-0 truncate font-mono text-[11px] group-hover/row:text-fg/80",
+                  menuOpen ? "text-fg/80" : "text-muted",
+                )}
+              >
+                <span className="sr-only">in project{" "}</span>
                 {chat.projectName}
               </span>
             )}
@@ -275,26 +319,39 @@ function ChatRow({ chat, active, p }: { chat: SidebarChat; active: boolean; p: I
   );
 }
 
-function ProjectRow({ project, active, p }: { project: SidebarProject; active: boolean; p: Internal }) {
-  const [menuOpen, setMenuOpen] = useMenuState(p.onMenuOpenChange);
+function ProjectRow({ project, active, sidebar }: { project: SidebarProject; active: boolean; sidebar: Internal }) {
+  const [menuOpen, setMenuOpen] = useMenuState(sidebar.onMenuOpenChange);
   const items: MenuItem[] = [
-    { label: "Unstar", icon: <Star filled className="size-3.5" />, onSelect: () => p.onUnstarProject(project) },
-    { label: "Project settings", icon: <Sliders className="size-3.5" />, onSelect: () => p.onEditProject(project) },
+    {
+      label: "Unstar",
+      icon: <Star filled className="size-3.5" />,
+      onSelect: () => sidebar.onUnstarProject(project),
+    },
+    {
+      label: "Project settings",
+      icon: <Sliders className="size-3.5" />,
+      onSelect: () => sidebar.onEditProject(project),
+    },
     { type: "separator" },
-    { label: "Delete", icon: <Trash className="size-3.5" />, danger: true, onSelect: () => p.onDeleteProject(project) },
+    {
+      label: "Delete",
+      icon: <Trash className="size-3.5" />,
+      danger: true,
+      onSelect: () => sidebar.onDeleteProject(project),
+    },
   ];
   return (
     <li className="group/row relative">
       <Link
         href={`/projects/${project.id}`}
-        onClick={p.onNavigate}
+        onClick={sidebar.onNavigate}
         aria-current={active ? "page" : undefined}
         className={cx(
           "sidebar-row sidebar-chat relative flex items-center gap-2.5 rounded-xl pl-3 pr-10 text-[13.5px] tracking-[-0.01em] transition-colors duration-150",
-          active ? "text-fg" : menuOpen ? "bg-surface-2/70 text-fg" : "text-muted group-hover/row:bg-surface-2/70 group-hover/row:text-fg",
+          rowTextClass(active, menuOpen),
         )}
       >
-        {active && <ActivePill id={`sidebar-active-${p.variant}`} />}
+        {active && <ActivePill id={`sidebar-active-${sidebar.variant}`} />}
         <Folder className="relative size-3.5" />
         <span className="relative truncate">{project.name}</span>
       </Link>
@@ -324,11 +381,17 @@ function CollapsibleSection({ title, collapsed, onToggle, children, action, menu
             onClick={onToggle}
             className={cx(
               "sidebar-row relative flex w-full cursor-pointer items-center gap-1.5 rounded-xl pl-3 pr-10 text-left transition-colors duration-150",
-              menuOpen ? "bg-surface-2/70 text-fg" : "text-muted group-hover/row:bg-surface-2/70 group-hover/row:text-fg",
+              menuOpen
+                ? "bg-surface-2/70 text-fg"
+                : "text-muted group-hover/row:bg-surface-2/70 group-hover/row:text-fg",
             )}
           >
-            <span className={cx("text-label", !menuOpen && "text-fg/80 group-hover/row:text-fg")}>{title}</span>
-            <ChevronDown className={cx("size-3 shrink-0 transition-transform duration-200", collapsed && "-rotate-90")} />
+            <span className={cx("text-label", !menuOpen && "text-fg/80 group-hover/row:text-fg")}>
+              {title}
+            </span>
+            <ChevronDown
+              className={cx("size-3 shrink-0 transition-transform duration-200", collapsed && "-rotate-90")}
+            />
           </button>
         </h2>
         {action}
@@ -338,26 +401,37 @@ function CollapsibleSection({ title, collapsed, onToggle, children, action, menu
   );
 }
 
-function Account({ p }: { p: Internal }) {
-  const { user } = p;
-  const [open, setOpen] = useMenuState(p.onMenuOpenChange);
+function Account({ sidebar }: { sidebar: Internal }) {
+  const { user } = sidebar;
+  const [open, setOpen] = useMenuState(sidebar.onMenuOpenChange);
   const initial = (user.name || user.email).trim().charAt(0).toUpperCase();
 
   const settingsKeys = useShortcut(["Mod", "Shift", ","]);
 
   const items: MenuItem[] = [
-    { label: "Settings", icon: <Sliders className="size-3.5" />, onSelect: p.onOpenSettings, hint: settingsKeys ?? undefined },
+    {
+      label: "Settings",
+      icon: <Sliders className="size-3.5" />,
+      onSelect: sidebar.onOpenSettings,
+      hint: settingsKeys ?? undefined,
+    },
     {
       label: user.isFree ? "Upgrade to Pro" : "Plans",
       icon: <ArrowUpRight className="size-3.5" />,
-      onSelect: p.onUpgrade,
+      onSelect: sidebar.onUpgrade,
     },
     { type: "separator" },
-    { label: "Log out", icon: <LogOut className="size-3.5" />, onSelect: p.onLogout },
+    { label: "Log out", icon: <LogOut className="size-3.5" />, onSelect: sidebar.onLogout },
   ];
 
   return (
-    <Menu label="Account" items={items} placement="top-start" panelClassName="w-[220px]" onOpenChange={setOpen}>
+    <Menu
+      label="Account"
+      items={items}
+      placement="top-start"
+      panelClassName="w-[220px]"
+      onOpenChange={setOpen}
+    >
       {({ triggerProps }) => (
         <button
           {...triggerProps}
@@ -371,8 +445,17 @@ function Account({ p }: { p: Internal }) {
             {initial}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13.5px] font-medium tracking-[-0.01em]">{user.name || user.email}</span>
-            <span className={cx("block font-mono text-[11px] group-hover/account:text-fg/80", open ? "text-fg/80" : "text-muted")}>{user.plan}</span>
+            <span className="block truncate text-[13.5px] font-medium tracking-[-0.01em]">
+              {user.name || user.email}
+            </span>
+            <span
+              className={cx(
+                "block font-mono text-[11px] group-hover/account:text-fg/80",
+                open ? "text-fg/80" : "text-muted",
+              )}
+            >
+              {user.plan}
+            </span>
           </span>
           <ChevronsUpDown className="size-3.5 text-muted" />
         </button>
@@ -381,27 +464,145 @@ function Account({ p }: { p: Internal }) {
   );
 }
 
-export function Sidebar(p: Internal): React.JSX.Element {
-  const { chats, starredProjects, loading, error, active, user, variant } = p;
+export function Sidebar(sidebar: Internal): React.JSX.Element {
+  const { chats, starredProjects, loading, error, active, user, variant } = sidebar;
   const now = useNow();
   const starredChats = chats.filter((c) => c.starred);
-  const recent = chats.filter((c) => !c.starred)
+  const recent = chats
+    .filter((chat) => !chat.starred)
     .sort((a, b) => (Date.parse(b.updatedAt ?? "") || 0) - (Date.parse(a.updatedAt ?? "") || 0))
     .slice(0, 30);
   const hasStarred = starredChats.length > 0 || starredProjects.length > 0;
   const pillId = `sidebar-active-${variant}`;
   const action = headerAction[variant];
+
   const [recentMode, setRecentMode] = useRecentMode();
-  const [recentMenuOpen, setRecentMenuOpen] = useMenuState(p.onMenuOpenChange);
+  const [recentMenuOpen, setRecentMenuOpen] = useMenuState(sidebar.onMenuOpenChange);
   const [collapsed, setCollapsed] = React.useState<Record<string, boolean>>({});
+
   const toggleSection = (key: string) => setCollapsed((all) => ({ ...all, [key]: !all[key] }));
   const recentMenu: MenuItem[] = [
     { type: "header", content: <span className="text-label text-muted">Group chats</span> },
     { label: "By date", checked: recentMode === "dates", onSelect: () => setRecentMode("dates") },
     { label: "No grouping", checked: recentMode === "none", onSelect: () => setRecentMode("none") },
   ];
-  const groups = recentMode === "dates" ? groupChats(recent, now) : [{ id: "recent", label: "Recent", chats: recent }];
-  const recentOptions = <RowMenu label="Recent options" items={recentMenu} icon={<Sliders className="size-3.5" />} onOpenChange={setRecentMenuOpen} />;
+  const groups = recentMode === "dates"
+    ? groupChats(recent, now)
+    : [{ id: "recent", label: "Recent", chats: recent }];
+  const recentOptions = (
+    <RowMenu
+      label="Recent options"
+      items={recentMenu}
+      icon={<Sliders className="size-3.5" />}
+      onOpenChange={setRecentMenuOpen}
+    />
+  );
+
+  const projectsActive = active?.section === "projects" &&
+    !starredProjects.some((project) => project.id === active?.projectId);
+
+  let body: React.ReactNode;
+  if (loading) {
+    body = (
+      <div role="status">
+        <span className="sr-only">Loading your chats</span>
+        <ul aria-hidden="true" className="flex flex-col gap-1 pt-2">
+          {[72, 88, 60, 80, 66, 90].map((w, i) => (
+            <li key={i} className="sidebar-row flex items-center px-3">
+              <span
+                className="h-2.5 animate-pulse rounded-full bg-surface-2"
+                style={{ width: `${w}%` }}
+              />
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  } else if (error) {
+    body = (
+      <div role="alert" className="px-3 py-3">
+        <p className="text-[13px] font-medium text-fg">Couldn&apos;t load your chats</p>
+        <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{error}</p>
+        {sidebar.onRetry && (
+          <button
+            type="button"
+            onClick={sidebar.onRetry}
+            className="mt-3 min-h-11 cursor-pointer rounded-full border border-line-strong px-4 text-[13px] text-fg hover:bg-surface-2"
+          >
+            Try again
+          </button>
+        )}
+      </div>
+    );
+  } else {
+    body = (
+      <div className="space-y-3">
+        {hasStarred && (
+          <CollapsibleSection
+            title="Starred"
+            collapsed={collapsed.starred ?? false}
+            onToggle={() => toggleSection("starred")}
+          >
+            <ul className="flex flex-col gap-0.5">
+              {starredProjects.map((project) => (
+                <ProjectRow
+                  key={project.id}
+                  project={project}
+                  active={active?.projectId === project.id}
+                  sidebar={sidebar}
+                />
+              ))}
+              {starredChats.map((chat) => (
+                <ChatRow key={chat.id} chat={chat} active={active?.chatId === chat.id} sidebar={sidebar} />
+              ))}
+            </ul>
+          </CollapsibleSection>
+        )}
+        {recent.length > 0 ? groups.map((group, i) => (
+          <CollapsibleSection
+            key={group.id}
+            title={group.label}
+            collapsed={collapsed[`history-${group.id}`] ?? false}
+            onToggle={() => toggleSection(`history-${group.id}`)}
+            action={i === 0 ? recentOptions : undefined}
+            menuOpen={i === 0 && recentMenuOpen}
+            className={i === 0 && hasStarred ? "pt-3" : undefined}
+          >
+            <ul className="flex flex-col gap-0.5">
+              {group.chats.map((chat) => (
+                <ChatRow key={chat.id} chat={chat} active={active?.chatId === chat.id} sidebar={sidebar} />
+              ))}
+            </ul>
+          </CollapsibleSection>
+        )) : (
+          <CollapsibleSection
+            title="Recent"
+            collapsed={collapsed["history-recent"] ?? false}
+            onToggle={() => toggleSection("history-recent")}
+            action={recentOptions}
+            menuOpen={recentMenuOpen}
+            className={hasStarred ? "pt-3" : undefined}
+          >
+            <p className="px-3 py-2 text-[13px] leading-relaxed text-muted">
+              {hasStarred
+                ? "Your other conversations will show up here."
+                : "Start a chat. You'll find it here when you come back."}
+            </p>
+          </CollapsibleSection>
+        )}
+        {recent.length > 0 && (
+          <Link
+            href="/chats"
+            onClick={sidebar.onNavigate}
+            className="sidebar-row flex w-full items-center justify-between gap-3 rounded-xl px-3 text-[13.5px] tracking-[-0.01em] text-muted transition-colors duration-150 hover:bg-surface-2/70 hover:text-fg"
+          >
+            <span>See all chats</span>
+            <ChevronRight className="size-3.5" />
+          </Link>
+        )}
+      </div>
+    );
+  }
 
   return (
     <aside
@@ -422,86 +623,82 @@ export function Sidebar(p: Internal): React.JSX.Element {
           <button
             type="button"
             aria-label={action.label}
-            onClick={p.onHeaderAction}
-            className={cx("grid cursor-pointer place-items-center rounded-full text-muted transition-[background-color,color,transform] duration-150 hover:bg-surface-2 hover:text-fg active:scale-[0.94]", variant === "drawer" ? "size-11" : "size-9")}
+            onClick={sidebar.onHeaderAction}
+            className={cx(
+              "grid cursor-pointer place-items-center rounded-full text-muted transition-[background-color,color,transform] duration-150 hover:bg-surface-2 hover:text-fg active:scale-[0.94]",
+              variant === "drawer" ? "size-11" : "size-9",
+            )}
           >
             {action.icon}
           </button>
         </Tooltip>
-        <Link href="/new" onClick={p.onNavigate} aria-label="Karui: new chat" className="flex min-h-9 items-center gap-2 rounded-lg px-1">
+        <Link
+          href="/new"
+          onClick={sidebar.onNavigate}
+          aria-label="Karui: new chat"
+          className="flex min-h-9 items-center gap-2 rounded-lg px-1"
+        >
           <Logo className="h-3.5" />
         </Link>
       </div>
 
       <div className="sidebar-scroll thin-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain">
         <nav aria-label="Library" className="flex shrink-0 flex-col gap-0.5 px-3 pb-3 pt-2">
-          <NavRow href="/new" label="New chat" icon={<Plus className="size-4" />} active={active?.section === "new"} pillId={pillId} shortcut={["Mod", "Shift", "O"]} onNavigate={p.onNavigate} />
-          {p.onOpenSearch && (
-            <SearchRow onClick={() => { p.onNavigate?.(); p.onOpenSearch?.(); }} />
+          <NavRow
+            href="/new"
+            label="New chat"
+            icon={<Plus className="size-4" />}
+            active={active?.section === "new"}
+            pillId={pillId}
+            shortcut={["Mod", "Shift", "O"]}
+            onNavigate={sidebar.onNavigate}
+          />
+          {sidebar.onOpenSearch && (
+            <SearchRow
+              onClick={() => {
+                sidebar.onNavigate?.();
+                sidebar.onOpenSearch?.();
+              }}
+            />
           )}
-          <NavRow href="/chats" label="Chats" icon={<MessageSquare className="size-4" />} active={active?.section === "chats"} pillId={pillId} onNavigate={p.onNavigate} />
-          <NavRow href="/projects" label="Projects" icon={<Folder className="size-4" />} active={active?.section === "projects" && !starredProjects.some((x) => x.id === active?.projectId)} pillId={pillId} onNavigate={p.onNavigate} />
-          <NavRow href="/artifacts" label="Artifacts" icon={<Files className="size-4" />} active={active?.section === "artifacts"} pillId={pillId} onNavigate={p.onNavigate} />
-          {p.workspace && (
-            <NavRow href={p.workspace.href} label={p.workspace.label} icon={<Puzzle className="size-4" />} active={active?.section === "workspace"} pillId={pillId} onNavigate={p.onNavigate} />
+          <NavRow
+            href="/chats"
+            label="Chats"
+            icon={<MessageSquare className="size-4" />}
+            active={active?.section === "chats"}
+            pillId={pillId}
+            onNavigate={sidebar.onNavigate}
+          />
+          <NavRow
+            href="/projects"
+            label="Projects"
+            icon={<Folder className="size-4" />}
+            active={projectsActive}
+            pillId={pillId}
+            onNavigate={sidebar.onNavigate}
+          />
+          <NavRow
+            href="/artifacts"
+            label="Artifacts"
+            icon={<Files className="size-4" />}
+            active={active?.section === "artifacts"}
+            pillId={pillId}
+            onNavigate={sidebar.onNavigate}
+          />
+          {sidebar.workspace && (
+            <NavRow
+              href={sidebar.workspace.href}
+              label={sidebar.workspace.label}
+              icon={<Puzzle className="size-4" />}
+              active={active?.section === "workspace"}
+              pillId={pillId}
+              onNavigate={sidebar.onNavigate}
+            />
           )}
         </nav>
 
         <div className="shrink-0 grow px-3 pb-4 pt-3" aria-busy={loading || undefined}>
-          {loading ? (
-            <div role="status">
-              <span className="sr-only">Loading your chats</span>
-              <ul aria-hidden="true" className="flex flex-col gap-1 pt-2">
-                {[72, 88, 60, 80, 66, 90].map((w, i) => (
-                  <li key={i} className="sidebar-row flex items-center px-3">
-                    <span className="h-2.5 animate-pulse rounded-full bg-surface-2" style={{ width: `${w}%` }} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : error ? (
-            <div role="alert" className="px-3 py-3">
-              <p className="text-[13px] font-medium text-fg">Couldn&apos;t load your chats</p>
-              <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{error}</p>
-              {p.onRetry && <button type="button" onClick={p.onRetry} className="mt-3 min-h-11 cursor-pointer rounded-full border border-line-strong px-4 text-[13px] text-fg hover:bg-surface-2">Try again</button>}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {hasStarred && (
-                <CollapsibleSection title="Starred" collapsed={collapsed.starred ?? false} onToggle={() => toggleSection("starred")}>
-                  <ul className="flex flex-col gap-0.5">
-                    {starredProjects.map((x) => <ProjectRow key={x.id} project={x} active={active?.projectId === x.id} p={p} />)}
-                    {starredChats.map((c) => <ChatRow key={c.id} chat={c} active={active?.chatId === c.id} p={p} />)}
-                  </ul>
-                </CollapsibleSection>
-              )}
-              {recent.length > 0 ? groups.map((group, i) => (
-                <CollapsibleSection
-                  key={group.id}
-                  title={group.label}
-                  collapsed={collapsed[`history-${group.id}`] ?? false}
-                  onToggle={() => toggleSection(`history-${group.id}`)}
-                  action={i === 0 ? recentOptions : undefined}
-                  menuOpen={i === 0 && recentMenuOpen}
-                  className={i === 0 && hasStarred ? "pt-3" : undefined}
-                >
-                  <ul className="flex flex-col gap-0.5">
-                    {group.chats.map((c) => <ChatRow key={c.id} chat={c} active={active?.chatId === c.id} p={p} />)}
-                  </ul>
-                </CollapsibleSection>
-              )) : (
-                <CollapsibleSection title="Recent" collapsed={collapsed["history-recent"] ?? false} onToggle={() => toggleSection("history-recent")} action={recentOptions} menuOpen={recentMenuOpen} className={hasStarred ? "pt-3" : undefined}>
-                  <p className="px-3 py-2 text-[13px] leading-relaxed text-muted">{hasStarred ? "Your other conversations will show up here." : "Start a chat. You'll find it here when you come back."}</p>
-                </CollapsibleSection>
-              )}
-              {recent.length > 0 && (
-                <Link href="/chats" onClick={p.onNavigate} className="sidebar-row flex w-full items-center justify-between gap-3 rounded-xl px-3 text-[13.5px] tracking-[-0.01em] text-muted transition-colors duration-150 hover:bg-surface-2/70 hover:text-fg">
-                  <span>See all chats</span>
-                  <ChevronRight className="size-3.5" />
-                </Link>
-              )}
-            </div>
-          )}
+          {body}
         </div>
       </div>
 
@@ -509,7 +706,7 @@ export function Sidebar(p: Internal): React.JSX.Element {
         {user.isFree && (
           <button
             type="button"
-            onClick={p.onUpgrade}
+            onClick={sidebar.onUpgrade}
             className="group mb-1 flex min-h-9 w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-left transition-colors duration-150 hover:bg-surface-2/70 [@media(pointer:coarse)]:min-h-11"
           >
             <span className="text-[12.5px] leading-snug text-muted group-hover:text-fg/80">
@@ -518,7 +715,7 @@ export function Sidebar(p: Internal): React.JSX.Element {
             <ArrowUpRight className="size-3.5 text-muted transition-transform duration-200 ease-out-soft group-hover:-translate-y-px group-hover:translate-x-px" />
           </button>
         )}
-        <Account p={p} />
+        <Account sidebar={sidebar} />
       </div>
     </aside>
   );

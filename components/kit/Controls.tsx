@@ -58,7 +58,11 @@ export function Stepper({
 }): React.JSX.Element {
   const clamp = (v: number) => Math.min(max, Math.max(min, v));
   return (
-    <div role="group" aria-label={label} className="inline-flex h-9 items-center rounded-full ring-1 ring-inset ring-line-strong">
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex h-9 items-center rounded-full ring-1 ring-inset ring-line-strong"
+    >
       <button
         type="button"
         aria-label={`Decrease ${label}`}

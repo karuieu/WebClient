@@ -9,7 +9,12 @@ export function useAuthControls(): AuthControls | null {
   useEffect(() => {
     let active = true;
     const refresh = () => {
-      getAuthControls().then((next) => { if (active) setControls(next); }, () => {});
+      getAuthControls().then(
+        (next) => {
+          if (active) setControls(next);
+        },
+        () => {},
+      );
     };
     refresh();
     const timer = window.setInterval(refresh, 15_000);

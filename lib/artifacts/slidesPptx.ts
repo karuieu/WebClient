@@ -1,4 +1,11 @@
-import { SLIDE_WIDTH, downloadBlob, fileName, slidesDocument, slidesHeight, slideCount } from "@/lib/artifacts/artifacts";
+import {
+  downloadBlob,
+  fileName,
+  SLIDE_WIDTH,
+  slideCount,
+  slidesDocument,
+  slidesHeight,
+} from "@/lib/artifacts/artifacts";
 import { waitForSlideLayout } from "@/lib/artifacts/slideLayout";
 
 // The deck is rendered in a hidden frame without scripts, and nothing is sent anywhere.
@@ -6,10 +13,21 @@ import { waitForSlideLayout } from "@/lib/artifacts/slideLayout";
 export type Box = { x: number; y: number; w: number; h: number };
 export type Run = { text: string; bold: boolean; italic: boolean; color: string };
 type Paragraph = { runs: Run[]; bullet?: "bullet" | "number"; indentLevel?: number };
-type TextStyle = { fontFace: string; fontSize: number; align: "left" | "center" | "right"; lineSpacingMultiple: number };
+type TextStyle = {
+  fontFace: string;
+  fontSize: number;
+  align: "left" | "center" | "right";
+  lineSpacingMultiple: number;
+};
 type Fill = { color: string; transparency: number };
 type SlideItem =
-  | { kind: "shape"; box: Box; fill: Fill | null; line: { color: string; width: number } | null; radius: number }
+  | {
+    kind: "shape";
+    box: Box;
+    fill: Fill | null;
+    line: { color: string; width: number } | null;
+    radius: number;
+  }
   | { kind: "image"; box: Box; data: string }
   | { kind: "text"; box: Box; paragraphs: Paragraph[]; style: TextStyle };
 export type SlideSpec = { background: string; items: SlideItem[]; notes: string };
@@ -22,18 +40,21 @@ const DEFAULT_BACKGROUND = "FFFFFF";
 const TEXT_TAGS = new Set(["H1", "H2", "H3", "H4", "H5", "H6", "P", "BLOCKQUOTE", "FIGCAPTION", "PRE"]);
 const LIST_TAGS = new Set(["UL", "OL"]);
 const SKIPPED_TAGS = new Set(["STYLE", "SCRIPT", "TEMPLATE"]);
-const GENERIC_FONTS: Record<string, string> = { serif: "Georgia", monospace: "Courier New", "ui-monospace": "Courier New" };
+const GENERIC_FONTS: Record<string, string> = {
+  serif: "Georgia",
+  monospace: "Courier New",
+  "ui-monospace": "Courier New",
+};
 const SANS_FALLBACK = "Arial";
 
 type Context = { view: Window; origin: DOMRect; items: SlideItem[] };
 
-/** "rgb(…)" and "rgba(…)" read directly; anything else (oklch, color(…)) goes through a 1×1 canvas when there is one. */
 export function cssColor(value: string): Fill | null {
-  const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%?))?\s*\)/.exec(value);
-  if (!m) return canvasColor(value);
-  const alpha = m[4] === undefined ? 1 : Number(m[4]) / (m[5] ? 100 : 1);
+  const match = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%?))?\s*\)/.exec(value);
+  if (!match) return canvasColor(value);
+  const alpha = match[4] === undefined ? 1 : Number(match[4]) / (match[5] ? 100 : 1);
   if (alpha === 0) return null;
-  return { color: hex([m[1], m[2], m[3]].map(Number)), transparency: Math.round((1 - alpha) * 100) };
+  return { color: hex([match[1], match[2], match[3]].map(Number)), transparency: Math.round((1 - alpha) * 100) };
 }
 
 function hex(rgb: number[]): string {
@@ -52,7 +73,6 @@ function canvasColor(value: string): Fill | null {
   return a === 0 ? null : { color: hex([r, g, b]), transparency: Math.round((1 - a / 255) * 100) };
 }
 
-/** A gradient has no single colour; its first stop stands in for it. */
 function fillOf(style: CSSStyleDeclaration): Fill | null {
   const firstStop = /rgba?\([^)]*\)/.exec(style.backgroundImage)?.[0];
   return cssColor(style.backgroundColor) ?? (firstStop ? cssColor(firstStop) : null);
@@ -72,16 +92,19 @@ function boxOf(el: Element, origin: DOMRect, inset = { top: 0, right: 0, bottom:
   };
 }
 
-// Text sits inside padding and border, so the text box is the content box.
-function contentInset(style: CSSStyleDeclaration): { top: number; right: number; bottom: number; left: number } {
-  const side = (s: "Top" | "Right" | "Bottom" | "Left") => (parseFloat(style[`padding${s}`]) || 0) + (parseFloat(style[`border${s}Width`]) || 0);
+function contentInset(
+  style: CSSStyleDeclaration,
+): { top: number; right: number; bottom: number; left: number } {
+  const side = (s: "Top" | "Right" | "Bottom" | "Left") =>
+    (parseFloat(style[`padding${s}`]) || 0) + (parseFloat(style[`border${s}Width`]) || 0);
   return { top: side("Top"), right: side("Right"), bottom: side("Bottom"), left: side("Left") };
 }
 
 function fontFaceOf(family: string): string {
   const first = family.split(",")[0]?.trim().replace(/^["']|["']$/g, "") ?? "";
   if (first in GENERIC_FONTS) return GENERIC_FONTS[first];
-  return !first || first === "sans-serif" || first === "system-ui" || first.startsWith("-") ? SANS_FALLBACK : first;
+  const generic = !first || first === "sans-serif" || first === "system-ui" || first.startsWith("-");
+  return generic ? SANS_FALLBACK : first;
 }
 
 function alignOf(textAlign: string): TextStyle["align"] {
@@ -102,7 +125,9 @@ function textStyleOf(style: CSSStyleDeclaration): TextStyle {
 
 function runOf(text: string, parent: Element, view: Window): Run {
   const style = view.getComputedStyle(parent);
-  const shown = style.textTransform === "uppercase" ? text.toUpperCase() : style.textTransform === "lowercase" ? text.toLowerCase() : text;
+  let shown = text;
+  if (style.textTransform === "uppercase") shown = text.toUpperCase();
+  else if (style.textTransform === "lowercase") shown = text.toLowerCase();
   return {
     text: style.whiteSpace.startsWith("pre") ? shown : shown.replace(/\s+/g, " "),
     bold: Number(style.fontWeight) >= 600 || style.fontWeight === "bold",
@@ -111,12 +136,13 @@ function runOf(text: string, parent: Element, view: Window): Run {
   };
 }
 
-// Spaces at a paragraph's edges come from the source's line breaks, not from the text.
 function trimRuns(runs: Run[]): Run[] {
-  const out = runs.map((r) => ({ ...r }));
-  if (out.length) out[0].text = out[0].text.trimStart();
-  if (out.length) out[out.length - 1].text = out[out.length - 1].text.trimEnd();
-  return out.filter((r) => r.text);
+  const out = runs.map((run) => ({ ...run }));
+  if (out.length) {
+    out[0].text = out[0].text.trimStart();
+    out[out.length - 1].text = out[out.length - 1].text.trimEnd();
+  }
+  return out.filter((run) => run.text);
 }
 
 function isSkipped(el: Element, view: Window): boolean {
@@ -129,8 +155,11 @@ function isInline(el: Element, view: Window): boolean {
   return view.getComputedStyle(el).display.startsWith("inline") || el.tagName === "BR";
 }
 
-/** Inline text becomes runs; a block inside the block, or a line break, starts a new paragraph. */
-function paragraphsOf(block: Element, view: Window, skip: (el: Element) => boolean = () => false): Paragraph[] {
+function paragraphsOf(
+  block: Element,
+  view: Window,
+  skip: (el: Element) => boolean = () => false,
+): Paragraph[] {
   const paragraphs: Paragraph[] = [];
   let runs: Run[] = [];
   const flush = () => {
@@ -140,7 +169,9 @@ function paragraphsOf(block: Element, view: Window, skip: (el: Element) => boole
   };
   const walk = (node: Node) => {
     for (const child of Array.from(node.childNodes)) {
-      if (child.nodeType === Node.TEXT_NODE && child.parentElement) runs.push(runOf(child.textContent ?? "", child.parentElement, view));
+      if (child.nodeType === Node.TEXT_NODE && child.parentElement) {
+        runs.push(runOf(child.textContent ?? "", child.parentElement, view));
+      }
       if (child.nodeType !== Node.ELEMENT_NODE) continue;
       const el = child as Element;
       if (isSkipped(el, view) || skip(el)) continue;
@@ -158,13 +189,18 @@ function paragraphsOf(block: Element, view: Window, skip: (el: Element) => boole
   return paragraphs;
 }
 
-// PowerPoint counts list levels from 0, the top level.
 function listParagraphs(list: Element, view: Window, level = 0): Paragraph[] {
   const bullet = list.tagName === "OL" ? "number" : "bullet";
   return Array.from(list.children).flatMap((item) => {
     if (item.tagName !== "LI") return [];
-    const own = paragraphsOf(item, view, (el) => LIST_TAGS.has(el.tagName)).map((p) => ({ ...p, bullet, indentLevel: level }) as Paragraph);
-    const nested = Array.from(item.children).filter((el) => LIST_TAGS.has(el.tagName)).flatMap((el) => listParagraphs(el, view, level + 1));
+    const own: Paragraph[] = paragraphsOf(item, view, (el) => LIST_TAGS.has(el.tagName)).map((paragraph) => ({
+      ...paragraph,
+      bullet,
+      indentLevel: level,
+    }));
+    const nested = Array.from(item.children)
+      .filter((el) => LIST_TAGS.has(el.tagName))
+      .flatMap((el) => listParagraphs(el, view, level + 1));
     return [...own, ...nested];
   });
 }
@@ -179,8 +215,15 @@ function shapeOf(el: Element, style: CSSStyleDeclaration, ctx: Context): SlideIt
   const border = width > 0 && style.borderTopStyle !== "none" ? cssColor(style.borderTopColor) : null;
   if (!fill && !border) return null;
   const rect = el.getBoundingClientRect();
-  const radius = Math.min((parseFloat(style.borderTopLeftRadius) || 0) / (Math.min(rect.width, rect.height) / 2 || 1), 1);
-  return { kind: "shape", box: boxOf(el, ctx.origin), fill, line: border && { color: border.color, width: width * PT_PER_PX }, radius };
+  const halfSize = Math.min(rect.width, rect.height) / 2 || 1;
+  const radius = Math.min((parseFloat(style.borderTopLeftRadius) || 0) / halfSize, 1);
+  return {
+    kind: "shape",
+    box: boxOf(el, ctx.origin),
+    fill,
+    line: border && { color: border.color, width: width * PT_PER_PX },
+    radius,
+  };
 }
 
 function svgData(svg: Element): string {
@@ -192,16 +235,30 @@ function svgData(svg: Element): string {
 }
 
 function imageOf(el: Element, ctx: Context): SlideItem | null {
-  if (el.tagName.toLowerCase() === "svg") return { kind: "image", box: boxOf(el, ctx.origin), data: svgData(el) };
+  if (el.tagName.toLowerCase() === "svg") {
+    return { kind: "image", box: boxOf(el, ctx.origin), data: svgData(el) };
+  }
   const src = el.getAttribute("src") ?? "";
   // The deck's CSP loads nothing else, so only an embedded picture can be in it.
-  return src.startsWith("data:image/") ? { kind: "image", box: boxOf(el, ctx.origin), data: src.slice("data:".length) } : null;
+  return src.startsWith("data:image/")
+    ? { kind: "image", box: boxOf(el, ctx.origin), data: src.slice("data:".length) }
+    : null;
 }
 
-function textItem(el: Element, style: CSSStyleDeclaration, paragraphs: Paragraph[], ctx: Context): SlideItem | null {
+function textItem(
+  el: Element,
+  style: CSSStyleDeclaration,
+  paragraphs: Paragraph[],
+  ctx: Context,
+): SlideItem | null {
   if (!paragraphs.length) return null;
   const box = boxOf(el, ctx.origin, contentInset(style));
-  return { kind: "text", box: { ...box, w: box.w + inches(WRAP_SLACK_PX) }, paragraphs, style: textStyleOf(style) };
+  return {
+    kind: "text",
+    box: { ...box, w: box.w + inches(WRAP_SLACK_PX) },
+    paragraphs,
+    style: textStyleOf(style),
+  };
 }
 
 function collectItems(parent: Element, ctx: Context): void {
@@ -226,7 +283,6 @@ function collectItems(parent: Element, ctx: Context): void {
   }
 }
 
-/** What each rendered slide holds, in inches from its top-left corner, in paint order. */
 export function readSlides(doc: Document): SlideSpec[] {
   const view = doc.defaultView;
   if (!view) return [];
@@ -245,24 +301,33 @@ type Pptx = InstanceType<typeof import("pptxgenjs").default>;
 type PptxSlide = ReturnType<Pptx["addSlide"]>;
 
 function textRuns(paragraphs: Paragraph[]) {
-  return paragraphs.flatMap((p, pi) =>
-    p.runs.map((run, ri) => ({
-      text: run.text,
-      options: {
-        bold: run.bold,
-        italic: run.italic,
-        color: run.color,
-        bullet: p.bullet ? (p.bullet === "number" ? { type: "number" as const } : true) : false,
-        indentLevel: p.indentLevel,
-        breakLine: ri === p.runs.length - 1 && pi < paragraphs.length - 1,
-      },
-    })),
+  return paragraphs.flatMap((paragraph, paragraphIndex) =>
+    paragraph.runs.map((run, runIndex) => {
+      let bullet: false | true | { type: "number" } = false;
+      if (paragraph.bullet) bullet = paragraph.bullet === "number" ? { type: "number" } : true;
+      const isLastRun = runIndex === paragraph.runs.length - 1;
+      return {
+        text: run.text,
+        options: {
+          bold: run.bold,
+          italic: run.italic,
+          color: run.color,
+          bullet,
+          indentLevel: paragraph.indentLevel,
+          breakLine: isLastRun && paragraphIndex < paragraphs.length - 1,
+        },
+      };
+    }),
   );
 }
 
 function addItem(pptx: Pptx, slide: PptxSlide, item: SlideItem): void {
   if (item.kind === "image") {
-    slide.addImage({ data: item.data, ...item.box, sizing: { type: "contain", w: item.box.w, h: item.box.h } });
+    slide.addImage({
+      data: item.data,
+      ...item.box,
+      sizing: { type: "contain", w: item.box.w, h: item.box.h },
+    });
   } else if (item.kind === "shape") {
     slide.addShape(item.radius > 0 ? pptx.ShapeType.roundRect : pptx.ShapeType.rect, {
       ...item.box,
@@ -271,7 +336,14 @@ function addItem(pptx: Pptx, slide: PptxSlide, item: SlideItem): void {
       rectRadius: item.radius || undefined,
     });
   } else {
-    slide.addText(textRuns(item.paragraphs), { ...item.box, ...item.style, valign: "top", margin: 0, fit: "none", wrap: true });
+    slide.addText(textRuns(item.paragraphs), {
+      ...item.box,
+      ...item.style,
+      valign: "top",
+      margin: 0,
+      fit: "none",
+      wrap: true,
+    });
   }
 }
 
@@ -295,10 +367,10 @@ async function renderedDeck<T>(source: string, read: (doc: Document) => T): Prom
   frame.setAttribute("sandbox", "allow-same-origin");
   frame.setAttribute("aria-hidden", "true");
   frame.tabIndex = -1;
-  frame.style.cssText =
-    `position:fixed;left:-${SLIDE_WIDTH * 2}px;top:0;border:0;visibility:hidden;` +
-    `width:${SLIDE_WIDTH}px;height:${slidesHeight(slideCount(source))}px`;
-  const loaded = new Promise<void>((resolve) => frame.addEventListener("load", () => resolve(), { once: true }));
+  frame.style.cssText = `position:fixed;left:-${SLIDE_WIDTH * 2}px;top:0;border:0;visibility:hidden;width:${SLIDE_WIDTH}px;height:${slidesHeight(slideCount(source))}px`;
+  const loaded = new Promise<void>((resolve) => {
+    frame.addEventListener("load", () => resolve(), { once: true });
+  });
   frame.srcdoc = slidesDocument(source);
   document.body.appendChild(frame);
   try {

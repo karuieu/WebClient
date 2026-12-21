@@ -21,18 +21,21 @@ type Plan = "free" | "pro" | "max";
 
 const PLAN_NAMES: Record<Plan, string> = { free: "Free", pro: "Pro", max: "Max" };
 
-/** Rates are USD nanos per token. */
-export type RateRow = { key: string; name: string; meta: string; input: number; cachedInput: number; output: number };
+export type RateRow = {
+  key: string;
+  name: string;
+  meta: string;
+  input: number;
+  cachedInput: number;
+  output: number;
+};
 
 export type RatesState = { state: "loading" } | { state: "error" } | { state: "ready"; rows: RateRow[] };
 
-/** Whole US dollars. */
 type CreditRange = { min: number; max: number };
 
-/** Karui's fee on top of the credits: a percentage with a minimum in cents. */
 type CreditFee = { percent: number; minCents: number };
 
-/** Mirrors the backend's creditFeeCents. */
 function creditFeeCents(amountUSD: number, fee: CreditFee): number {
   return Math.max(Math.floor((amountUSD * 100 * fee.percent) / 100), fee.minCents);
 }
@@ -54,18 +57,23 @@ type UsageSettingsProps = {
 
 function countdown(to: string, now: number) {
   const diff = Math.max(0, new Date(to).getTime() - now);
-  const d = Math.floor(diff / 86_400_000);
-  const h = Math.floor((diff % 86_400_000) / 3_600_000);
-  const m = Math.floor((diff % 3_600_000) / 60_000);
-  const s = Math.floor((diff % 60_000) / 1000);
+  const days = Math.floor(diff / 86_400_000);
+  const hours = Math.floor((diff % 86_400_000) / 3_600_000);
+  const minutes = Math.floor((diff % 3_600_000) / 60_000);
+  const seconds = Math.floor((diff % 60_000) / 1000);
   const pad = (n: number) => String(n).padStart(2, "0");
-  if (d > 0) return `${d}d ${h}h`;
-  return h > 0 ? `${h}h ${pad(m)}m` : `${pad(m)}m ${pad(s)}s`;
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${pad(minutes)}m`;
+  return `${pad(minutes)}m ${pad(seconds)}s`;
 }
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
-const exactUSD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 9 });
+const exactUSD = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 9,
+});
 
 const NANOS_PER_CENT = 10_000_000;
 
@@ -89,45 +97,55 @@ function formatRate(nanosPerToken: number): string {
   return perMillion.format(nanosPerToken / 1000);
 }
 
-function UsageCard({ plan, window: w, renewalPending, maxHref }: Pick<UsageSettingsProps, "plan" | "window" | "renewalPending" | "maxHref">) {
+function UsageCard({
+  plan,
+  window: usageWindow,
+  renewalPending,
+  maxHref,
+}: Pick<UsageSettingsProps, "plan" | "window" | "renewalPending" | "maxHref">) {
   const reduce = useReducedMotion();
   const [now, setNow] = React.useState<number | null>(null);
-  const pct = w.limit > 0 ? Math.min(100, Math.round((w.used / w.limit) * 100)) : 0;
-  const high = pct >= 80;
-  const spent = formatUSD(w.used);
-  const limit = formatUSD(w.limit);
-  const offerMax = plan === "pro" && maxHref && w.used >= w.limit;
+
+  const percent = usageWindow.limit > 0
+    ? Math.min(100, Math.round((usageWindow.used / usageWindow.limit) * 100))
+    : 0;
+  const high = percent >= 80;
+  const spent = formatUSD(usageWindow.used);
+  const limit = formatUSD(usageWindow.limit);
+  const offerMax = plan === "pro" && maxHref && usageWindow.used >= usageWindow.limit;
 
   React.useEffect(() => {
-    if (!w.resetAt) return;
+    if (!usageWindow.resetAt) return;
     setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
-  }, [w.resetAt]);
+  }, [usageWindow.resetAt]);
 
   return (
     <section className="overflow-hidden rounded-2xl border border-line bg-elevated">
       <div className="p-6">
         <div className="flex items-baseline justify-between gap-4">
-          <p className="text-label text-muted">{w.label}</p>
+          <p className="text-label text-muted">{usageWindow.label}</p>
           <p className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{PLAN_NAMES[plan]}</p>
         </div>
         <p className="mt-5 flex items-baseline gap-2">
-          <span className="text-[2.75rem] font-medium leading-none tracking-[-0.04em] tabular-nums">{pct}%</span>
+          <span className="text-[2.75rem] font-medium leading-none tracking-[-0.04em] tabular-nums">
+            {percent}%
+          </span>
           <span className="text-[14px] text-muted">used</span>
         </p>
         <div
           role="meter"
-          aria-label={`USD used, ${w.label.toLowerCase()}`}
+          aria-label={`USD used, ${usageWindow.label.toLowerCase()}`}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={pct}
+          aria-valuenow={percent}
           aria-valuetext={`${spent} of ${limit} USD`}
           className="mt-5 h-2 overflow-hidden rounded-full bg-surface-2"
         >
           <motion.div
             initial={reduce ? false : { width: 0 }}
-            animate={{ width: `${pct}%` }}
+            animate={{ width: `${percent}%` }}
             transition={{ type: "spring", bounce: 0, duration: 0.9 }}
             className={high ? "h-full rounded-full bg-fg" : "h-full rounded-full bg-fg/45"}
           />
@@ -136,15 +154,23 @@ function UsageCard({ plan, window: w, renewalPending, maxHref }: Pick<UsageSetti
           <span>
             {spent} / {limit} USD
           </span>
-          {w.resetAt && now !== null && <span>Resets in {countdown(w.resetAt, now)}</span>}
+          {usageWindow.resetAt && now !== null && (
+            <span>Resets in {countdown(usageWindow.resetAt, now)}</span>
+          )}
         </div>
-        {renewalPending && <p role="status" className="mt-3 text-[13px] text-muted">Your allowance resets when your subscription renews.</p>}
+        {renewalPending && (
+          <p role="status" className="mt-3 text-[13px] text-muted">
+            Your allowance resets when your subscription renews.
+          </p>
+        )}
       </div>
       {offerMax && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-line bg-surface px-6 py-4">
           <div className="min-w-0">
             <p className="text-[14.5px] font-medium tracking-[-0.01em]">You&apos;ve used all of Pro</p>
-            <p className="mt-0.5 text-[13px] text-muted">Max raises your allowance right away, for the rest of this period too.</p>
+            <p className="mt-0.5 text-[13px] text-muted">
+              Max raises your allowance right away, for the rest of this period too.
+            </p>
           </div>
           <ButtonLink href={maxHref} arrow>
             See Max
@@ -171,7 +197,7 @@ function BuyCreditsDialog({
   fee: CreditFee;
   onBuy: (amountUSD: number) => void;
   buying?: boolean;
-}) {
+}): React.JSX.Element {
   const [input, setInput] = React.useState(String(amounts[1] ?? amounts[0]));
   const [consent, setConsent] = React.useState(false);
   const [consentMissing, setConsentMissing] = React.useState(false);
@@ -179,11 +205,12 @@ function BuyCreditsDialog({
   const reduce = useReducedMotion();
   const amount = Number(input);
   const valid = input !== "" && amount >= range.min && amount <= range.max;
-  const amountError = input !== "" && !valid ? `Enter a whole amount from $${range.min} to $${range.max}.` : null;
+  const amountError = input !== "" && !valid
+    ? `Enter a whole amount from $${range.min} to $${range.max}.`
+    : null;
   const feeCents = valid ? creditFeeCents(amount, fee) : 0;
   const total = usd.format(amount + feeCents / 100);
 
-  // A disabled button gets no clicks, so its wrapper catches them and points at the box still to tick.
   const pointAtConsent = () => {
     if (consent || !valid) return;
     setConsentMissing(true);
@@ -218,7 +245,9 @@ function BuyCreditsDialog({
             data-autofocus
             value={input}
             onChange={(e) => setInput(e.target.value.replace(/\D/g, ""))}
-            hint={valid ? `${usd.format(amount)} of credits + ${usd.format(feeCents / 100)} fee. VAT is added at checkout.` : `$${range.min} to $${range.max}`}
+            hint={valid
+              ? `${usd.format(amount)} of credits + ${usd.format(feeCents / 100)} fee. VAT is added at checkout.`
+              : `$${range.min} to $${range.max}`}
             error={amountError}
           />
           <Segmented
@@ -240,8 +269,14 @@ function BuyCreditsDialog({
               setConsentMissing(false);
             }}
           >
-            Add the credits right away. If I withdraw within 14 days, I get back only the credits I haven&apos;t used, and once all are used I can&apos;t withdraw.{" "}
-            <a href={`${LANDING_URL}/terms`} target="_blank" rel="noopener noreferrer" className="text-fg underline underline-offset-4">
+            Add the credits right away. If I withdraw within 14 days, I get back only the credits I
+            haven&apos;t used, and once all are used I can&apos;t withdraw.{" "}
+            <a
+              href={`${LANDING_URL}/terms`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-fg underline underline-offset-4"
+            >
               Terms
             </a>
           </Checkbox>
@@ -251,12 +286,17 @@ function BuyCreditsDialog({
   );
 }
 
+function ratesPlaceholder(rates: RatesState): string {
+  if (rates.state === "loading") return "Loading rates…";
+  if (rates.state === "error") return "Rates are unavailable right now.";
+  return "No models available.";
+}
+
 function RatesTable({ rates }: { rates: RatesState }) {
   if (rates.state !== "ready" || rates.rows.length === 0) {
-    const text = rates.state === "loading" ? "Loading rates…" : rates.state === "error" ? "Rates are unavailable right now." : "No models available.";
     return (
       <p role="status" className="px-4 py-3.5 text-[13.5px] text-muted">
-        {text}
+        {ratesPlaceholder(rates)}
       </p>
     );
   }
@@ -268,7 +308,11 @@ function RatesTable({ rates }: { rates: RatesState }) {
             Model
           </th>
           {["Input", "Cached", "Output"].map((h) => (
-            <th key={h} scope="col" className="w-[4.25rem] py-2.5 text-right font-normal last:w-[5.25rem] last:pr-4">
+            <th
+              key={h}
+              scope="col"
+              className="w-[4.25rem] py-2.5 text-right font-normal last:w-[5.25rem] last:pr-4"
+            >
               {h}
             </th>
           ))}
@@ -293,16 +337,38 @@ function RatesTable({ rates }: { rates: RatesState }) {
   );
 }
 
-export function UsageSettings(p: UsageSettingsProps): React.JSX.Element {
+export function UsageSettings({
+  plan,
+  window: usageWindow,
+  renewalPending,
+  onUpgrade,
+  maxHref,
+  credits,
+  creditAmounts,
+  creditRange,
+  creditFee,
+  onBuyCredits,
+  buyingCredits,
+  rates,
+}: UsageSettingsProps): React.JSX.Element {
   const [buying, setBuying] = React.useState(false);
 
   return (
     <>
-      <UsageCard plan={p.plan} window={p.window} renewalPending={p.renewalPending} maxHref={p.maxHref} />
+      <UsageCard
+        plan={plan}
+        window={usageWindow}
+        renewalPending={renewalPending}
+        maxHref={maxHref}
+      />
 
       <Group title="Credits" className="mt-6">
         <Row
-          label={<span title={`Exactly ${exactUSD.format(p.credits / 1_000_000_000)}`}>{formatBalance(p.credits)}</span>}
+          label={
+            <span title={`Exactly ${exactUSD.format(credits / 1_000_000_000)}`}>
+              {formatBalance(credits)}
+            </span>
+          }
           description="Used after your plan allowance runs out."
           control={
             <Button variant="secondary" onClick={() => setBuying(true)}>
@@ -312,7 +378,7 @@ export function UsageSettings(p: UsageSettingsProps): React.JSX.Element {
         />
       </Group>
 
-      {p.plan === "free" && p.onUpgrade && (
+      {plan === "free" && onUpgrade && (
         <Group className="mt-6">
           <Row
             label="Need more room?"
@@ -320,7 +386,7 @@ export function UsageSettings(p: UsageSettingsProps): React.JSX.Element {
             control={
               <button
                 type="button"
-                onClick={p.onUpgrade}
+                onClick={onUpgrade}
                 className="flex h-9 cursor-pointer items-center gap-1.5 rounded-full bg-inverse px-4 text-[13.5px] font-medium text-on-inverse transition-[opacity,transform] duration-150 hover:opacity-85 active:scale-[0.97]"
               >
                 See Pro
@@ -332,17 +398,17 @@ export function UsageSettings(p: UsageSettingsProps): React.JSX.Element {
       )}
 
       <Group title="Rates per 1M tokens">
-        <RatesTable rates={p.rates} />
+        <RatesTable rates={rates} />
       </Group>
 
       <BuyCreditsDialog
         open={buying}
         onClose={() => setBuying(false)}
-        amounts={p.creditAmounts}
-        range={p.creditRange}
-        fee={p.creditFee}
-        onBuy={p.onBuyCredits}
-        buying={p.buyingCredits}
+        amounts={creditAmounts}
+        range={creditRange}
+        fee={creditFee}
+        onBuy={onBuyCredits}
+        buying={buyingCredits}
       />
     </>
   );

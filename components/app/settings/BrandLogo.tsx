@@ -10,7 +10,10 @@ const LOGOS = [
 
 export type BrandLogoId = (typeof LOGOS)[number];
 
-const SHARED_FILES: Partial<Record<BrandLogoId, string>> = { "outlook-mail": "outlook", "outlook-calendar": "outlook" };
+const SHARED_FILES: Partial<Record<BrandLogoId, string>> = {
+  "outlook-mail": "outlook",
+  "outlook-calendar": "outlook",
+};
 
 // These marks are dark on a light background, so the dark theme gets the brand's light version.
 const DARK_VARIANTS: ReadonlySet<BrandLogoId> = new Set(["github", "vercel", "sentry"]);
@@ -22,7 +25,15 @@ export function isBrandLogoId(id: string): id is BrandLogoId {
 export function BrandLogo({ id, className }: { id: BrandLogoId; className?: string }): React.JSX.Element {
   const src = `/connectors/${SHARED_FILES[id] ?? id}`;
   const image = (file: string, theme?: string) => (
-    <Image src={file} alt="" width={24} height={24} unoptimized draggable={false} className={cx("object-contain", theme, className)} />
+    <Image
+      src={file}
+      alt=""
+      width={24}
+      height={24}
+      unoptimized
+      draggable={false}
+      className={cx("object-contain", theme, className)}
+    />
   );
   if (!DARK_VARIANTS.has(id)) return image(`${src}.svg`);
   return (

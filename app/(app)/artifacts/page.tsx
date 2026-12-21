@@ -2,11 +2,16 @@
 
 import { useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { ArtifactsView, type ArtifactFilter } from "@/components/app/ArtifactsView";
+import { type ArtifactFilter, ArtifactsView } from "@/components/app/ArtifactsView";
 import type { ArtifactItem } from "@/components/app/artifacts/ArtifactGallery";
 import { LibraryContext } from "@/components/wired/useLibrary";
 import { setPendingFocus } from "@/lib/search/searchFocus";
-import { getSearchIndexState, subscribeSearchIndex, syncSearchIndex, type IndexedArtifact } from "@/lib/search/searchIndex";
+import {
+  getSearchIndexState,
+  type IndexedArtifact,
+  subscribeSearchIndex,
+  syncSearchIndex,
+} from "@/lib/search/searchIndex";
 
 const keyOf = (a: IndexedArtifact): string => `${a.chatId}:${a.path}`;
 
@@ -25,37 +30,48 @@ export default function ArtifactsPage(): React.JSX.Element {
   const chats = useMemo(() => new Map(raw.chats.map((c) => [c.id, c])), [raw.chats]);
   const projectNames = useMemo(() => new Map(raw.projects.map((p) => [p.id, p.name])), [raw.projects]);
 
-  const indexed = useMemo(() => index.indexedArtifacts()?.filter((a) => chats.has(a.chatId)) ?? null, [index, chats]);
+  const indexed = useMemo(() => index.indexedArtifacts()?.filter((a) => chats.has(a.chatId)) ?? null, [
+    index,
+    chats,
+  ]);
   const syncing = index.progress !== null && !index.progress.paused;
-  // A first sync shows nothing yet, so it reads as loading rather than as an empty page.
   const artifacts = indexed === null || (indexed.length === 0 && syncing) ? null : indexed;
 
   const items = useMemo(
     () =>
-      (artifacts ?? []).map<ArtifactItem>((a) => {
-        const projectId = chats.get(a.chatId)?.project_id;
+      (artifacts ?? []).map<ArtifactItem>((artifact) => {
+        const projectId = chats.get(artifact.chatId)?.project_id;
         return {
-          id: keyOf(a),
-          title: a.title,
-          type: a.type,
-          path: a.path,
-          source: a.content,
-          version: a.version,
+          id: keyOf(artifact),
+          title: artifact.title,
+          type: artifact.type,
+          path: artifact.path,
+          source: artifact.content,
+          version: artifact.version,
           projectName: projectId ? (projectNames.get(projectId) ?? null) : null,
-          updatedAt: a.savedAt,
+          updatedAt: artifact.savedAt,
         };
       }),
     [artifacts, chats, projectNames],
   );
 
-  const q = query.trim().toLowerCase();
-  const shown = items.filter((a) => (filter === "all" || a.type === filter) && (!q || a.title.toLowerCase().includes(q)));
+  const normalizedQuery = query.trim().toLowerCase();
+  const shown = items.filter(
+    (artifact) =>
+      (filter === "all" || artifact.type === filter) &&
+      (!normalizedQuery || artifact.title.toLowerCase().includes(normalizedQuery)),
+  );
 
   const open = (item: ArtifactItem) => {
     const artifact = artifacts?.find((a) => keyOf(a) === item.id);
     const chat = artifact && chats.get(artifact.chatId);
     if (!artifact || !chat) return;
-    setPendingFocus({ chatId: chat.id, messageId: artifact.messageId, terms: [], openArtifact: `${artifact.messageId}:${artifact.block}` });
+    setPendingFocus({
+      chatId: chat.id,
+      messageId: artifact.messageId,
+      terms: [],
+      openArtifact: `${artifact.messageId}:${artifact.block}`,
+    });
     router.push(chat.project_id ? `/projects/${chat.project_id}/${chat.id}` : `/chat/${chat.id}`);
   };
 

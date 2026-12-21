@@ -6,7 +6,6 @@ import { Field } from "@/components/kit/Field";
 import { Rise } from "@/components/kit/Rise";
 import { FormAlert } from "@/components/auth/FormAlert";
 
-
 export function ForgotPasswordView({
   email,
   sent,
@@ -26,7 +25,6 @@ export function ForgotPasswordView({
   loading?: boolean;
   resending?: boolean;
   resent?: boolean;
-
   captcha?: React.ReactNode;
   loginHref?: string;
   onChange: (email: string) => void;
@@ -41,8 +39,9 @@ export function ForgotPasswordView({
         </Rise>
         <Rise delay={0.12}>
           <p className="mt-4 text-pretty text-[1.0625rem] leading-relaxed text-muted">
-            If there&apos;s a Karui account for <span className="break-all font-medium text-fg">{email}</span>, we sent a link
-            to reset the password. It expires in an hour.
+            If there&apos;s a Karui account for{" "}
+            <span className="break-all font-medium text-fg">{email}</span>, we sent a link to reset the
+            password. It expires in an hour.
           </p>
         </Rise>
         <Rise delay={0.2}>
@@ -95,7 +94,14 @@ export function ForgotPasswordView({
           />
           {captcha}
           <div className="mt-3">
-            <Button type="submit" size="lg" arrow loading={loading} disabled={!email.trim()} className="w-full">
+            <Button
+              type="submit"
+              size="lg"
+              arrow
+              loading={loading}
+              disabled={!email.trim()}
+              className="w-full"
+            >
               Send link
             </Button>
           </div>

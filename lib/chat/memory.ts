@@ -1,13 +1,13 @@
 import { accountSettingKey, getUser, requireAesKey } from "@/lib/account/session";
-import { decryptField, encryptField, fieldAad, messageAad, type FieldKind } from "@/lib/account/crypto";
+import { decryptField, encryptField, fieldAad, type FieldKind, messageAad } from "@/lib/account/crypto";
 import { parseMessageContent } from "@/lib/messages/vision";
 import {
   MEMORY_TRANSCRIPT_MAX_CHARS,
+  type MemoryFlag,
+  type MemoryOperation,
   organizeMemoryE2E,
   organizeProjectMemoryE2E,
   rewriteMemoryE2E,
-  type MemoryFlag,
-  type MemoryOperation,
 } from "@/lib/chat/helperPhases";
 import { annotateMemoryWrites, memoryWriteBlocks } from "@/lib/messages/memoryWrite";
 import { isUnverifiedAnswer } from "@/lib/messages/messageBlocks";
@@ -20,16 +20,15 @@ import {
   deleteProjectMemoryFile,
   getProject,
   listProjectMemory,
-  updateProjectMemoryFile,
   type ProjectMemoryFile,
   type ProjectSettings,
+  updateProjectMemoryFile,
 } from "@/lib/projects/projects";
 
 // This module must not import ./chat (chat.ts imports it).
 export interface MemorySettings {
   enabled: boolean;
   flagsPerPass: number;
-  // An explicit "remember that…" is saved straight away; with this off it waits as a flag like any other fact.
   liveWrites: boolean;
 }
 
@@ -42,16 +41,16 @@ export const DEFAULT_MEMORY_SETTINGS: MemorySettings = {
 const SETTINGS_KEY = "karui_memory_settings";
 
 function normalizeSettings(raw: unknown): MemorySettings {
-  const s = { ...DEFAULT_MEMORY_SETTINGS };
+  const settings = { ...DEFAULT_MEMORY_SETTINGS };
   if (raw && typeof raw === "object") {
-    const r = raw as Partial<MemorySettings>;
-    if (typeof r.enabled === "boolean") s.enabled = r.enabled;
-    if (typeof r.flagsPerPass === "number" && Number.isFinite(r.flagsPerPass)) {
-      s.flagsPerPass = Math.min(20, Math.max(1, Math.round(r.flagsPerPass)));
+    const partial = raw as Partial<MemorySettings>;
+    if (typeof partial.enabled === "boolean") settings.enabled = partial.enabled;
+    if (typeof partial.flagsPerPass === "number" && Number.isFinite(partial.flagsPerPass)) {
+      settings.flagsPerPass = Math.min(20, Math.max(1, Math.round(partial.flagsPerPass)));
     }
-    if (typeof r.liveWrites === "boolean") s.liveWrites = r.liveWrites;
+    if (typeof partial.liveWrites === "boolean") settings.liveWrites = partial.liveWrites;
   }
-  return s;
+  return settings;
 }
 
 export function getMemorySettings(): MemorySettings {
@@ -79,7 +78,6 @@ interface MemoryFile {
   description: string;
   content: string;
   updatedAt: string;
-  /** A field didn't open on this device (usually an older format); it reads as empty. */
   undecryptable?: boolean;
 }
 
@@ -88,7 +86,6 @@ export interface MemoryCategory {
   name: string;
   updatedAt: string;
   files: MemoryFile[];
-  /** The name didn't open on this device; it reads as empty. */
   undecryptable?: boolean;
 }
 
@@ -112,19 +109,26 @@ interface RawCategory {
 
 async function decryptFile(key: CryptoKey, raw: RawFile): Promise<MemoryFile> {
   let undecryptable = false;
-  const open = (cipher: string | null | undefined, kind: FieldKind) =>
-    cipher
-      ? decryptField(key, cipher, fieldAad(kind, raw.id)).catch(() => {
-          undecryptable = true;
-          return "";
-        })
-      : Promise.resolve("");
+  const open = (cipher: string | null | undefined, kind: FieldKind): Promise<string> => {
+    if (!cipher) return Promise.resolve("");
+    return decryptField(key, cipher, fieldAad(kind, raw.id)).catch(() => {
+      undecryptable = true;
+      return "";
+    });
+  };
   const [name, description, content] = await Promise.all([
     open(raw.encrypted_name, "memory-file-name"),
     open(raw.encrypted_description, "memory-file-description"),
     open(raw.encrypted_content, "memory-file-content"),
   ]);
-  const file: MemoryFile = { id: raw.id, categoryId: raw.category_id, name, description, content, updatedAt: raw.updated_at };
+  const file: MemoryFile = {
+    id: raw.id,
+    categoryId: raw.category_id,
+    name,
+    description,
+    content,
+    updatedAt: raw.updated_at,
+  };
   if (undecryptable) file.undecryptable = true;
   return file;
 }
@@ -141,11 +145,10 @@ async function decryptCategory(key: CryptoKey, raw: RawCategory): Promise<Memory
   return category;
 }
 
-// Concurrent callers on a fresh account would each seed a default 'You' category. One in-flight fetch is shared so only one seeds it; the server cannot dedupe, since names are encrypted.
+// Concurrent callers on a fresh account would each seed a default 'You' category. One in-flight fetch is
+// shared so only one seeds it; the server cannot dedupe, since names are encrypted.
 let inFlightTree: Promise<MemoryCategory[]> | null = null;
 
-// Seeds the default 'You' category and 'Profile' file on a fresh account, and again when the old one no longer opens.
-// The server cannot do this itself, since it has no key.
 export function getMemoryTree(): Promise<MemoryCategory[]> {
   if (inFlightTree) return inFlightTree;
 
@@ -161,7 +164,8 @@ async function readMemoryTree(): Promise<MemoryCategory[]> {
   return Promise.all(raw.map((c) => decryptCategory(key, c)));
 }
 
-// A category whose name doesn't open may be the old 'You'; with no readable 'You' left, a fresh one is started.
+const isYou = (c: MemoryCategory) => c.name.trim().toLowerCase() === "you";
+
 function lacksYou(tree: MemoryCategory[]): boolean {
   return tree.length === 0 || (tree.some((c) => c.undecryptable) && !tree.some(isYou));
 }
@@ -173,8 +177,6 @@ async function fetchMemoryTree(): Promise<MemoryCategory[]> {
   const file = await createMemoryFile(category.id, "Profile", "Who the user is", "");
   return [...tree, { ...category, files: [file] }];
 }
-
-const isYou = (c: MemoryCategory) => c.name.trim().toLowerCase() === "you";
 
 export async function createMemoryCategory(name: string): Promise<MemoryCategory> {
   const key = await requireAesKey();
@@ -204,7 +206,13 @@ export async function deleteMemoryCategory(categoryId: string): Promise<void> {
   memoryChanged.emit();
 }
 
-async function encryptFileFields(key: CryptoKey, fileId: string, name: string, description: string, content: string) {
+async function encryptFileFields(
+  key: CryptoKey,
+  fileId: string,
+  name: string,
+  description: string,
+  content: string,
+) {
   const [encrypted_name, encrypted_description, encrypted_content] = await Promise.all([
     encryptField(key, name, fieldAad("memory-file-name", fileId)),
     encryptField(key, description, fieldAad("memory-file-description", fileId)),
@@ -217,7 +225,7 @@ export async function createMemoryFile(
   categoryId: string,
   name: string,
   description: string,
-  content: string
+  content: string,
 ): Promise<MemoryFile> {
   const key = await requireAesKey();
   const id = crypto.randomUUID();
@@ -229,13 +237,14 @@ export async function createMemoryFile(
   return { id: raw.id, categoryId, name, description, content, updatedAt: raw.updated_at };
 }
 
-// Passed back verbatim: a Date would drop microseconds and never match. A write over a newer version is refused with 409.
+// Passed back verbatim: a Date would drop microseconds and never match. A write over a newer version is
+// refused with 409.
 export async function updateMemoryFile(
   fileId: string,
   name: string,
   description: string,
   content: string,
-  expectedUpdatedAt?: string
+  expectedUpdatedAt?: string,
 ): Promise<MemoryFile> {
   const key = await requireAesKey();
   const raw = await apiJSON<RawFile>(`/api/memory/files/${fileId}`, {
@@ -277,10 +286,7 @@ export interface MemoryFileForChat {
   readOnly?: boolean;
 }
 
-/**
- * Every memory file (decrypted) as the index for the decision phase. Choosing which files reach the prompt happens in the enclave, so the backend never sees either.
- * Reading starts at once, but nothing is returned, and no default folder created, until `allowed` says the chat uses memory.
- */
+/** Decrypted memory files as the index; files reach the prompt only in the enclave. Waits for allowed. */
 export async function getMemoryFilesForChat(allowed: Promise<boolean>): Promise<MemoryFileForChat[]> {
   if (!getMemorySettings().enabled) return [];
   const reading = readMemoryTree();
@@ -290,7 +296,14 @@ export async function getMemoryFilesForChat(allowed: Promise<boolean>): Promise<
     const read = await reading;
     const tree = lacksYou(read) ? await getMemoryTree() : read;
     return tree.flatMap((c) =>
-      c.files.map((f) => ({ id: f.id, category: c.name, name: f.name, description: f.description, content: f.content, updatedAt: f.updatedAt }))
+      c.files.map((f) => ({
+        id: f.id,
+        category: c.name,
+        name: f.name,
+        description: f.description,
+        content: f.content,
+        updatedAt: f.updatedAt,
+      }))
     );
   } catch {
     return [];
@@ -302,7 +315,14 @@ export async function getYouFilesForProject(): Promise<MemoryFileForChat[]> {
   if (!getMemorySettings().enabled) return [];
   try {
     const you = (await getMemoryTree()).find(isYou);
-    return (you?.files ?? []).map((f) => ({ id: f.id, category: "You", name: f.name, description: f.description, content: f.content, updatedAt: f.updatedAt }));
+    return (you?.files ?? []).map((f) => ({
+      id: f.id,
+      category: "You",
+      name: f.name,
+      description: f.description,
+      content: f.content,
+      updatedAt: f.updatedAt,
+    }));
   } catch {
     return [];
   }
@@ -310,19 +330,24 @@ export async function getYouFilesForProject(): Promise<MemoryFileForChat[]> {
 
 export async function hasYouFolder(): Promise<boolean> {
   try {
-    return (await getMemoryTree()).some((c) => c.name.trim().toLowerCase() === "you");
+    return (await getMemoryTree()).some(isYou);
   } catch {
     return false;
   }
 }
 
-export async function copyYouIntoProject(projectId: string, settings: ProjectSettings): Promise<Pick<ProjectSettings, "youCopyIds" | "youCopiedAt">> {
+export async function copyYouIntoProject(
+  projectId: string,
+  settings: ProjectSettings,
+): Promise<Pick<ProjectSettings, "youCopyIds" | "youCopiedAt">> {
   const tree = await getMemoryTree();
-  const you = tree.find((c) => c.name.trim().toLowerCase() === "you");
+  const you = tree.find(isYou);
   if (!you) throw new Error("There's no “You” folder in your memory.");
   for (const id of settings.youCopyIds) await deleteProjectMemoryFile(projectId, id).catch(() => {});
   const copies: ProjectMemoryFile[] = [];
-  for (const f of you.files) copies.push(await createProjectMemoryFile(projectId, f.name, f.description, f.content));
+  for (const f of you.files) {
+    copies.push(await createProjectMemoryFile(projectId, f.name, f.description, f.content));
+  }
   return { youCopyIds: copies.map((c) => c.id), youCopiedAt: new Date().toISOString() };
 }
 
@@ -379,7 +404,6 @@ function headerChars(block: ChatBlock): number {
   return block.title.length + TRANSCRIPT_ENTRY_OVERHEAD_CHARS;
 }
 
-// Splits a chat into blocks that each fit a transcript, each with its own cursor, so no part is cut off while its cursor still advances.
 function splitBlock(block: ChatBlock): ChatBlock[] {
   const out: ChatBlock[] = [];
   const header = headerChars(block);
@@ -392,9 +416,10 @@ function splitBlock(block: ChatBlock): ChatBlock[] {
     size = header;
   };
   for (const turn of block.turns) {
-    if (size + turnChars(turn) > MEMORY_TRANSCRIPT_MAX_CHARS) flush();
+    const chars = turnChars(turn);
+    if (size + chars > MEMORY_TRANSCRIPT_MAX_CHARS) flush();
     turns.push(turn);
-    size += turnChars(turn);
+    size += chars;
   }
   flush();
   return out;
@@ -467,7 +492,8 @@ export interface LiveMemoryEdit {
   updatedAt?: string;
 }
 
-// Returns false when nothing is saved, including while the organising pass runs: that pass rewrites files from the tree it fetched and would overwrite the edit silently.
+// Returns false when nothing is saved, including while the organising pass runs: that pass rewrites files
+// from the tree it fetched and would overwrite the edit silently.
 export async function applyLiveMemoryEdit(edit: LiveMemoryEdit): Promise<boolean> {
   if (refreshRunning) return false;
   try {
@@ -482,7 +508,14 @@ export function applyProjectMemoryEdit(projectId: string): (edit: LiveMemoryEdit
   return async (edit) => {
     if (refreshRunning) return false;
     try {
-      await updateProjectMemoryFile(projectId, edit.fileId, edit.name, edit.description, edit.content, edit.updatedAt);
+      await updateProjectMemoryFile(
+        projectId,
+        edit.fileId,
+        edit.name,
+        edit.description,
+        edit.content,
+        edit.updatedAt,
+      );
       return true;
     } catch {
       return false;
@@ -508,13 +541,18 @@ async function applyOperation(tree: MemoryCategory[], op: MemoryOperation): Prom
     if (!fileId) return;
     const file = tree.flatMap((c) => c.files).find((f) => f.id === fileId);
     if (!file) return;
-    const updated = await updateMemoryFile(file.id, op.file_name?.trim() || file.name, op.description, op.content, file.updatedAt);
+    const updated = await updateMemoryFile(
+      file.id,
+      op.file_name?.trim() || file.name,
+      op.description,
+      op.content,
+      file.updatedAt,
+    );
     Object.assign(file, updated);
   }
 }
 
 async function chatBlocks(key: CryptoKey, pending: PendingMemoryChat[]): Promise<ChatBlock[]> {
-
   const rawChats = await apiJSON<RawChatRow[]>("/api/chats", { method: "GET" });
   const titles = new Map<string, string>();
   await Promise.all(
@@ -524,7 +562,7 @@ async function chatBlocks(key: CryptoKey, pending: PendingMemoryChat[]): Promise
       } catch {
         titles.set(c.id, "");
       }
-    })
+    }),
   );
 
   const blocks: ChatBlock[] = [];
@@ -547,21 +585,27 @@ interface ReadChat {
 // Answers keep their blocks. An answer that couldn't be verified is left out, and so are its flags.
 async function readFreshTurns(key: CryptoKey, pending: PendingMemoryChat[]): Promise<ReadChat[]> {
   const chats: ReadChat[] = [];
-  for (const p of pending) {
-    const rawMessages = await apiJSON<RawMessageRow[]>(`/api/chats/${p.chat_id}/messages`, { method: "GET" });
-    const cursor = p.processed_at ? new Date(p.processed_at).getTime() : 0;
+  for (const pendingChat of pending) {
+    const rawMessages = await apiJSON<RawMessageRow[]>(`/api/chats/${pendingChat.chat_id}/messages`, {
+      method: "GET",
+    });
+    const cursor = pendingChat.processed_at ? new Date(pendingChat.processed_at).getTime() : 0;
     const fresh = rawMessages.filter((m) => new Date(m.created_at).getTime() > cursor);
     if (fresh.length === 0) continue;
 
     const turns: Turn[] = [];
-    for (const m of fresh) {
+    for (const message of fresh) {
       let content = "";
       try {
-        content = await decryptField(key, m.encrypted_content, messageAad(p.chat_id, m.id, m.role));
+        content = await decryptField(
+          key,
+          message.encrypted_content,
+          messageAad(pendingChat.chat_id, message.id, message.role),
+        );
       } catch {
         continue;
       }
-      if (m.role === "assistant") {
+      if (message.role === "assistant") {
         if (isUnverifiedAnswer(content)) continue;
       } else {
         const parsed = parseMessageContent(content);
@@ -569,9 +613,9 @@ async function readFreshTurns(key: CryptoKey, pending: PendingMemoryChat[]): Pro
         if (parsed.images.length > 0) content += `\n[attached ${parsed.images.length} image(s)]`;
         if (parsed.files.length > 0) content += `\n[attached ${parsed.files.length} file(s)]`;
       }
-      turns.push({ role: m.role, content, at: m.created_at });
+      turns.push({ role: message.role, content, at: message.created_at });
     }
-    chats.push({ chatId: p.chat_id, turns, through: fresh[fresh.length - 1].created_at });
+    chats.push({ chatId: pendingChat.chat_id, turns, through: fresh[fresh.length - 1].created_at });
   }
   return chats;
 }
@@ -582,7 +626,6 @@ interface ChatFlags {
   flags: MemoryFlag[];
 }
 
-// Explicit saves were written at the time, so only proposals count as flags.
 function flagsIn(turns: Turn[]): MemoryFlag[] {
   const flags: MemoryFlag[] = [];
   let said = "";
@@ -593,14 +636,24 @@ function flagsIn(turns: Turn[]): MemoryFlag[] {
     }
     for (const block of memoryWriteBlocks(turn.content)) {
       if (block.action !== "proposal") continue;
-      flags.push({ fact: block.text, suggestedFile: block.file ? `${block.category ?? "?"} / ${block.file}` : null, said });
+      flags.push({
+        fact: block.text,
+        suggestedFile: block.file
+          ? `${block.category ?? "?"} / ${block.file}`
+          : null,
+        said,
+      });
     }
   }
   return flags;
 }
 
 async function chatFlags(key: CryptoKey, pending: PendingMemoryChat[]): Promise<ChatFlags[]> {
-  return (await readFreshTurns(key, pending)).map((chat) => ({ chatId: chat.chatId, through: chat.through, flags: flagsIn(chat.turns) }));
+  return (await readFreshTurns(key, pending)).map((chat) => ({
+    chatId: chat.chatId,
+    through: chat.through,
+    flags: flagsIn(chat.turns),
+  }));
 }
 
 const countFlags = (chats: ChatFlags[]): number => chats.reduce((n, chat) => n + chat.flags.length, 0);
@@ -630,7 +683,8 @@ function flagBatches(chats: ChatFlags[]): ChatFlags[][] {
   return batches;
 }
 
-// A file that doesn't open on this device reads as empty, so the model must not see it: rewriting it would wipe what it holds.
+// A file that doesn't open on this device reads as empty, so the model must not see it: rewriting it would
+// wipe what it holds.
 function treeForModel(tree: MemoryCategory[]) {
   return tree.filter((c) => !c.undecryptable).map((c) => ({
     name: c.name,
@@ -640,8 +694,7 @@ function treeForModel(tree: MemoryCategory[]) {
   }));
 }
 
-// Cursors advance after EVERY batch — an interrupted pass loses no progress and
-// processes nothing twice.
+// Cursors advance after EVERY batch — an interrupted pass loses no progress and processes nothing twice.
 function markProcessed(batch: Pick<ChatBlock, "chatId" | "through">[]): Promise<void> {
   return apiJSON<void>("/api/memory/mark-processed", {
     method: "POST",
@@ -649,9 +702,8 @@ function markProcessed(batch: Pick<ChatBlock, "chatId" | "through">[]): Promise<
   });
 }
 
-// Throws on error; batches already saved remain and the cursors stay consistent.
 export async function refreshMemory(
-  onProgress?: (progress: MemoryRefreshProgress) => void
+  onProgress?: (progress: MemoryRefreshProgress) => void,
 ): Promise<MemoryCategory[] | null> {
   if (refreshRunning) throw new Error("Memory refresh is already running");
   if (!getMemorySettings().enabled) throw new Error("Memory is disabled");
@@ -690,12 +742,10 @@ export async function refreshMemory(
   } finally {
     setRefreshRunning(false);
   }
-  // After the flag is cleared: a listener that asks isMemoryRefreshRunning() must hear "no".
   if (updated) memoryChanged.emit();
   return updated;
 }
 
-// Memory built before the organising rules of December 2026 is rewritten once, when the user asks. Remembered per device.
 const LAYOUT_KEY = "karui_memory_layout";
 const LAYOUT_VERSION = "2026-12";
 
@@ -716,12 +766,14 @@ function storeVersion(key: string): void {
 }
 
 export function needsMemoryLayoutUpdate(tree: MemoryCategory[]): boolean {
-  return storedVersion(LAYOUT_KEY) !== LAYOUT_VERSION && tree.some((c) => c.files.some((f) => f.content.trim()));
+  return storedVersion(LAYOUT_KEY) !== LAYOUT_VERSION &&
+    tree.some((c) => c.files.some((f) => f.content.trim()));
 }
 
-// Read without getMemoryTree, which would start a "You" folder on an account that has none.
 export async function memoryLayoutNoticeDue(): Promise<boolean> {
-  if (!getMemorySettings().enabled || storedVersion(LAYOUT_NOTICE_KEY) === LAYOUT_VERSION || storedVersion(LAYOUT_KEY) === LAYOUT_VERSION) return false;
+  if (!getMemorySettings().enabled) return false;
+  if (storedVersion(LAYOUT_NOTICE_KEY) === LAYOUT_VERSION) return false;
+  if (storedVersion(LAYOUT_KEY) === LAYOUT_VERSION) return false;
   return needsMemoryLayoutUpdate(await readMemoryTree());
 }
 
@@ -740,15 +792,20 @@ export async function updateMemoryLayout(): Promise<void> {
       const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
       for (const next of categories) {
-        const category = tree.find((c) => !c.undecryptable && sameName(c.name, next.name)) ?? (await createMemoryCategory(next.name));
-        for (const file of next.files) await createMemoryFile(category.id, file.name, file.description, file.content);
+        const category = tree.find((c) => !c.undecryptable && sameName(c.name, next.name)) ??
+          (await createMemoryCategory(next.name));
+        for (const file of next.files) {
+          await createMemoryFile(category.id, file.name, file.description, file.content);
+        }
       }
       for (const file of tree.flatMap((c) => c.files)) {
         if (replaced.has(file.id)) await deleteMemoryFile(file.id);
       }
-      for (const c of tree) {
-        const emptied = c.files.every((f) => replaced.has(f.id));
-        if (emptied && !c.undecryptable && !isYou(c) && !categories.some((next) => sameName(next.name, c.name))) await deleteMemoryCategory(c.id);
+      for (const category of tree) {
+        const emptied = category.files.every((file) => replaced.has(file.id));
+        if (!emptied || category.undecryptable || isYou(category)) continue;
+        const kept = categories.some((next) => sameName(next.name, category.name));
+        if (!kept) await deleteMemoryCategory(category.id);
       }
     });
     storeVersion(LAYOUT_KEY);
@@ -760,7 +817,7 @@ export async function updateMemoryLayout(): Promise<void> {
 
 export async function refreshProjectMemory(
   projectId: string,
-  setBrief: (chatId: string, brief: string) => Promise<void>
+  setBrief: (chatId: string, brief: string) => Promise<void>,
 ): Promise<void> {
   if (refreshRunning) return;
   setRefreshRunning(true);
@@ -780,15 +837,28 @@ export async function refreshProjectMemory(
           { name: project.name, goal: project.goal },
           files.map((f) => ({ fileId: f.id, name: f.name, description: f.description, content: f.content })),
           buildTranscript(batch),
-          batch.map((b) => b.chatId)
+          batch.map((b) => b.chatId),
         );
         for (const op of operations) {
-          if (op.action === "create_file" && op.file_name?.trim()) {
-            files.push(await createProjectMemoryFile(projectId, op.file_name.trim(), op.description, op.content));
+          if (op.action === "create_file") {
+            const fileName = op.file_name?.trim();
+            if (fileName) {
+              files.push(await createProjectMemoryFile(projectId, fileName, op.description, op.content));
+            }
           } else if (op.action === "update_file") {
             const file = files.find((f) => f.id === op.file_id);
             if (!file) continue;
-            Object.assign(file, await updateProjectMemoryFile(projectId, file.id, op.file_name?.trim() || file.name, op.description, op.content, file.updated_at));
+            Object.assign(
+              file,
+              await updateProjectMemoryFile(
+                projectId,
+                file.id,
+                op.file_name?.trim() || file.name,
+                op.description,
+                op.content,
+                file.updated_at,
+              ),
+            );
           }
         }
         for (const [chatId, brief] of briefs) await setBrief(chatId, brief).catch(() => {});
@@ -801,14 +871,13 @@ export async function refreshProjectMemory(
   }
 }
 
-// The flag count only grows when an answer flags a fact, so other answers skip the check. A project's flags run its own pass.
-// Errors are swallowed: automation must not interfere with the conversation.
 export async function maybeAutoMemory(
   chatId: string,
   answer: string,
-  setBrief: (chatId: string, brief: string) => Promise<void>
+  setBrief: (chatId: string, brief: string) => Promise<void>,
 ): Promise<void> {
-  if (refreshRunning || !memoryWriteBlocks(answer).some((block) => block.action === "proposal")) return;
+  if (refreshRunning) return;
+  if (!memoryWriteBlocks(answer).some((block) => block.action === "proposal")) return;
   const settings = getMemorySettings();
   try {
     const pending = await getPendingMemoryChats();
@@ -818,6 +887,5 @@ export async function maybeAutoMemory(
     if (countFlags(await chatFlags(await requireAesKey(), pool)) < settings.flagsPerPass) return;
     if (chat.project_id) await refreshProjectMemory(chat.project_id, setBrief);
     else await refreshMemory();
-  } catch {
-  }
+  } catch {}
 }

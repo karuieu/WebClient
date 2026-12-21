@@ -2,13 +2,18 @@
 
 import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Incognito, Lock, incognitoCostumes, type Costume } from "@/components/kit/icons";
+import { type Costume, Incognito, incognitoCostumes, Lock } from "@/components/kit/icons";
 import { Tooltip } from "@/components/kit/Tooltip";
 import { cx } from "@/lib/ui/cx";
 import { Composer } from "@/components/app/Composer";
 import { EnclaveBadge, type EnclaveState } from "@/components/app/chat/ChatView";
 import { HalloweenBats } from "@/components/app/HalloweenBats";
-import { pickGreeting, pickIncognitoGreeting, type Greeting, type IncognitoGreeting } from "@/components/app/greeting";
+import {
+  type Greeting,
+  type IncognitoGreeting,
+  pickGreeting,
+  pickIncognitoGreeting,
+} from "@/components/app/greeting";
 
 const spring = { type: "spring", bounce: 0, duration: 1 } as const;
 
@@ -27,10 +32,9 @@ export function NewChatView({
   greeting?: Greeting;
   incognitoGreeting?: IncognitoGreeting;
   incognito?: { on: boolean; onToggle: () => void };
-  /** The Halloween event and the costume incognito wears for it: a plain new chat only gets other greetings. */
   halloween?: Costume;
   enclave?: EnclaveState;
-  composer:React.ComponentProps<typeof Composer>;
+  composer: React.ComponentProps<typeof Composer>;
 }): React.JSX.Element {
   const reduce = useReducedMotion();
   const [picked, setPicked] = React.useState<Greeting | null>(null);
@@ -41,15 +45,17 @@ export function NewChatView({
     if (!greeting) setPicked(pickGreeting({ returning, halloween: !!halloween }));
   }, [greeting, returning, halloween]);
 
-  // Without a name the person is a stranger, so they get the same lines as incognito.
   const stranger = hidden || !name;
 
   React.useEffect(() => {
     if (stranger && !incognitoGreeting) setPickedIncognito(pickIncognitoGreeting({ halloween: !!halloween }));
   }, [stranger, incognitoGreeting, halloween]);
 
-  const g = greeting ?? picked;
-  const lines = stranger ? (incognitoGreeting ?? pickedIncognito) : g ? [`${g.lead},`, `${name}${g.end}`] : null;
+  const chosenGreeting = greeting ?? picked;
+  let lines: readonly string[] | null = null;
+  if (stranger) lines = incognitoGreeting ?? pickedIncognito;
+  else if (chosenGreeting) lines = [`${chosenGreeting.lead},`, `${name}${chosenGreeting.end}`];
+
   const spooky = hidden && !!halloween;
   const IncognitoIcon = halloween ? incognitoCostumes[halloween] : Incognito;
 
@@ -72,7 +78,12 @@ export function NewChatView({
               className={cx(
                 "flex h-9 cursor-pointer items-center rounded-full px-2.5 text-[13px] tracking-[-0.01em] transition-[background-color,color,box-shadow,transform] duration-200 active:scale-[0.96]",
                 incognito.on
-                  ? cx("ring-1 ring-inset", halloween ? "bg-halloween/8 text-halloween ring-halloween/40" : "bg-surface-2 text-fg ring-line-strong")
+                  ? cx(
+                    "ring-1 ring-inset",
+                    halloween
+                      ? "bg-halloween/8 text-halloween ring-halloween/40"
+                      : "bg-surface-2 text-fg ring-line-strong",
+                  )
                   : "text-muted hover:bg-surface hover:text-fg",
               )}
             >
@@ -87,7 +98,6 @@ export function NewChatView({
                     className="overflow-hidden whitespace-nowrap"
                     aria-hidden="true"
                   >
-                    {/* The gap collapses with the label, so the pill has nothing left to snap when it unmounts. */}
                     <span className="block pl-2">Incognito</span>
                   </motion.span>
                 )}

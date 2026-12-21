@@ -11,14 +11,14 @@ import { cx } from "@/lib/ui/cx";
 import { formatBytes } from "@/lib/ui/formatBytes";
 import type { MemoryFileItem } from "@/components/app/settings/Memory";
 
-/** `version` counts saves (v1, v2, …); `kept` keeps the current one in the history once it's replaced. */
 export type LibraryFile = { id: string; path: string; size: number; version?: number; kept?: boolean };
 export type LibraryMemoryFile = MemoryFileItem & { fromYou?: boolean };
 export type LibraryUsage = { used: number; limit: number; files: number; maxFiles: number };
 
 export type ContextSelection = { items: PickedItem[]; skipped: SkippedItem[]; reading?: number };
 
-const ACCEPT_TEXT_AND_PDF = "text/*,.pdf,.md,.txt,.json,.csv,.ts,.tsx,.js,.jsx,.py,.go,.rs,.java,.c,.h,.cpp,.cs,.rb,.php,.swift,.kt,.sql,.yaml,.yml,.toml,.html,.css,.sh,.tex,.bib";
+const ACCEPT_TEXT_AND_PDF =
+  "text/*,.pdf,.md,.txt,.json,.csv,.ts,.tsx,.js,.jsx,.py,.go,.rs,.java,.c,.h,.cpp,.cs,.rb,.php,.swift,.kt,.sql,.yaml,.yml,.toml,.html,.css,.sh,.tex,.bib";
 
 const SKIP_LABEL: Record<SkipReason, string> = {
   folder: "ignored folder",
@@ -32,31 +32,40 @@ const SKIP_LABEL: Record<SkipReason, string> = {
 export function selectionSize(items: PickedItem[]): { bytes: number; files: number } {
   let bytes = 0;
   let files = 0;
-  for (const it of items) {
-    if (it.kind === "file") {
-      bytes += it.size;
+  for (const item of items) {
+    if (item.kind === "file") {
+      bytes += item.size;
       files += 1;
     } else {
-      for (const f of it.files) bytes += f.size;
-      files += it.files.length;
+      for (const file of item.files) bytes += file.size;
+      files += item.files.length;
     }
   }
   return { bytes, files };
+}
+
+function exceedsLimit(usage: LibraryUsage, adding: { bytes: number; files: number }): boolean {
+  return usage.used + adding.bytes > usage.limit || usage.files + adding.files > usage.maxFiles;
+}
+
+interface UsageMeterProps {
+  usage: LibraryUsage;
+  adding?: { bytes: number; files: number };
+  className?: string;
 }
 
 export function UsageMeter({
   usage,
   adding = { bytes: 0, files: 0 },
   className,
-}: {
-  usage: LibraryUsage;
-  adding?: { bytes: number; files: number };
-  className?: string;
-}): React.JSX.Element {
+}: UsageMeterProps): React.JSX.Element {
   const used = usage.used + adding.bytes;
   const files = usage.files + adding.files;
-  const over = used > usage.limit || files > usage.maxFiles;
+  const over = exceedsLimit(usage, adding);
   const share = Math.min(1, Math.max(used / usage.limit, files / usage.maxFiles));
+  let barClass = "bg-fg/35";
+  if (over) barClass = "bg-danger";
+  else if (share >= 0.8) barClass = "bg-fg";
   return (
     <div className={className}>
       <div
@@ -71,7 +80,7 @@ export function UsageMeter({
           initial={false}
           animate={{ width: `${Math.max(share * 100, used > 0 ? 2 : 0)}%` }}
           transition={{ type: "spring", bounce: 0, duration: 0.5 }}
-          className={cx("h-full rounded-full", over ? "bg-danger" : share >= 0.8 ? "bg-fg" : "bg-fg/35")}
+          className={cx("h-full rounded-full", barClass)}
         />
       </div>
       <p className={cx("mt-2 font-mono text-[11px] tabular-nums", over ? "text-danger" : "text-muted")}>
@@ -90,19 +99,33 @@ function useHiddenInputs(onAddFiles: (f: File[]) => void, onAddFolder: (f: File[
     folderRef.current?.setAttribute("webkitdirectory", "");
   }, []);
 
-  const take = (e: React.ChangeEvent<HTMLInputElement>, fn: (f: File[]) => void) => {
+  const take = (e: React.ChangeEvent<HTMLInputElement>, accept: (files: File[]) => void) => {
     const list = Array.from(e.target.files ?? []);
     e.target.value = "";
-    if (list.length) fn(list);
+    if (list.length) accept(list);
   };
 
   const inputs = (
     <>
-      <input ref={filesRef} type="file" multiple accept={ACCEPT_TEXT_AND_PDF} hidden onChange={(e) => take(e, onAddFiles)} />
+      <input
+        ref={filesRef}
+        type="file"
+        multiple
+        accept={ACCEPT_TEXT_AND_PDF}
+        hidden
+        onChange={(e) => take(e, onAddFiles)}
+      />
       <input ref={folderRef} type="file" multiple hidden onChange={(e) => take(e, onAddFolder)} />
     </>
   );
   return { inputs, pickFiles: () => filesRef.current?.click(), pickFolder: () => folderRef.current?.click() };
+}
+
+interface AddButtonsProps {
+  onAddFiles: (f: File[]) => void;
+  onAddFolder: (f: File[]) => void;
+  disabled?: boolean;
+  size?: "sm" | "md";
 }
 
 export function AddButtons({
@@ -110,12 +133,7 @@ export function AddButtons({
   onAddFolder,
   disabled,
   size = "md",
-}: {
-  onAddFiles: (f: File[]) => void;
-  onAddFolder: (f: File[]) => void;
-  disabled?: boolean;
-  size?: "sm" | "md";
-}): React.JSX.Element {
+}: AddButtonsProps): React.JSX.Element {
   const { inputs, pickFiles, pickFolder } = useHiddenInputs(onAddFiles, onAddFolder);
   const cls = cx(
     "flex cursor-pointer items-center gap-2 rounded-full text-fg ring-1 ring-inset ring-line-strong transition-[background-color,transform] duration-150 hover:bg-surface active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45",
@@ -136,9 +154,15 @@ export function AddButtons({
   );
 }
 
-function PickedRow({ item, onRemove, disabled }: { item: PickedItem; onRemove: () => void; disabled?: boolean }) {
+interface PickedRowProps {
+  item: PickedItem;
+  onRemove: () => void;
+  disabled?: boolean;
+}
+
+function PickedRow({ item, onRemove, disabled }: PickedRowProps) {
   const [open, setOpen] = React.useState(false);
-  const size = item.kind === "file" ? item.size : item.files.reduce((n, f) => n + f.size, 0);
+  const size = item.kind === "file" ? item.size : item.files.reduce((total, file) => total + file.size, 0);
   return (
     <li>
       <div className="flex min-h-11 items-center gap-2.5 pl-3 pr-1.5">
@@ -149,7 +173,12 @@ function PickedRow({ item, onRemove, disabled }: { item: PickedItem; onRemove: (
             aria-expanded={open}
             className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-2 text-left"
           >
-            <ChevronDown className={cx("size-3.5 shrink-0 text-muted transition-transform duration-300 ease-out-soft", !open && "-rotate-90")} />
+            <ChevronDown
+              className={cx(
+                "size-3.5 shrink-0 text-muted transition-transform duration-300 ease-out-soft",
+                !open && "-rotate-90",
+              )}
+            />
             <Folder className="size-3.5 shrink-0 text-muted" />
             <span className="min-w-0 flex-1 truncate text-[14px] tracking-[-0.01em]">{item.name}/</span>
             <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted">
@@ -160,7 +189,9 @@ function PickedRow({ item, onRemove, disabled }: { item: PickedItem; onRemove: (
           <span className="flex min-w-0 flex-1 items-center gap-2.5 py-2 pl-6">
             <FileText className="size-3.5 shrink-0 text-muted" />
             <span className="min-w-0 flex-1 truncate text-[14px] tracking-[-0.01em]">{item.name}</span>
-            <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted">{formatBytes(size)}</span>
+            <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted">
+              {formatBytes(size)}
+            </span>
           </span>
         )}
         <button
@@ -182,12 +213,15 @@ function PickedRow({ item, onRemove, disabled }: { item: PickedItem; onRemove: (
             transition={{ type: "spring", bounce: 0, duration: 0.35 }}
             className="max-h-40 overflow-y-auto pb-2 pl-[3.25rem] pr-4"
           >
-            {item.files.map((f) => (
-              <li key={f.path} className="flex items-baseline gap-3 py-0.5 font-mono text-[11.5px] text-muted">
-                <span className="min-w-0 flex-1 truncate" title={f.path}>
-                  {f.path}
+            {item.files.map((file) => (
+              <li
+                key={file.path}
+                className="flex items-baseline gap-3 py-0.5 font-mono text-[11.5px] text-muted"
+              >
+                <span className="min-w-0 flex-1 truncate" title={file.path}>
+                  {file.path}
                 </span>
-                <span className="shrink-0 tabular-nums">{formatBytes(f.size)}</span>
+                <span className="shrink-0 tabular-nums">{formatBytes(file.size)}</span>
               </li>
             ))}
           </motion.ul>
@@ -209,7 +243,9 @@ function Skipped({ skipped }: { skipped: SkippedItem[] }) {
         className="flex cursor-pointer items-center gap-1.5 font-mono text-[11px] text-muted transition-colors duration-150 hover:text-fg"
       >
         {skipped.length} skipped
-        <ChevronDown className={cx("size-3 transition-transform duration-300 ease-out-soft", !open && "-rotate-90")} />
+        <ChevronDown
+          className={cx("size-3 transition-transform duration-300 ease-out-soft", !open && "-rotate-90")}
+        />
       </button>
       <AnimatePresence initial={false}>
         {open && (
@@ -235,6 +271,18 @@ function Skipped({ skipped }: { skipped: SkippedItem[] }) {
   );
 }
 
+interface ContextPickerProps {
+  selection: ContextSelection;
+  usage: LibraryUsage;
+  plan: "Free" | "Pro" | "Max";
+  onAddFiles: (files: File[]) => void;
+  onAddFolder: (files: File[]) => void;
+  onDropData?: (data: DataTransfer) => void;
+  onRemove: (id: string) => void;
+  onUpgrade?: () => void;
+  disabled?: boolean;
+}
+
 export function ContextPicker({
   selection,
   usage,
@@ -245,20 +293,10 @@ export function ContextPicker({
   onRemove,
   onUpgrade,
   disabled,
-}: {
-  selection: ContextSelection;
-  usage: LibraryUsage;
-  plan: "Free" | "Pro" | "Max";
-  onAddFiles: (files: File[]) => void;
-  onAddFolder: (files: File[]) => void;
-  onDropData?: (data: DataTransfer) => void;
-  onRemove: (id: string) => void;
-  onUpgrade?: () => void;
-  disabled?: boolean;
-}): React.JSX.Element {
+}: ContextPickerProps): React.JSX.Element {
   const [over, setOver] = React.useState(false);
   const adding = selectionSize(selection.items);
-  const tooMuch = usage.used + adding.bytes > usage.limit || usage.files + adding.files > usage.maxFiles;
+  const tooMuch = exceedsLimit(usage, adding);
   const empty = selection.items.length === 0 && !selection.reading;
 
   return (
@@ -303,7 +341,12 @@ export function ContextPicker({
                 </li>
               )}
               {selection.items.map((it) => (
-                <PickedRow key={it.id} item={it} onRemove={() => onRemove(it.id)} disabled={disabled} />
+                <PickedRow
+                  key={it.id}
+                  item={it}
+                  onRemove={() => onRemove(it.id)}
+                  disabled={disabled}
+                />
               ))}
             </ul>
             <div className="flex flex-wrap gap-2 border-t border-line px-3 py-2.5">
@@ -322,7 +365,11 @@ export function ContextPicker({
           {onUpgrade ? (
             <>
               , or{" "}
-              <button type="button" onClick={onUpgrade} className="cursor-pointer font-medium underline underline-offset-2">
+              <button
+                type="button"
+                onClick={onUpgrade}
+                className="cursor-pointer font-medium underline underline-offset-2"
+              >
                 see Pro
               </button>
             </>
@@ -340,20 +387,25 @@ export function ContextPicker({
   );
 }
 
+type AddToLibraryDialogProps = React.ComponentProps<typeof ContextPicker> & {
+  open: boolean;
+  onClose: () => void;
+  onAdd: () => void;
+  progress?: { done: number; total: number } | null;
+};
+
 export function AddToLibraryDialog({
   open,
   onClose,
   onAdd,
   progress,
   ...picker
-}: React.ComponentProps<typeof ContextPicker> & {
-  open: boolean;
-  onClose: () => void;
-  onAdd: () => void;
-  progress?: { done: number; total: number } | null;
-}): React.JSX.Element {
+}: AddToLibraryDialogProps): React.JSX.Element {
   const adding = selectionSize(picker.selection.items);
-  const tooMuch = picker.usage.used + adding.bytes > picker.usage.limit || picker.usage.files + adding.files > picker.usage.maxFiles;
+  const tooMuch = exceedsLimit(picker.usage, adding);
+  let addLabel = "Add file";
+  if (progress) addLabel = `Adding ${progress.done} of ${progress.total}`;
+  else if (adding.files > 1) addLabel = `Add ${adding.files} files`;
   return (
     <Dialog
       open={open}
@@ -366,8 +418,12 @@ export function AddToLibraryDialog({
           <Button variant="secondary" onClick={onClose} disabled={!!progress}>
             Cancel
           </Button>
-          <Button loading={!!progress} disabled={!adding.files || tooMuch || !!picker.selection.reading} onClick={onAdd}>
-            {progress ? `Adding ${progress.done} of ${progress.total}` : adding.files > 1 ? `Add ${adding.files} files` : "Add file"}
+          <Button
+            loading={!!progress}
+            disabled={!adding.files || tooMuch || !!picker.selection.reading}
+            onClick={onAdd}
+          >
+            {addLabel}
           </Button>
         </>
       }

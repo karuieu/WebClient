@@ -2,12 +2,11 @@
 
 import * as React from "react";
 import { ConfirmIdentityDialog } from "@/components/app/ConfirmIdentityDialog";
-import { setIdentityHandler, type IdentityRequest } from "@/lib/core/api";
+import { type IdentityRequest, setIdentityHandler } from "@/lib/core/api";
 import { confirmIdentity } from "@/lib/account/auth";
 
 type Pending = IdentityRequest & { resolve: (confirmed: boolean) => void };
 
-/** Asks for the password or a code whenever the server wants a fresh confirmation (Settings → Security → Ask before deleting). */
 export function ConfirmIdentityHost(): React.JSX.Element {
   const [pending, setPending] = React.useState<Pending | null>(null);
   const [busy, setBusy] = React.useState(false);

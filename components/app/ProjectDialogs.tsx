@@ -21,7 +21,6 @@ export function ProjectFormDialog({
 }: {
   open: boolean;
   saving?: boolean;
-
   progress?: { done: number; total: number } | null;
   error?: string | null;
   onClose: () => void;
@@ -38,7 +37,11 @@ export function ProjectFormDialog({
   const adding = selectionSize(context.selection.items);
   const tooMuch = adding.bytes > context.usage.limit || adding.files > context.usage.maxFiles;
   const ready = !!draft.name.trim() && !tooMuch && !context.selection.reading && !busy;
-  const submit = () => ready && onSubmit({ name: draft.name.trim(), goal: draft.goal.trim() });
+
+  const submit = () => {
+    if (!ready) return;
+    onSubmit({ name: draft.name.trim(), goal: draft.goal.trim() });
+  };
 
   return (
     <Dialog
@@ -134,6 +137,7 @@ export function AddChatsDialog({
   }, [open]);
 
   const shown = chats.filter((c) => c.title.toLowerCase().includes(query.trim().toLowerCase()));
+
   const toggle = (id: string) =>
     setPicked((s) => {
       const next = new Set(s);
@@ -168,20 +172,20 @@ export function AddChatsDialog({
           </p>
         ) : (
           shown.map((c) => {
-            const on = picked.has(c.id);
+            const selected = picked.has(c.id);
             return (
               <button
                 key={c.id}
                 type="button"
                 role="checkbox"
-                aria-checked={on}
+                aria-checked={selected}
                 onClick={() => toggle(c.id)}
                 className={cx(
                   "flex min-h-12 shrink-0 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors duration-150",
-                  on ? "bg-surface" : "hover:bg-surface",
+                  selected ? "bg-surface" : "hover:bg-surface",
                 )}
               >
-                <SelectDot checked={on} />
+                <SelectDot checked={selected} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[14px] tracking-[-0.01em]">{c.title}</span>
                   {c.meta && <span className="block font-mono text-[11px] text-muted">{c.meta}</span>}
@@ -195,7 +199,9 @@ export function AddChatsDialog({
   );
 }
 
-export function ProjectLimitDialog({ open, onClose, onUpgrade }: { open: boolean; onClose: () => void; onUpgrade: () => void }): React.JSX.Element {
+type ProjectLimitDialogProps = { open: boolean; onClose: () => void; onUpgrade: () => void };
+
+export function ProjectLimitDialog({ open, onClose, onUpgrade }: ProjectLimitDialogProps): React.JSX.Element {
   return (
     <Dialog
       open={open}

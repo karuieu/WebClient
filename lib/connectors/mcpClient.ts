@@ -1,4 +1,3 @@
-
 import { onSessionCleared } from "@/lib/account/session";
 import type { ConnectorRoute } from "@/lib/connectors/connectors";
 import { connectorFetch } from "@/lib/connectors/connectorRelay";
@@ -10,7 +9,6 @@ export type McpServer = {
   url: string;
   route?: ConnectorRoute;
   token?: string;
-  // OAuth connectors: a fresh token after a 401, or null when the user has to sign in again.
   refreshToken?: () => Promise<string | null>;
 };
 
@@ -66,7 +64,9 @@ function headersFor(server: McpServer, session?: Session): Record<string, string
 
 // A reply is plain JSON or an SSE stream; in the stream, wait for the message with our request id.
 function findReply(contentType: string, body: string, id: number): JsonRpcMessage | null {
-  const matches = (m: unknown): m is JsonRpcMessage => !!m && typeof m === "object" && (m as JsonRpcMessage).id === id;
+  const matches = (message: unknown): message is JsonRpcMessage => {
+    return !!message && typeof message === "object" && (message as JsonRpcMessage).id === id;
+  };
 
   if (contentType.includes("text/event-stream")) {
     for (const event of body.split(/\r?\n\r?\n/)) {
@@ -96,7 +96,9 @@ async function rpc(server: McpServer, session: Session | undefined, method: stri
 
   if (res.status === 404 && session?.id) throw new SessionExpired();
   if (res.status === 401 || res.status === 403) throw new Unauthorized();
-  if (res.status < 200 || res.status >= 300) throw new McpError(`The server answered with an error (${res.status}).`);
+  if (res.status < 200 || res.status >= 300) {
+    throw new McpError(`The server answered with an error (${res.status}).`);
+  }
 
   const reply = findReply(res.contentType, res.body, id);
   if (!reply) throw new McpError("That address didn't answer like an MCP server.");
@@ -111,7 +113,10 @@ async function openSession(server: McpServer): Promise<Session> {
     clientInfo: { name: "Karui", version: "1.0.0" },
   });
   const protocol = (result as { protocolVersion?: unknown } | null)?.protocolVersion;
-  const session: Session = { id: sessionId, protocol: typeof protocol === "string" ? protocol : PROTOCOL_VERSION };
+  const session: Session = {
+    id: sessionId,
+    protocol: typeof protocol === "string" ? protocol : PROTOCOL_VERSION,
+  };
 
   await connectorFetch(server.route ?? "browser", {
     url: server.url,
@@ -150,7 +155,11 @@ async function withSession<T>(server: McpServer, run: Run<T>): Promise<T> {
     return await inSession(server, run);
   } catch (error) {
     if (!(error instanceof Unauthorized)) throw error;
-    if (!server.refreshToken) throw new McpError(server.token ? "The server didn't accept this token." : "This server needs a token.");
+    if (!server.refreshToken) {
+      throw new McpError(
+        server.token ? "The server didn't accept this token." : "This server needs a token.",
+      );
+    }
     sessions.delete(sessionKey(server));
     const token = await server.refreshToken();
     if (!token) throw new SignInRequired();
@@ -168,14 +177,16 @@ export async function listTools(server: McpServer): Promise<McpTool[]> {
     let cursor: string | undefined;
     for (let page = 0; page < 10; page++) {
       const { result } = await rpc(active, session, "tools/list", cursor ? { cursor } : {});
-      const r = (result ?? {}) as { tools?: unknown; nextCursor?: unknown };
-      if (Array.isArray(r.tools)) {
-        for (const t of r.tools) {
-          if (t && typeof t === "object" && typeof (t as McpTool).name === "string") tools.push(t as McpTool);
+      const response = (result ?? {}) as { tools?: unknown; nextCursor?: unknown };
+      if (Array.isArray(response.tools)) {
+        for (const tool of response.tools) {
+          if (tool && typeof tool === "object" && typeof (tool as McpTool).name === "string") {
+            tools.push(tool as McpTool);
+          }
         }
       }
-      if (typeof r.nextCursor !== "string" || !r.nextCursor) break;
-      cursor = r.nextCursor;
+      if (typeof response.nextCursor !== "string" || !response.nextCursor) break;
+      cursor = response.nextCursor;
     }
     return tools;
   });
@@ -184,31 +195,37 @@ export async function listTools(server: McpServer): Promise<McpTool[]> {
 export async function callTool(
   server: McpServer,
   name: string,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
 ): Promise<{ text: string; isError: boolean }> {
   return withSession(server, async (active, session) => {
     const { result } = await rpc(active, session, "tools/call", { name, arguments: args });
-    const r = (result ?? {}) as {
+    const response = (result ?? {}) as {
       content?: Array<{ type?: string; text?: string; resource?: { text?: string; uri?: string } }>;
       structuredContent?: unknown;
       isError?: boolean;
     };
-    const parts = (Array.isArray(r.content) ? r.content : []).map((c) => {
-      if (c.type === "text") return c.text ?? "";
-      if (c.type === "resource") return c.resource?.text ?? c.resource?.uri ?? "";
-      return `[${c.type ?? "content"} not shown]`;
+    const content = Array.isArray(response.content) ? response.content : [];
+    const parts = content.map((part) => {
+      if (part.type === "text") return part.text ?? "";
+      if (part.type === "resource") return part.resource?.text ?? part.resource?.uri ?? "";
+      return `[${part.type ?? "content"} not shown]`;
     });
     let text = parts.join("\n").trim();
-    if (!text && r.structuredContent !== undefined) text = JSON.stringify(r.structuredContent);
-    return { text, isError: r.isError === true };
+    if (!text && response.structuredContent !== undefined) {
+      text = JSON.stringify(response.structuredContent);
+    }
+    return { text, isError: response.isError === true };
   });
 }
 
 export async function readResource(server: McpServer, uri: string): Promise<string> {
   return withSession(server, async (active, session) => {
     const { result } = await rpc(active, session, "resources/read", { uri });
-    const r = (result ?? {}) as { contents?: Array<{ text?: string; mimeType?: string }> };
-    const parts = (Array.isArray(r.contents) ? r.contents : []).map((c) => c.text ?? `[${c.mimeType ?? "binary"} content not shown]`);
+    const response = (result ?? {}) as { contents?: Array<{ text?: string; mimeType?: string }> };
+    const contents = Array.isArray(response.contents) ? response.contents : [];
+    const parts = contents.map((part) => {
+      return part.text ?? `[${part.mimeType ?? "binary"} content not shown]`;
+    });
     return parts.join("\n").trim();
   });
 }

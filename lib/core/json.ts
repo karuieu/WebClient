@@ -18,7 +18,8 @@ export function parseFields(text: string): Fields | null {
 }
 
 export function strings(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === "string");
 }
 
 export function trimmed(value: unknown): string {

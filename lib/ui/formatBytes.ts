@@ -5,7 +5,6 @@ export function formatBytes(n: number): string {
   return `${(n / 1024 ** 3).toFixed(1)} GB`;
 }
 
-/** Counted in UTF-8 bytes, as the file is stored. */
 export function textSize(content: string): string {
   return formatBytes(new TextEncoder().encode(content).length);
 }

@@ -1,12 +1,13 @@
 export function splitQuote(text: string): { quote: string | null; text: string } {
-  const m = /^((?:>[^\n]*\n?)+)\n+([\s\S]*)$/.exec(text);
-  if (!m) return { quote: null, text };
-  const quote = m[1]
+  const match = /^((?:>[^\n]*\n?)+)\n+([\s\S]*)$/.exec(text);
+  if (!match) return { quote: null, text };
+
+  const quote = match[1]
     .split("\n")
-    .map((l) => l.replace(/^> ?/, ""))
+    .map((line) => line.replace(/^> ?/, ""))
     .join("\n")
     .trim();
-  return { quote, text: m[2].trim() };
+  return { quote, text: match[2].trim() };
 }
 
 export function toBlockquote(text: string): string {

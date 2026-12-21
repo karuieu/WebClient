@@ -32,5 +32,13 @@ export default function DeleteAccountPage(): React.JSX.Element | null {
   };
 
   if (token === undefined) return null;
-  return <DeleteAccountView state={token === "" ? "error" : state} error={token === "" ? "Missing confirmation token." : error} deleting={deleting} onConfirm={confirm} />;
+  const missingToken = token === "";
+  return (
+    <DeleteAccountView
+      state={missingToken ? "error" : state}
+      error={missingToken ? "Missing confirmation token." : error}
+      deleting={deleting}
+      onConfirm={confirm}
+    />
+  );
 }

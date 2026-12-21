@@ -1,11 +1,10 @@
 import type { ProviderId } from "@/lib/models/providers";
 
-// The backend keeps its own catalogue: an id missing there gets a 400 on send, and
-// a provider that differs sends the model somewhere that does not serve it.
+// The backend keeps its own catalogue: an id missing there gets a 400 on send, and a provider that differs
+// sends the model somewhere that does not serve it.
 
 type ModelTier = "light" | "heavy" | "more";
 
-// Each family accepts its own reasoning levels; lib/models/reasoning.ts holds them.
 export type ReasoningFamily = "deepseek" | "glm";
 
 interface ModelFacts {
@@ -70,12 +69,12 @@ export function modelFacts(id: string): ModelFacts | null {
   return isModelType(id) ? MODEL_CATALOG[id] : null;
 }
 
-// Light and Heavy keep their tier's name where the model behind it is not known, such as a message from an old provider.
-export const TIER_NAMES = { light: "Light", heavy: "Heavy" } as const satisfies Partial<Record<ModelTier, string>>;
+type TierNames = Partial<Record<ModelTier, string>>;
+
+export const TIER_NAMES = { light: "Light", heavy: "Heavy" } as const satisfies TierNames;
 
 export const HELPER_MODEL = { id: "gemma-helper", name: "Gemma 4 31B" } as const;
 
-// Ids no longer offered, named for the model column of old messages.
 export const RETIRED_MODEL_NAMES: Record<string, string> = {
   "qwen3-8-27b": "Qwen 3.8 27B",
   "glm-5-3-flash": "GLM 5.3 Flash",

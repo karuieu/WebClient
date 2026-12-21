@@ -7,13 +7,17 @@ const PROVIDER_NAMES: Record<string, string> = {
 
 export function modelName(model: string, provider?: string): string {
   const facts = modelFacts(model);
-  if (!facts) return model === HELPER_MODEL.id ? HELPER_MODEL.name : (RETIRED_MODEL_NAMES[model] ?? model);
-  return facts.tier === "more" || facts.provider === provider ? facts.name : TIER_NAMES[facts.tier];
+  if (!facts) {
+    if (model === HELPER_MODEL.id) return HELPER_MODEL.name;
+    return RETIRED_MODEL_NAMES[model] ?? model;
+  }
+  if (facts.tier === "more" || facts.provider === provider) return facts.name;
+  return TIER_NAMES[facts.tier];
 }
 
 export function modelLabel(model?: string, provider?: string): string | undefined {
   if (!model) return undefined;
   const name = modelName(model, provider);
-  const p = provider ? (PROVIDER_NAMES[provider] ?? provider) : "";
-  return p ? `${name} · ${p}` : name;
+  const providerName = provider ? (PROVIDER_NAMES[provider] ?? provider) : "";
+  return providerName ? `${name} · ${providerName}` : name;
 }

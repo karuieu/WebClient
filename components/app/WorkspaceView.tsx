@@ -38,9 +38,15 @@ export function WorkspaceView({
 
       <Enter delay={60}>
         <div className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-4">
-          {/* Four tabs don't fit a 320 px phone, so the strip scrolls on its own instead of the page. */}
           <div className="-mx-4 max-w-[calc(100%+2rem)] overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:max-w-full sm:px-0">
-            <Segmented id="workspace-tabs" label={title} options={options} value={tab} onChange={onTab} className="w-max" />
+            <Segmented
+              id="workspace-tabs"
+              label={title}
+              options={options}
+              value={tab}
+              onChange={onTab}
+              className="w-max"
+            />
           </div>
           <div ref={setSlot} className="ml-auto flex flex-wrap items-center gap-2 empty:hidden" />
         </div>

@@ -6,10 +6,10 @@ export const MEMORY_NOTE_OPEN = "<memory_note>";
 export const MEMORY_NOTE_CLOSE = "</memory_note>";
 const TITLE_BLOCK_MAX_CHARS = 300;
 
-function trailingTagPrefixLen(s: string, tag: string): number {
-  const max = Math.min(s.length, tag.length - 1);
-  for (let n = max; n > 0; n--) {
-    if (s.endsWith(tag.slice(0, n))) return n;
+function trailingTagPrefixLen(text: string, tag: string): number {
+  const maxLength = Math.min(text.length, tag.length - 1);
+  for (let length = maxLength; length > 0; length--) {
+    if (text.endsWith(tag.slice(0, length))) return length;
   }
   return 0;
 }
@@ -22,14 +22,13 @@ function indexOutsideReasoning(text: string, tag: string, inReasoning: boolean):
   return -1;
 }
 
-// Tokens that may be the start of a tag are held back until resolved.
 export function createTagFilter(
   open: string,
   close: string,
   emit: (token: string) => void,
   onValue: (value: string) => void,
-  maxChars = TITLE_BLOCK_MAX_CHARS
-): { push: (token: string) => void; flush: () => void; } {
+  maxChars = TITLE_BLOCK_MAX_CHARS,
+): { push: (token: string) => void; flush: () => void } {
   let pending = "";
   let done = false;
   let inReasoning = false;
@@ -60,7 +59,6 @@ export function createTagFilter(
     const closeIdx = pending.indexOf(close, openIdx + open.length);
     if (closeIdx === -1) {
       if (pending.length - openIdx > maxChars) {
-
         done = true;
         emit(pending);
         pending = "";
@@ -98,7 +96,8 @@ function withoutFirstBlock(text: string, open: string, close: string): string {
 }
 
 export function stripTitleBlock(response: string): string {
-  return withoutFirstBlock(withoutFirstBlock(response, TITLE_OPEN, TITLE_CLOSE), BRIEF_OPEN, BRIEF_CLOSE).trimStart();
+  return withoutFirstBlock(withoutFirstBlock(response, TITLE_OPEN, TITLE_CLOSE), BRIEF_OPEN, BRIEF_CLOSE)
+    .trimStart();
 }
 
 export function stripMemoryNotes(text: string): string {
@@ -119,7 +118,8 @@ const QUERY_MAX_CHARS = 200;
 const URL_MAX_CHARS = 2048;
 const TOOL_CALL_MAX_CHARS = 16000;
 
-// A call is a single line between the tags. Anything else is the model talking about the tag, often in its reasoning.
+// A call is a single line between the tags. Anything else is the model talking about the tag, often in its
+// reasoning.
 const CALL_VALUE: Record<CallTag, string> = {
   search_query: `[^<\\n]{1,${QUERY_MAX_CHARS}}`,
   fetch_url: ` *https?://[^\\s<]{1,${URL_MAX_CHARS}} *`,
@@ -135,16 +135,15 @@ const CALL_MAX_CHARS: Record<CallTag, number> = {
   connector_call: TOOL_CALL_MAX_CHARS + 2,
 };
 
-// GLM sometimes wraps a call in its own native tag and drops the call tag's "<": <tool_call>search_query>…</search_query>.
+// GLM sometimes wraps a call in its own native tag and drops the call tag's "<":
+// <tool_call>search_query>…</search_query>.
 const WRAPPER = "<tool_call>";
 const CONNECTOR_OPEN = "<connector_call>";
-// The longest wrapped call: a page address with two wrappers and its tags.
 const WRAPPED_MAX_CHARS = CALL_MAX_CHARS.fetch_url + 64;
-// GLM's native <tool_call> also opens a connector call: JSON in it is the older Karui format and Qwen's native one.
-// It can also repeat the connector tag without "<" before emitting native arguments.
+// GLM's native <tool_call> also opens a connector call: JSON in it is the older Karui format and Qwen's
+// native one. It can also repeat the connector tag without "<" before emitting native arguments.
 const CONNECTOR_OPENERS = "(?:<(?:connector|tool)_call>\\s*)+(?:connector_call>\\s*)?";
 const CONNECTOR_CLOSE = "\\s*</(?:connector|tool)_call>";
-// An opening tag at the end, possibly with the start of a tool name.
 const CONNECTOR_OPENER_TAIL = new RegExp(`${CONNECTOR_OPENERS}(?:c\\d*)?$`);
 
 function reasoningAt(text: string, index: number, initial: boolean): boolean {
@@ -154,7 +153,6 @@ function reasoningAt(text: string, index: number, initial: boolean): boolean {
   return open === -1 && close === -1 ? initial : open > close;
 }
 
-// While the streamed text ends inside <reasoning>, when that block opened; the previous value carries it across tokens.
 export function thinkingSince(text: string, since: number | null): number | null {
   if (!reasoningAt(text, text.length, false)) return null;
   return since ?? Date.now();
@@ -169,18 +167,30 @@ function connectorAttempt(text: string, inReasoning = false): RegExpExecArray | 
   return null;
 }
 
-// How much of the end is the start of a connector tag. Only Stop drops a bare "<"; otherwise it has to be more than ordinary text would be.
+// How much of the end is the start of a connector tag. Only Stop drops a bare "<"; otherwise it has to be
+// more than ordinary text would be.
 function connectorTagTail(text: string, stopped = false): number {
-  return Math.max(...[[CONNECTOR_OPEN, "<connector_"], [WRAPPER, "<tool_"]].map(([tag, distinct]) => {
-    const n = trailingTagPrefixLen(text, tag);
-    return n >= (stopped ? 1 : distinct.length) ? n : 0;
-  }));
+  const tags = [
+    [CONNECTOR_OPEN, "<connector_"],
+    [WRAPPER, "<tool_"],
+  ];
+  return Math.max(
+    ...tags.map(([tag, shortestDistinct]) => {
+      const prefixLength = trailingTagPrefixLen(text, tag);
+      return prefixLength >= (stopped ? 1 : shortestDistinct.length) ? prefixLength : 0;
+    }),
+  );
 }
 
 export function stripToolCalls(text: string): string {
   const complete = new RegExp(`${CONNECTOR_OPENERS}${CALL_VALUE.connector_call}${CONNECTOR_CLOSE}`, "g");
-  const stripped = text.replace(complete, "")
-    .replace(new RegExp(`${CONNECTOR_OPENERS}(?=\\{|\\[|c\\d+_|c\\d*$|$)[\\s\\S]*?(?:</(?:connector|tool)_call>|$)`, "g"), "")
+  const partial = new RegExp(
+    `${CONNECTOR_OPENERS}(?=\\{|\\[|c\\d+_|c\\d*$|$)[\\s\\S]*?(?:</(?:connector|tool)_call>|$)`,
+    "g",
+  );
+  const stripped = text
+    .replace(complete, "")
+    .replace(partial, "")
     .replace(/<\/(?:connector|tool)_call>/g, "");
   return stripped.slice(0, stripped.length - connectorTagTail(stripped));
 }
@@ -193,17 +203,26 @@ function callClose(tag: CallTag): string {
   return tag === "connector_call" ? CONNECTOR_CLOSE : `</${tag}>`;
 }
 
-function findCall(text: string, tags: CallTag[], inReasoning = false): { index: number; call: AnswerCall } | null {
+function findCall(
+  text: string,
+  tags: CallTag[],
+  inReasoning = false,
+): { index: number; call: AnswerCall } | null {
   let first: { index: number; call: AnswerCall } | null = null;
   for (const tag of tags) {
     const match = new RegExp(`${callOpen(tag)}(${CALL_VALUE[tag]})${callClose(tag)}`).exec(text);
-    if (match && (!first || match.index < first.index)) first = { index: match.index, call: { tag, value: match[1].trim() } };
+    if (match && (!first || match.index < first.index)) {
+      first = { index: match.index, call: { tag, value: match[1].trim() } };
+    }
   }
   const attempt = tags.includes("connector_call") ? connectorAttempt(text, inReasoning) : null;
   if (attempt && (!first || attempt.index < first.index)) {
     const bodyLength = text.length - (attempt.index + attempt[0].length - 1);
-    const problem = attempt[1] !== "{" ? "not_json" : bodyLength > CALL_MAX_CHARS.connector_call + "</connector_call>".length ? "too_long" : null;
-    // A closing tag can be part of a JSON string. Keep an unfinished object hidden until it resolves or the stream ends.
+    let problem: CallProblem | null = null;
+    if (attempt[1] !== "{") problem = "not_json";
+    else if (bodyLength > CALL_MAX_CHARS.connector_call + "</connector_call>".length) problem = "too_long";
+    // A closing tag can be part of a JSON string. Keep an unfinished object hidden until it resolves or the
+    // stream ends.
     return problem ? { index: attempt.index, call: { tag: "connector_call", value: "", problem } } : null;
   }
   return first;
@@ -215,17 +234,17 @@ export function callIndex(text: string, tags: CallTag[]): number {
 
 function isCallPrefix(after: string, tag: CallTag): boolean {
   const close = `</${tag}>`;
-  if (after.includes("\n") || after.includes(close) || after.length > CALL_MAX_CHARS[tag] + close.length) return false;
+  if (after.includes("\n") || after.includes(close) || after.length > CALL_MAX_CHARS[tag] + close.length) {
+    return false;
+  }
   const lt = after.indexOf("<");
   return lt === -1 || close.startsWith(after.slice(lt));
 }
 
-// Where the tail of the text could still turn into a call.
 function heldFrom(text: string, tag: CallTag, inReasoning: boolean): number {
   if (tag === "connector_call") {
     const attempt = connectorAttempt(text, inReasoning);
     if (attempt) return attempt.index;
-    // The JSON may start on the next line.
     const opener = CONNECTOR_OPENER_TAIL.exec(text);
     return opener ? opener.index : text.length - trailingTagPrefixLen(text, CONNECTOR_OPEN);
   }
@@ -235,17 +254,23 @@ function heldFrom(text: string, tag: CallTag, inReasoning: boolean): number {
   return text.length - trailingTagPrefixLen(text, open);
 }
 
-// A wrapped call, or a connector tag in reasoning, can't be told apart from a mention until its line ends, so the line is held from the tag on.
+// A wrapped call, or a connector tag in reasoning, can't be told apart from a mention until its line ends, so
+// the line is held from the tag on.
 function wrapperHeldFrom(text: string): number {
   const line = text.slice(text.lastIndexOf("\n") + 1);
   const at = line.search(/<(?:tool|connector)_call>/);
   if (at !== -1 && line.length - at <= WRAPPED_MAX_CHARS) return text.length - line.length + at;
-  return text.length - Math.max(trailingTagPrefixLen(text, WRAPPER), trailingTagPrefixLen(text, CONNECTOR_OPEN));
+  return text.length -
+    Math.max(trailingTagPrefixLen(text, WRAPPER), trailingTagPrefixLen(text, CONNECTOR_OPEN));
 }
 
-// Takes the first call out of the stream. The rest of that chunk is dropped, as the client cuts its text there;
-// what the client sends after the cut (a closing </reasoning>) passes through.
-export function createCallFilter(tags: CallTag[], emit: (token: string) => void, onCall: (call: AnswerCall) => void): { push: (token: string) => void; flush: (stopped?: boolean) => void; } {
+// Takes the first call out of the stream. The rest of that chunk is dropped, as the client cuts its text
+// there; what the client sends after the cut (a closing </reasoning>) passes through.
+export function createCallFilter(
+  tags: CallTag[],
+  emit: (token: string) => void,
+  onCall: (call: AnswerCall) => void,
+): { push: (token: string) => void; flush: (stopped?: boolean) => void } {
   let pending = "";
   let called = false;
   let inReasoning = false;
@@ -262,7 +287,6 @@ export function createCallFilter(tags: CallTag[], emit: (token: string) => void,
       forward(token);
       return;
     }
-    // Providers close their reasoning channel separately, even after an unfinished call.
     if (token === "</reasoning>" && connectorAttempt(pending)) {
       pending = "";
       forward(token);
@@ -277,7 +301,10 @@ export function createCallFilter(tags: CallTag[], emit: (token: string) => void,
       onCall(found.call);
       return;
     }
-    const hold = Math.min(...tags.map((tag) => heldFrom(pending, tag, inReasoning)), wrapperHeldFrom(pending));
+    const hold = Math.min(
+      ...tags.map((tag) => heldFrom(pending, tag, inReasoning)),
+      wrapperHeldFrom(pending),
+    );
     if (hold > 0) forward(pending.slice(0, hold));
     pending = pending.slice(hold);
   };

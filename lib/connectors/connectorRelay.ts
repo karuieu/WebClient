@@ -1,9 +1,14 @@
-
 import { enclaveCall } from "@/lib/enclave/karuiEnclave";
 import type { ConnectorRoute } from "@/lib/connectors/connectors";
 import { relayFetch, type RelayRequest, type RelayResponse } from "@/lib/connectors/mcpSandbox";
 
-type EnclaveReply = { status: number; content_type: string; session_id?: string; www_authenticate?: string; body: string };
+type EnclaveReply = {
+  status: number;
+  content_type: string;
+  session_id?: string;
+  www_authenticate?: string;
+  body: string;
+};
 
 function fromEnclave(reply: EnclaveReply): RelayResponse {
   return {
@@ -15,7 +20,8 @@ function fromEnclave(reply: EnclaveReply): RelayResponse {
   };
 }
 
-// The enclave sends the request sealed from this browser, so our server sees neither the token nor the answer.
+// The enclave sends the request sealed from this browser, so our server sees neither the token nor the
+// answer.
 export async function connectorFetch(route: ConnectorRoute, request: RelayRequest): Promise<RelayResponse> {
   if (route === "browser") return relayFetch(request);
   return fromEnclave(await enclaveCall<EnclaveReply>("relay", request));

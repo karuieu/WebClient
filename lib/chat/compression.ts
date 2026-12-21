@@ -8,22 +8,19 @@ import { HttpError } from "@/lib/core/errors";
 
 // The backend cannot read the summary and only keeps the pool counter.
 
-// PRO threshold: a fraction of the context budget, kept below it so the summary can finish before the trimmer drops messages.
 const COMPRESSION_THRESHOLD = 0.7;
 
-// Absolute, not a fraction: Free's budget is far smaller. Keep this below the compression pool; above it the 429 arrives before compression can finish, switching it off on Free.
+// Absolute, not a fraction: Free's budget is far smaller. Keep this below the compression pool; above it the
+// 429 arrives before compression can finish, switching it off on Free.
 const FREE_COMPRESSION_THRESHOLD_TOKENS = 55_000;
 
-// The most recent turns are never summarised: the model needs the last exchange verbatim.
 const KEEP_VERBATIM_TURNS = 6;
 
-// Target size after compression. Summarising down to this level stops compression from firing on every following message.
 const COMPRESSION_TARGET = 0.4;
 
 export type CompressionOutcome = "done" | "nothing" | "quota" | "unavailable";
 
 interface CompressionCandidate {
-
   toCompress: CompressionTurn[];
   lastIndex: number;
 }
@@ -35,18 +32,16 @@ function turnTokens(turn: CompressionTurn): number {
 export function selectForCompression(
   turns: CompressionTurn[],
   budget: number,
-  tier: string
+  tier: string,
 ): CompressionCandidate | null {
   if (budget <= 0 || turns.length <= KEEP_VERBATIM_TURNS + 1) return null;
 
   let total = 0;
   for (const turn of turns) total += turnTokens(turn);
 
-  const threshold =
-    tier === "free" ? FREE_COMPRESSION_THRESHOLD_TOKENS : budget * COMPRESSION_THRESHOLD;
+  const threshold = tier === "free" ? FREE_COMPRESSION_THRESHOLD_TOKENS : budget * COMPRESSION_THRESHOLD;
   if (total < threshold) return null;
 
-  // Summarise from the oldest turn until the rest fits the target. The target always comes from the budget, also on Free.
   const target = budget * COMPRESSION_TARGET;
   const maxIndex = turns.length - KEEP_VERBATIM_TURNS;
 
@@ -61,12 +56,7 @@ export function selectForCompression(
   return { toCompress: turns.slice(0, cut), lastIndex: cut - 1 };
 }
 
-// Compression never runs in the background: once the threshold is passed, the chat is blocked until the user runs it.
-export function compressionRequired(
-  turns: CompressionTurn[],
-  budget: number,
-  tier: string
-): boolean {
+export function compressionRequired(turns: CompressionTurn[], budget: number, tier: string): boolean {
   return selectForCompression(turns, budget, tier) !== null;
 }
 
@@ -77,7 +67,6 @@ export interface CompressionQuota {
   resetAt: Date | null;
 }
 
-// Asked directly rather than inferred from a failed attempt, since the gate must know before offering compression.
 export async function getCompressionQuota(): Promise<CompressionQuota> {
   const response = await apiFetch(`${API_URL}/api/ai/compression-quota`);
   if (!response.ok) throw new Error(`Could not fetch the compression quota (${response.status})`);
@@ -90,7 +79,8 @@ export async function getCompressionQuota(): Promise<CompressionQuota> {
   };
   const resetAt = data.reset_at ? new Date(data.reset_at) : null;
   return {
-    // A missing field in a 200 response counts as allowed. A failed check does not close the gate: the backend enforces the real limit on the attempt itself.
+    // A missing field in a 200 response counts as allowed. A failed check does not close the gate: the
+    // backend enforces the real limit on the attempt itself.
     available: data.available ?? true,
     tokensUsed: data.tokens_used ?? 0,
     tokensLimit: data.tokens_limit ?? 0,
@@ -98,7 +88,8 @@ export async function getCompressionQuota(): Promise<CompressionQuota> {
   };
 }
 
-// Cooldown after the pool runs out. Without it, every following message in a long chat would retry and get a 429.
+// Cooldown after the pool runs out. Without it, every following message in a long chat would retry and get a
+// 429.
 const quotaCooldownUntil = new Map<string, number>();
 const QUOTA_COOLDOWN_MS = 15 * 60 * 1000;
 
@@ -106,12 +97,10 @@ function isQuotaExhausted(error: unknown): boolean {
   return error instanceof HttpError && error.status === 429;
 }
 
-// Runs at the helper provider chosen in settings. The chat model may serve as a
-// fallback only when it uses that same provider.
 async function runCompression(
   modelId: string,
   turns: CompressionTurn[],
-  previousSummary: string
+  previousSummary: string,
 ): Promise<string> {
   const chatProvider = getModelProvider(modelId);
   const helperProvider = HELPER_PROVIDER;
@@ -122,7 +111,7 @@ async function runCompression(
       main: helperProvider === chatProvider ? chatModelAsHelper(modelId, chatProvider) : undefined,
     },
     turns,
-    previousSummary
+    previousSummary,
   );
 }
 
@@ -130,7 +119,7 @@ export async function saveChatSummary(
   key: CryptoKey,
   chatId: string,
   summary: string,
-  upToMessageId: string
+  upToMessageId: string,
 ): Promise<void> {
   const encrypted_summary = summary
     ? await encryptField(key, summary, fieldAad("chat-summary", chatId, upToMessageId))
@@ -152,8 +141,7 @@ export async function clearChatSummary(key: CryptoKey, chatId: string): Promise<
   await saveChatSummary(key, chatId, "", "");
 }
 
-// Returns 'done', 'nothing', 'quota' or 'unavailable', so the gate's button never fails silently.
-export async function maybeCompressChat(opts: {
+interface CompressChatOptions {
   key: CryptoKey;
   chatId: string;
   modelId: string;
@@ -162,32 +150,35 @@ export async function maybeCompressChat(opts: {
   previousSummary: string;
   budget: number;
   tier: string;
-}): Promise<CompressionOutcome> {
-  const cooldownUntil = quotaCooldownUntil.get(opts.chatId);
+}
+
+export async function maybeCompressChat(opts: CompressChatOptions): Promise<CompressionOutcome> {
+  const { key, chatId, modelId, turns, messageIds, previousSummary, budget, tier } = opts;
+  const cooldownUntil = quotaCooldownUntil.get(chatId);
   if (cooldownUntil !== undefined && Date.now() < cooldownUntil) return "quota";
 
-  const candidate = selectForCompression(opts.turns, opts.budget, opts.tier);
+  const candidate = selectForCompression(turns, budget, tier);
   if (!candidate) return "nothing";
 
-  // Without the last covered message's ID the summary can't be invalidated later,
-  // and a summary we can't invalidate is worse than none at all.
-  const upToMessageId = opts.messageIds[candidate.lastIndex];
+  // Without the last covered message's ID the summary can't be invalidated later, and a summary we can't
+  // invalidate is worse than none at all.
+  const upToMessageId = messageIds[candidate.lastIndex];
   if (!upToMessageId) return "nothing";
 
   let summary: string;
   try {
-    summary = await runCompression(opts.modelId, candidate.toCompress, opts.previousSummary);
+    summary = await runCompression(modelId, candidate.toCompress, previousSummary);
   } catch (error) {
     if (isQuotaExhausted(error)) {
-      quotaCooldownUntil.set(opts.chatId, Date.now() + QUOTA_COOLDOWN_MS);
+      quotaCooldownUntil.set(chatId, Date.now() + QUOTA_COOLDOWN_MS);
       return "quota";
     }
     throw error;
   }
   if (!summary) return "unavailable";
 
-  quotaCooldownUntil.delete(opts.chatId);
+  quotaCooldownUntil.delete(chatId);
 
-  await saveChatSummary(opts.key, opts.chatId, summary, upToMessageId);
+  await saveChatSummary(key, chatId, summary, upToMessageId);
   return "done";
 }

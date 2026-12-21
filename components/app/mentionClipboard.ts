@@ -19,32 +19,42 @@ function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-// Plain text for other apps; the HTML also says what each skill or artifact points to, so the composer can bring it back.
+function partHtml(part: CopiedPart): string {
+  if (typeof part === "string") return escapeHtml(part).replace(/\n/g, "<br>");
+  const mention = escapeHtml(JSON.stringify(part));
+  const label = escapeHtml(mentionText(part));
+  return `<span data-karui-mention="${mention}">${label}</span>`;
+}
+
 export function writeMentionClipboard(parts: CopiedPart[]): { text: string; html: string } {
   const text = parts.map((part) => (typeof part === "string" ? part : mentionText(part))).join("");
-  const html = parts.map((part) => (typeof part === "string"
-    ? escapeHtml(part).replace(/\n/g, "<br>")
-    : `<span data-karui-mention="${escapeHtml(JSON.stringify(part))}">${escapeHtml(mentionText(part))}</span>`)).join("");
+  const html = parts.map(partHtml).join("");
   return { text, html };
 }
 
 // The clipboard may hold HTML from anywhere, so every mention is checked field by field.
 function parseMention(value: string): CopiedMention | null {
-  const m = parseFields(value);
-  if (!m) return null;
-  if (m.kind === "skill" && typeof m.id === "string" && (m.source === "user" || m.source === "karui") && typeof m.label === "string") {
-    return { kind: "skill", id: m.id, source: m.source, label: m.label };
+  const fields = parseFields(value);
+  if (!fields) return null;
+  if (
+    fields.kind === "skill" && typeof fields.id === "string" &&
+    (fields.source === "user" || fields.source === "karui") && typeof fields.label === "string"
+  ) {
+    return { kind: "skill", id: fields.id, source: fields.source, label: fields.label };
   }
-  if (m.kind === "artifact" && typeof m.chatId === "string" && typeof m.path === "string" && typeof m.title === "string" && isArtifactType(m.type)) {
-    return { kind: "artifact", chatId: m.chatId, path: m.path, title: m.title, type: m.type };
+  if (
+    fields.kind === "artifact" && typeof fields.chatId === "string" && typeof fields.path === "string" &&
+    typeof fields.title === "string" && isArtifactType(fields.type)
+  ) {
+    return { kind: "artifact", chatId: fields.chatId, path: fields.path, title: fields.title, type: fields.type };
   }
   return null;
 }
 
-// Null when the HTML holds no mention, so the caller pastes plain text as before.
 export function readMentionClipboard(html: string): CopiedPart[] | null {
   const parts: CopiedPart[] = [];
   let found = false;
+
   const visit = (node: Node): void => {
     if (node instanceof HTMLElement && node.dataset.karuiMention !== undefined) {
       const mention = parseMention(node.dataset.karuiMention);

@@ -3,18 +3,37 @@
 import * as React from "react";
 import { PRICING_URL } from "@/app/siteUrl";
 import { useRouter } from "next/navigation";
-import { getMemorySettings, copyYouIntoProject, hasYouFolder } from "@/lib/chat/memory";
-import { getProject, listProjectFiles, updateProject, type LibraryListing, type Project, type ProjectSettings as Settings } from "@/lib/projects/projects";
+import { copyYouIntoProject, getMemorySettings, hasYouFolder } from "@/lib/chat/memory";
+import {
+  getProject,
+  type LibraryListing,
+  listProjectFiles,
+  type Project,
+  type ProjectSettings as Settings,
+  updateProject,
+} from "@/lib/projects/projects";
 import { loadConnectors, type UserConnector } from "@/lib/connectors/userConnectors";
 import { listSkills, type Skill } from "@/lib/chat/skills";
 import { useSession } from "@/components/SessionProvider";
 import { useToast } from "@/components/Toast";
 import { host } from "@/components/app/settings/ConnectorParts";
 import { workspaceHref } from "@/components/wired/Workspace";
-import { ProjectSettings, type ProjectSettingsTab, type YouMode } from "@/components/app/project/ProjectSettings";
+import {
+  ProjectSettings,
+  type ProjectSettingsTab,
+  type YouMode,
+} from "@/components/app/project/ProjectSettings";
 
 const NAME_MAX = 120;
 const GOAL_MAX = 2000;
+
+type ProjectSettingsHostProps = {
+  projectId: string | null;
+  tab: ProjectSettingsTab;
+  onTab: (t: ProjectSettingsTab) => void;
+  onClose: () => void;
+  onDelete: (project: Project) => void;
+};
 
 export function ProjectSettingsHost({
   projectId,
@@ -22,13 +41,7 @@ export function ProjectSettingsHost({
   onTab,
   onClose,
   onDelete,
-}: {
-  projectId: string | null;
-  tab: ProjectSettingsTab;
-  onTab: (t: ProjectSettingsTab) => void;
-  onClose: () => void;
-  onDelete: (project: Project) => void;
-}): React.JSX.Element {
+}: ProjectSettingsHostProps): React.JSX.Element {
   const router = useRouter();
   const { user } = useSession();
   const { showError, showSuccess } = useToast();
@@ -46,15 +59,31 @@ export function ProjectSettingsHost({
     setProject(null);
     setListing(null);
     getProject(projectId)
-      .then((p) => live && setProject(p))
+      .then((project) => {
+        if (live) setProject(project);
+      })
       .catch(() => {
         showError("Failed to load project settings");
         onClose();
       });
-    listProjectFiles(projectId).then((l) => live && setListing(l)).catch(() => {});
-    loadConnectors().then((c) => live && setConnectors(c)).catch(() => {});
-    listSkills().then((s) => live && setSkills(s)).catch(() => {});
-    hasYouFolder().then((v) => live && setYouAvailable(v));
+    listProjectFiles(projectId)
+      .then((files) => {
+        if (live) setListing(files);
+      })
+      .catch(() => {});
+    loadConnectors()
+      .then((connectors) => {
+        if (live) setConnectors(connectors);
+      })
+      .catch(() => {});
+    listSkills()
+      .then((skills) => {
+        if (live) setSkills(skills);
+      })
+      .catch(() => {});
+    hasYouFolder().then((available) => {
+      if (live) setYouAvailable(available);
+    });
     return () => {
       live = false;
     };
@@ -72,6 +101,19 @@ export function ProjectSettingsHost({
     }
   };
 
+  const saveProject = async (name: string, goal: string) => {
+    if (!project) return;
+    setSaving(true);
+    try {
+      setProject(await updateProject(project.id, { name, goal }));
+      showSuccess("Project saved");
+    } catch {
+      showError("Couldn't save the project");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const copyYou = async () => {
     if (!project) return;
     setCopying(true);
@@ -86,7 +128,11 @@ export function ProjectSettingsHost({
     }
   };
 
-  const toggled = (ids: string[], id: string, on: boolean) => (on ? [...ids.filter((x) => x !== id), id] : ids.filter((x) => x !== id));
+  const toggled = (
+    ids: string[],
+    id: string,
+    on: boolean,
+  ) => (on ? [...ids.filter((x) => x !== id), id] : ids.filter((x) => x !== id));
   const openWorkspace = (tab: "connectors" | "skills") => {
     onClose();
     router.push(workspaceHref(tab));
@@ -105,19 +151,17 @@ export function ProjectSettingsHost({
       nameMax={NAME_MAX}
       goalMax={GOAL_MAX}
       saving={saving}
-      onSave={async (name, goal) => {
-        if (!project) return;
-        setSaving(true);
-        try {
-          setProject(await updateProject(project.id, { name, goal }));
-          showSuccess("Project saved");
-        } catch {
-          showError("Couldn't save the project");
-        } finally {
-          setSaving(false);
-        }
-      }}
-      storage={listing && { project: { used: listing.project.used, limit: listing.project.limit, files: listing.files.length, maxFiles: listing.maxFiles }, account: listing.account }}
+      onSave={saveProject}
+      storage={listing &&
+        {
+          project: {
+            used: listing.project.used,
+            limit: listing.project.limit,
+            files: listing.files.length,
+            maxFiles: listing.maxFiles,
+          },
+          account: listing.account,
+        }}
       memory={{
         on: settings?.memory ?? true,
         onToggle: (on) => saveSettings({ memory: on }),
@@ -136,7 +180,8 @@ export function ProjectSettingsHost({
         locked: isFree,
         items: connectors.map((c) => ({ id: c.id, name: c.name, host: host(c.url), logo: c.catalogId })),
         enabled: settings?.connectorIds ?? [],
-        onToggle: (id, on) => void saveSettings({ connectorIds: toggled(settings?.connectorIds ?? [], id, on) }),
+        onToggle: (id, on) =>
+          void saveSettings({ connectorIds: toggled(settings?.connectorIds ?? [], id, on) }),
         onOpenConnectors: () => openWorkspace("connectors"),
         onUpgrade: () => {
           onClose();

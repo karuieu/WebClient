@@ -1,15 +1,22 @@
 "use client";
 
-import { PLAN_NAMES, isPaidTier, planOf } from "@/lib/account/plan";
+import { isPaidTier, PLAN_NAMES, planOf } from "@/lib/account/plan";
 import { useContext, useMemo, useRef, useState } from "react";
 import { PRICING_URL } from "@/app/siteUrl";
 import { useRouter } from "next/navigation";
 import { createProject, uploadProjectFiles } from "@/lib/projects/projects";
 import { projectsChanged } from "@/lib/core/events";
-import { LIBRARY_LIMITS, fromDataTransfer, fromInput, prepareFiles, type PickedPath, type PreparedFile } from "@/lib/projects/projectFiles";
+import {
+  fromDataTransfer,
+  fromInput,
+  LIBRARY_LIMITS,
+  type PickedPath,
+  type PreparedFile,
+  prepareFiles,
+} from "@/lib/projects/projectFiles";
 import { useSession } from "@/components/SessionProvider";
 import { useToast } from "@/components/Toast";
-import { ProjectsView, type ProjectCardData } from "@/components/app/ProjectsView";
+import { type ProjectCardData, ProjectsView } from "@/components/app/ProjectsView";
 import { ProjectFormDialog, ProjectLimitDialog } from "@/components/app/ProjectDialogs";
 import type { ContextSelection } from "@/components/app/project/Library";
 import { LibraryContext } from "@/components/wired/useLibrary";
@@ -34,18 +41,30 @@ export default function ProjectsPage(): React.JSX.Element {
     () =>
       [...raw.projects]
         .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
-        .map<ProjectCardData>((p) => ({ id: p.id, name: p.name, goal: p.goal, starred: p.starred, updatedAt: p.updated_at })),
+        .map<ProjectCardData>((project) => ({
+          id: project.id,
+          name: project.name,
+          goal: project.goal,
+          starred: project.starred,
+          updatedAt: project.updated_at,
+        })),
     [raw.projects],
   );
 
-  const q = query.trim().toLowerCase();
-  const toSidebar = (p: ProjectCardData) => ({ id: p.id, name: p.name });
+  const normalizedQuery = query.trim().toLowerCase();
+  const toSidebar = (project: ProjectCardData) => ({ id: project.id, name: project.name });
 
   const choose = async (picked: PickedPath[]) => {
     try {
-      const ready = await prepareFiles(picked, (reading) => setSelection((s) => ({ ...s, reading: reading || undefined })));
+      const ready = await prepareFiles(
+        picked,
+        (reading) => setSelection((previous) => ({ ...previous, reading: reading || undefined })),
+      );
       for (const [id, files] of ready.files) prepared.current.set(id, files);
-      setSelection((s) => ({ items: [...s.items, ...ready.items], skipped: [...s.skipped, ...ready.skipped] }));
+      setSelection((previous) => ({
+        items: [...previous.items, ...ready.items],
+        skipped: [...previous.skipped, ...ready.skipped],
+      }));
     } catch {
       showError("Couldn't read those files");
     }
@@ -60,15 +79,17 @@ export default function ProjectsPage(): React.JSX.Element {
   return (
     <>
       <ProjectsView
-        projects={q ? cards.filter((p) => p.name.toLowerCase().includes(q)) : cards}
+        projects={normalizedQuery
+          ? cards.filter((project) => project.name.toLowerCase().includes(normalizedQuery))
+          : cards}
         loading={loading}
         query={query}
         onQueryChange={setQuery}
         onNew={openCreate}
         actions={{
-          onStar: (p) => actions?.onToggleStarProject(p.id),
-          onEdit: (p) => actions?.onEditProject(toSidebar(p)),
-          onDelete: (p) => actions?.onDeleteProject(toSidebar(p)),
+          onStar: (project) => actions?.onToggleStarProject(project.id),
+          onEdit: (project) => actions?.onEditProject(toSidebar(project)),
+          onDelete: (project) => actions?.onDeleteProject(toSidebar(project)),
         }}
       />
       <ProjectFormDialog
@@ -108,7 +129,12 @@ export default function ProjectsPage(): React.JSX.Element {
         }}
         context={{
           selection,
-          usage: { used: 0, files: 0, limit: LIBRARY_LIMITS[tier].bytes, maxFiles: LIBRARY_LIMITS[tier].files },
+          usage: {
+            used: 0,
+            files: 0,
+            limit: LIBRARY_LIMITS[tier].bytes,
+            maxFiles: LIBRARY_LIMITS[tier].files,
+          },
           plan: PLAN_NAMES[planOf(user?.tier)],
           onAddFiles: (files) => void choose(fromInput(files, false)),
           onAddFolder: (files) => void choose(fromInput(files, true)),
@@ -120,7 +146,11 @@ export default function ProjectsPage(): React.JSX.Element {
           onUpgrade: tier === "free" ? () => window.location.assign(PRICING_URL) : undefined,
         }}
       />
-      <ProjectLimitDialog open={dialog === "limit"} onClose={() => setDialog(null)} onUpgrade={() => window.location.assign(PRICING_URL)} />
+      <ProjectLimitDialog
+        open={dialog === "limit"}
+        onClose={() => setDialog(null)}
+        onUpgrade={() => window.location.assign(PRICING_URL)}
+      />
     </>
   );
 }

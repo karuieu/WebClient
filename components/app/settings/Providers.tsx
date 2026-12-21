@@ -20,21 +20,28 @@ type ProvidersSettingsProps = {
   onAutoSearch: (v: boolean) => void;
 };
 
-export function ProvidersSettings(p: ProvidersSettingsProps): React.JSX.Element {
+export function ProvidersSettings({
+  helper,
+  autoSearch,
+  onAutoSearch,
+}: ProvidersSettingsProps): React.JSX.Element {
   return (
     <>
       <section>
         <div className="relative mb-3 flex items-center gap-1 px-1">
           <h3 className="text-label text-fg/80">Helper model</h3>
           <InfoHint label="About the helper model" className="-my-3">
-            Only memory updates and conversation summaries use this provider. Your chat model keeps its own provider.
+            Only memory updates and conversation summaries use this provider. Your chat model keeps its own
+            provider.
           </InfoHint>
         </div>
         <div className="rounded-2xl border border-line bg-elevated p-5 pb-3">
-          <p className="text-[16px] font-medium tracking-[-0.015em]">{p.helper.name}</p>
-          <p className="mt-1 font-mono text-[11px] text-muted">{p.helper.model} · hardware verified in your browser</p>
+          <p className="text-[16px] font-medium tracking-[-0.015em]">{helper.name}</p>
+          <p className="mt-1 font-mono text-[11px] text-muted">
+            {helper.model} · hardware verified in your browser
+          </p>
           <div className="mt-3 flex gap-3">
-            {p.helper.links.map((link) => (
+            {helper.links.map((link) => (
               <a
                 key={link}
                 href={link}
@@ -55,11 +62,13 @@ export function ProvidersSettings(p: ProvidersSettingsProps): React.JSX.Element 
           label="Search the web automatically"
           description="New chats start with Search on. Only the query is sent, never your conversation."
           control={
-            <span className={cx(
-              "[&>button]:before:absolute [&>button]:before:-inset-y-[9px] [&>button]:before:inset-x-0 [&>button]:before:content-['']",
-              "[&>button[aria-checked=false]]:ring-muted [&>button[aria-checked=false]>span]:bg-muted",
-            )}>
-              <Switch checked={p.autoSearch} onChange={p.onAutoSearch} label="Search the web automatically" />
+            <span
+              className={cx(
+                "[&>button]:before:absolute [&>button]:before:-inset-y-[9px] [&>button]:before:inset-x-0 [&>button]:before:content-['']",
+                "[&>button[aria-checked=false]]:ring-muted [&>button[aria-checked=false]>span]:bg-muted",
+              )}
+            >
+              <Switch checked={autoSearch} onChange={onAutoSearch} label="Search the web automatically" />
             </span>
           }
         />

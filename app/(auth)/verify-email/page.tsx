@@ -37,10 +37,18 @@ export default function VerifyEmailPage(): React.JSX.Element {
   }, [token]);
 
   if (controls?.registration_enabled === false) {
-    return <StatusView state="error" title="Registrations are paused." text="Try again after registrations resume. This link expires after one hour." />;
+    return (
+      <StatusView
+        state="error"
+        title="Registrations are paused."
+        text="Try again after registrations resume. This link expires after one hour."
+      />
+    );
   }
-  if (status === "verifying") return <StatusView state="working" title="Confirming your email…" />;
-  if (status === "success")
+  if (status === "verifying") {
+    return <StatusView state="working" title="Confirming your email…" />;
+  }
+  if (status === "success") {
     return (
       <StatusView
         state="success"
@@ -49,6 +57,7 @@ export default function VerifyEmailPage(): React.JSX.Element {
         action={{ href: "/login", label: "Continue to sign in" }}
       />
     );
+  }
   return (
     <StatusView
       state="error"

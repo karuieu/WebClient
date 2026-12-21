@@ -44,23 +44,25 @@ type CardPhoto = { caption: string; image: CardImage };
 export type PageCardData = {
   title: string;
   description?: string;
-  /** Absent when the page has no image or it couldn't be loaded. */
   image?: CardImage;
-  /** An encyclopedia article shows its pictures and a one-line description instead of a summary, which the answer gives anyway. */
   photos?: CardPhoto[];
   exchange?: ExchangeData;
   weather?: WeatherData;
-  /** Who the data comes from, when the page's domain doesn't say it. */
   source?: string;
-  /** When the value holds, already formatted for the reader. */
   asOf?: string;
 };
 
 const bigFigure = "text-[30px] font-medium leading-tight tracking-[-0.03em] tabular-nums";
 
-/**
- * Every card has one shape, so cards of different kinds look alike in a chat.
- */
+interface CardFrameProps {
+  url: string;
+  card: PageCardData;
+  lead?: React.ReactNode;
+  aside?: React.ReactNode;
+  children?: React.ReactNode;
+  linkTitleOnly?: boolean;
+}
+
 function CardFrame({
   url,
   card,
@@ -68,50 +70,50 @@ function CardFrame({
   aside,
   children,
   linkTitleOnly = false,
-}: {
-  url: string;
-  card: PageCardData;
-  /** Shown left of the title and content, such as the weather now. */
-  lead?: React.ReactNode;
-  aside?: React.ReactNode;
-  children?: React.ReactNode;
-  /** For an aside with its own buttons, which can't sit inside a link. */
-  linkTitleOnly?: boolean;
-}) {
+}: CardFrameProps) {
   const titleClass = "block truncate text-[14.5px] font-medium tracking-[-0.01em]";
+  const title = linkTitleOnly ? (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cx(
+        titleClass,
+        "underline decoration-transparent underline-offset-[3px] transition-colors duration-150 hover:decoration-line-strong",
+      )}
+    >
+      {card.title}
+    </a>
+  ) : (
+    <span className={titleClass}>{card.title}</span>
+  );
+  const source = [card.source ?? domainOf(url), card.asOf].filter(Boolean).join(" · ");
   const content = (
     <>
-      {/* As tall as the weather's day strip, the tallest content, so every kind of card has one height. */}
       <span className="flex min-h-[4.375rem] flex-wrap items-center justify-between gap-x-8 gap-y-4">
         <span className="flex min-w-0 flex-1 basis-56 items-center gap-4">
           {lead}
           <span className="min-w-0">
-            {linkTitleOnly ? (
-              <a
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={cx(titleClass, "underline decoration-transparent underline-offset-[3px] transition-colors duration-150 hover:decoration-line-strong")}
-              >
-                {card.title}
-              </a>
-            ) : (
-              <span className={titleClass}>{card.title}</span>
-            )}
+            {title}
             {children}
           </span>
         </span>
         {aside}
       </span>
       <span className="block truncate font-mono text-[11.5px] text-muted">
-        {[card.source ?? domainOf(url), card.asOf].filter(Boolean).join(" · ")}
+        {source}
       </span>
     </>
   );
   const frame = "flex flex-col justify-between gap-3 rounded-2xl border border-line bg-elevated p-4";
   if (linkTitleOnly) return <div className={frame}>{content}</div>;
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" className={cx(frame, "transition-colors duration-150 hover:border-line-strong")}>
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cx(frame, "transition-colors duration-150 hover:border-line-strong")}
+    >
       {content}
     </a>
   );
@@ -123,7 +125,10 @@ function WeatherDays({ days }: { days: WeatherDay[] }) {
       {days.map((day) => {
         const DayIcon = ICONS[day.icon];
         return (
-          <span key={day.label} className="flex w-14 flex-col items-center gap-1.5 border-l border-line first:border-l-0">
+          <span
+            key={day.label}
+            className="flex w-14 flex-col items-center gap-1.5 border-l border-line first:border-l-0"
+          >
             <span className="font-mono text-[11.5px] text-muted">{day.label}</span>
             <DayIcon className="size-5 text-fg" />
             <span className="text-[13.5px] font-medium tabular-nums">
@@ -151,8 +156,10 @@ function Rates({ rates }: { rates: string[] }) {
 
 function PageImage({ image }: { image: NonNullable<PageCardData["image"]> }) {
   return (
-    <span aria-hidden="true" className="relative size-16 shrink-0 overflow-hidden rounded-lg border border-line bg-surface">
-      {/* A blob: URL of an image the enclave fetched; there is nothing for Next to optimize. */}
+    <span
+      aria-hidden="true"
+      className="relative size-16 shrink-0 overflow-hidden rounded-lg border border-line bg-surface"
+    >
       {image.state === "shown" && <Image src={image.src} alt="" fill unoptimized className="object-cover" />}
     </span>
   );
@@ -160,13 +167,22 @@ function PageImage({ image }: { image: NonNullable<PageCardData["image"]> }) {
 
 function Photos({ photos }: { photos: CardPhoto[] }) {
   const [open, setOpen] = React.useState<number | null>(null);
-  const viewable: ViewerAttachment[] = photos.flatMap(({ caption, image }) => (image.state === "shown" ? [{ kind: "image" as const, name: caption, src: image.src }] : []));
+  const viewable: ViewerAttachment[] = photos.flatMap(({ caption, image }) => {
+    return image.state === "shown" ? [{ kind: "image" as const, name: caption, src: image.src }] : [];
+  });
   let shown = 0;
   return (
-    // Four pictures are wider than a phone's card, so the row scrolls there.
     <span className="-m-1 flex max-w-full gap-2 overflow-x-auto p-1 [scrollbar-width:none]">
       {photos.map(({ caption, image }, i) => {
-        if (image.state !== "shown") return <span key={i} aria-hidden="true" className="size-[4.375rem] shrink-0 rounded-lg border border-line bg-surface" />;
+        if (image.state !== "shown") {
+          return (
+            <span
+              key={i}
+              aria-hidden="true"
+              className="size-[4.375rem] shrink-0 rounded-lg border border-line bg-surface"
+            />
+          );
+        }
         const index = shown++;
         return (
           <button
@@ -181,7 +197,12 @@ function Photos({ photos }: { photos: CardPhoto[] }) {
           </button>
         );
       })}
-      <AttachmentViewer attachments={viewable} index={open} onIndexChange={setOpen} onClose={() => setOpen(null)} />
+      <AttachmentViewer
+        attachments={viewable}
+        index={open}
+        onIndexChange={setOpen}
+        onClose={() => setOpen(null)}
+      />
     </span>
   );
 }
@@ -191,14 +212,21 @@ export function PageCard({ url, card }: { url: string; card: PageCardData }): Re
   if (photos?.length) {
     return (
       <CardFrame url={url} card={card} aside={<Photos photos={photos} />} linkTitleOnly>
-        {card.description && <span className="mt-0.5 block truncate text-[13.5px] text-muted">{card.description}</span>}
+        {card.description && (
+          <span className="mt-0.5 block truncate text-[13.5px] text-muted">{card.description}</span>
+        )}
       </CardFrame>
     );
   }
   if (weather) {
     const Now = ICONS[weather.icon];
     return (
-      <CardFrame url={url} card={card} lead={<Now className="size-11 text-fg" />} aside={<WeatherDays days={weather.days} />}>
+      <CardFrame
+        url={url}
+        card={card}
+        lead={<Now className="size-11 text-fg" />}
+        aside={<WeatherDays days={weather.days} />}
+      >
         <span className="flex items-baseline gap-2.5">
           <span className={bigFigure}>{weather.temperature}</span>
           <span className="text-[13.5px] text-muted">{weather.condition}</span>
@@ -218,7 +246,9 @@ export function PageCard({ url, card }: { url: string; card: PageCardData }): Re
   }
   return (
     <CardFrame url={url} card={card} aside={image && <PageImage image={image} />}>
-      {card.description && <span className="mt-1 line-clamp-2 text-[13.5px] leading-relaxed text-muted">{card.description}</span>}
+      {card.description && (
+        <span className="mt-1 line-clamp-2 text-[13.5px] leading-relaxed text-muted">{card.description}</span>
+      )}
     </CardFrame>
   );
 }

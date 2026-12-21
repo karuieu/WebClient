@@ -13,7 +13,6 @@ const BATS = [
   { top: "18%", width: "w-5", delay: 0.28, rise: -64 },
 ];
 
-// A few bats dart across once each time incognito is switched on, too fast and soft to make out. The caller leaves them out for reduced motion.
 export function HalloweenBats(): React.JSX.Element {
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">

@@ -4,7 +4,15 @@ import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Button } from "@/components/kit/Button";
 import { Switch } from "@/components/kit/Controls";
-import { ChevronDown, ChevronLeft, ChevronRight, MessageSquare, Pencil, Plus, Trash } from "@/components/kit/icons";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  MessageSquare,
+  Pencil,
+  Plus,
+  Trash,
+} from "@/components/kit/icons";
 import { Menu } from "@/components/kit/Menu";
 import { Segmented } from "@/components/kit/Segmented";
 import { cx } from "@/lib/ui/cx";
@@ -14,7 +22,6 @@ import { Group, LIST_FRAME } from "@/components/app/settings/Layout";
 export type SkillItem = { id: string; name: string; description: string; content: string; enabled: boolean };
 export type SkillFields = Pick<SkillItem, "name" | "description" | "content">;
 type SkillLimits = { skills: number; name: number; description: number; content: number };
-/** Karui's own skills: "always" ones are part of how Karui answers and can't be removed. */
 type KaruiSkillItem = {
   id: string;
   name: string;
@@ -38,10 +45,11 @@ type SkillsSettingsProps = {
 
 const NEW_SKILL: SkillFields = { name: "", description: "", content: "" };
 const spring = { type: "spring", bounce: 0, duration: 0.35 } as const;
-const field =
-  "w-full rounded-xl border border-line-strong bg-bg px-3 text-[14px] outline-none transition-[border-color] duration-150 placeholder:text-subtle focus:border-fg/40";
+const field = "w-full rounded-xl border border-line-strong bg-bg px-3 text-[14px] outline-none transition-[border-color] duration-150 placeholder:text-subtle focus:border-fg/40";
 
-function Label({ htmlFor, children, aside }: { htmlFor: string; children: React.ReactNode; aside?: React.ReactNode }) {
+type LabelProps = { htmlFor: string; children: React.ReactNode; aside?: React.ReactNode };
+
+function Label({ htmlFor, children, aside }: LabelProps) {
   return (
     <div className="mb-1.5 flex items-baseline justify-between gap-3 px-1">
       <label htmlFor={htmlFor} className="text-[12.5px] font-medium text-muted">
@@ -69,10 +77,14 @@ function SkillEditor({
 }) {
   const id = React.useId();
   const [draft, setDraft] = React.useState(skill);
-  const dirty = draft.name !== skill.name || draft.description !== skill.description || draft.content !== skill.content;
+
+  const dirty =
+    draft.name !== skill.name ||
+    draft.description !== skill.description ||
+    draft.content !== skill.content;
   const nameTaken = isNameTaken(draft.name);
   const complete = !!(draft.name.trim() && draft.description.trim() && draft.content.trim());
-  const set = (patch: Partial<SkillFields>) => setDraft((d) => ({ ...d, ...patch }));
+  const update = (patch: Partial<SkillFields>) => setDraft((prev) => ({ ...prev, ...patch }));
 
   return (
     <div className="flex flex-col gap-4 bg-surface p-4">
@@ -87,7 +99,7 @@ function SkillEditor({
           placeholder="Weekly update"
           aria-invalid={nameTaken || undefined}
           aria-describedby={nameTaken ? `${id}-taken` : undefined}
-          onChange={(e) => set({ name: e.target.value })}
+          onChange={(e) => update({ name: e.target.value })}
           className={cx(field, "h-10 font-medium", nameTaken && "border-danger focus:border-danger")}
         />
         {nameTaken && (
@@ -104,7 +116,7 @@ function SkillEditor({
           value={draft.description}
           maxLength={limits.description}
           placeholder="When I ask for my weekly update to the team"
-          onChange={(e) => set({ description: e.target.value })}
+          onChange={(e) => update({ description: e.target.value })}
           className={cx(field, "h-10")}
         />
       </div>
@@ -126,8 +138,11 @@ function SkillEditor({
           value={draft.content}
           maxLength={limits.content}
           placeholder="Brief it like a colleague: the steps, the format, what to leave out."
-          onChange={(e) => set({ content: e.target.value })}
-          className={cx(field, "resize-y py-2.5 font-mono text-[12.5px] leading-relaxed placeholder:font-sans")}
+          onChange={(e) => update({ content: e.target.value })}
+          className={cx(
+            field,
+            "resize-y py-2.5 font-mono text-[12.5px] leading-relaxed placeholder:font-sans",
+          )}
         />
       </div>
       <div className="flex items-center justify-between gap-2">
@@ -150,7 +165,11 @@ function SkillEditor({
           <Button
             disabled={!dirty || !complete || nameTaken}
             onClick={() => {
-              onSave({ name: draft.name.trim(), description: draft.description.trim(), content: draft.content.trim() });
+              onSave({
+                name: draft.name.trim(),
+                description: draft.description.trim(),
+                content: draft.content.trim(),
+              });
               onClose();
             }}
           >
@@ -168,13 +187,22 @@ const OPEN_ROW = "min-w-0 flex-1 cursor-pointer py-3 pl-4 text-left";
 function RowText({ name, meta, dim }: { name: string; meta: string; dim?: boolean }) {
   return (
     <>
-      <span className={cx("block truncate text-[15px] tracking-[-0.01em] transition-colors duration-150", dim && "text-muted")}>{name}</span>
+      <span
+        className={cx(
+          "block truncate text-[15px] tracking-[-0.01em] transition-colors duration-150",
+          dim && "text-muted",
+        )}
+      >
+        {name}
+      </span>
       <span className="mt-1 block truncate text-[13px] text-muted">{meta}</span>
     </>
   );
 }
 
-function SkillRow({ skill, onOpen, onToggle }: { skill: SkillItem; onOpen: () => void; onToggle: (on: boolean) => void }) {
+type SkillRowProps = { skill: SkillItem; onOpen: () => void; onToggle: (on: boolean) => void };
+
+function SkillRow({ skill, onOpen, onToggle }: SkillRowProps) {
   return (
     <div className={ROW}>
       <button type="button" onClick={onOpen} className={OPEN_ROW}>
@@ -190,7 +218,9 @@ function karuiStatus(skill: KaruiSkillItem): string {
   return skill.installed ? "Added" : "";
 }
 
-function KaruiSkillRow({ skill, onOpen, showStatus }: { skill: KaruiSkillItem; onOpen: () => void; showStatus?: boolean }) {
+type KaruiSkillRowProps = { skill: KaruiSkillItem; onOpen: () => void; showStatus?: boolean };
+
+function KaruiSkillRow({ skill, onOpen, showStatus }: KaruiSkillRowProps) {
   const status = showStatus ? karuiStatus(skill) : "";
   return (
     <div className={ROW}>
@@ -230,7 +260,9 @@ function DetailHeader({ name, meta, actions }: { name: string; meta: string; act
   );
 }
 
-function SkillBody({ description, content, footer }: { description: string; content: string; footer?: string }) {
+type SkillBodyProps = { description: string; content: string; footer?: string };
+
+function SkillBody({ description, content, footer }: SkillBodyProps) {
   return (
     <>
       <Group title="When Karui uses it" className="mt-9">
@@ -243,24 +275,27 @@ function SkillBody({ description, content, footer }: { description: string; cont
   );
 }
 
-function KaruiSkillDetail({ skill, onInstall }: { skill: KaruiSkillItem; onInstall: (installed: boolean) => void }) {
+type KaruiSkillDetailProps = { skill: KaruiSkillItem; onInstall: (installed: boolean) => void };
+
+function KaruiSkillDetail({ skill, onInstall }: KaruiSkillDetailProps) {
   const always = skill.install === "always";
+  let actions: React.ReactNode = null;
+  if (!skill.installed) {
+    actions = <Button onClick={() => onInstall(true)}>Add</Button>;
+  } else if (!always) {
+    actions = (
+      <Button variant="secondary" onClick={() => onInstall(false)}>
+        Remove
+      </Button>
+    );
+  }
+
   return (
     <>
       <DetailHeader
         name={skill.name}
         meta={!always && skill.installed ? "from Karui · Added" : "from Karui"}
-        actions={
-          !skill.installed ? (
-            <Button onClick={() => onInstall(true)}>Add</Button>
-          ) : (
-            !always && (
-              <Button variant="secondary" onClick={() => onInstall(false)}>
-                Remove
-              </Button>
-            )
-          )
-        }
+        actions={actions}
       />
       <SkillBody
         description={skill.description}
@@ -290,7 +325,14 @@ function UserSkillDetail({
   if (editing) {
     return (
       <div className="mt-5 overflow-hidden rounded-2xl border border-line-strong">
-        <SkillEditor skill={skill} limits={limits} isNameTaken={isNameTaken} onSave={onUpdate} onDelete={onDelete} onClose={() => setEditing(false)} />
+        <SkillEditor
+          skill={skill}
+          limits={limits}
+          isNameTaken={isNameTaken}
+          onSave={onUpdate}
+          onDelete={onDelete}
+          onClose={() => setEditing(false)}
+        />
       </div>
     );
   }
@@ -330,25 +372,47 @@ function Skeleton() {
 type Entry = { kind: "user"; skill: SkillItem } | { kind: "karui"; skill: KaruiSkillItem };
 type View = "yours" | "discover";
 
-export function SkillsSettings({ skills, karuiSkills, limits, onCreate, onUpdate, onToggle, onDelete, onInstall, onCreateWithKarui }: SkillsSettingsProps): React.JSX.Element {
+export function SkillsSettings({
+  skills,
+  karuiSkills,
+  limits,
+  onCreate,
+  onUpdate,
+  onToggle,
+  onDelete,
+  onInstall,
+  onCreateWithKarui,
+}: SkillsSettingsProps): React.JSX.Element {
   const reduce = useReducedMotion();
   const [view, setView] = React.useState<View>("yours");
   const [openId, setOpenId] = React.useState<string | null>(null);
-  const atLimit = (skills?.length ?? 0) >= limits.skills;
-  // From 80% of the limit the count shows above the list, where it's seen without scrolling.
-  const nearLimit = (skills?.length ?? 0) >= limits.skills * 0.8;
+
+  const count = skills?.length ?? 0;
+  const atLimit = count >= limits.skills;
+  const nearLimit = count >= limits.skills * 0.8;
   const yours = skills && karuiSkills ? entries(skills, karuiSkills) : [];
-  const nameTakenBy = (exceptId: string | null) => (name: string) =>
-    !!name.trim() && !!skills?.some((s) => s.id !== exceptId && s.name.trim().toLowerCase() === name.trim().toLowerCase());
-  const openUser = skills?.find((s) => s.id === openId);
-  const openKarui = karuiSkills?.find((s) => s.id === openId);
+  const nameTakenBy = (exceptId: string | null) => (name: string) => {
+    const trimmed = name.trim().toLowerCase();
+    return (
+      !!trimmed &&
+      !!skills?.some((skill) => skill.id !== exceptId && skill.name.trim().toLowerCase() === trimmed)
+    );
+  };
+  const openUser = skills?.find((skill) => skill.id === openId);
+  const openKarui = karuiSkills?.find((skill) => skill.id === openId);
   const close = () => setOpenId(null);
 
   const page = (): React.ReactNode => {
     if (openId === "new") {
       return (
         <div className="mt-5 overflow-hidden rounded-2xl border border-line-strong">
-          <SkillEditor skill={NEW_SKILL} limits={limits} isNameTaken={nameTakenBy(null)} onSave={onCreate} onClose={close} />
+          <SkillEditor
+            skill={NEW_SKILL}
+            limits={limits}
+            isNameTaken={nameTakenBy(null)}
+            onSave={onCreate}
+            onClose={close}
+          />
         </div>
       );
     }
@@ -367,24 +431,33 @@ export function SkillsSettings({ skills, karuiSkills, limits, onCreate, onUpdate
         />
       );
     }
-    if (openKarui) return <KaruiSkillDetail skill={openKarui} onInstall={(on) => onInstall(openKarui.id, on)} />;
+    if (openKarui) {
+      return (
+        <KaruiSkillDetail
+          skill={openKarui}
+          onInstall={(on) => onInstall(openKarui.id, on)}
+        />
+      );
+    }
     return null;
   };
 
   const list = (): React.ReactNode => {
     if (view === "discover") {
       if (karuiSkills === null) return <Skeleton />;
+
       return (
         <ul className={LIST_FRAME}>
-          {karuiSkills.map((s) => (
-            <li key={s.id}>
-              <KaruiSkillRow skill={s} showStatus onOpen={() => setOpenId(s.id)} />
+          {karuiSkills.map((skill) => (
+            <li key={skill.id}>
+              <KaruiSkillRow skill={skill} showStatus onOpen={() => setOpenId(skill.id)} />
             </li>
           ))}
         </ul>
       );
     }
     if (skills === null || karuiSkills === null) return <Skeleton />;
+
     return (
       <>
         {nearLimit && (
@@ -396,12 +469,16 @@ export function SkillsSettings({ skills, karuiSkills, limits, onCreate, onUpdate
           <p className="px-4 py-6 text-[15px] text-muted">No skills yet.</p>
         ) : (
           <ul className={LIST_FRAME}>
-            {yours.map((e) => (
-              <li key={e.skill.id}>
-                {e.kind === "karui" ? (
-                  <KaruiSkillRow skill={e.skill} onOpen={() => setOpenId(e.skill.id)} />
+            {yours.map((entry) => (
+              <li key={entry.skill.id}>
+                {entry.kind === "karui" ? (
+                  <KaruiSkillRow skill={entry.skill} onOpen={() => setOpenId(entry.skill.id)} />
                 ) : (
-                  <SkillRow skill={e.skill} onOpen={() => setOpenId(e.skill.id)} onToggle={(on) => onToggle(e.skill.id, on)} />
+                  <SkillRow
+                    skill={entry.skill}
+                    onOpen={() => setOpenId(entry.skill.id)}
+                    onToggle={(on) => onToggle(entry.skill.id, on)}
+                  />
                 )}
               </li>
             ))}
@@ -424,8 +501,8 @@ export function SkillsSettings({ skills, karuiSkills, limits, onCreate, onUpdate
             { value: "discover", label: "Discover" },
           ]}
           value={view}
-          onChange={(v) => {
-            setView(v);
+          onChange={(nextView) => {
+            setView(nextView);
             close();
           }}
         />
@@ -433,7 +510,11 @@ export function SkillsSettings({ skills, karuiSkills, limits, onCreate, onUpdate
           label="New skill"
           sheetTitle="New skill"
           items={[
-            { label: "Create with Karui", icon: <MessageSquare className="size-3.5" />, onSelect: onCreateWithKarui },
+            {
+              label: "Create with Karui",
+              icon: <MessageSquare className="size-3.5" />,
+              onSelect: onCreateWithKarui,
+            },
             {
               label: "Write it yourself",
               icon: <Pencil className="size-3.5" />,
@@ -445,10 +526,19 @@ export function SkillsSettings({ skills, karuiSkills, limits, onCreate, onUpdate
           ]}
         >
           {({ open, triggerProps }) => (
-            <Button {...triggerProps} disabled={skills === null || atLimit || openId === "new"} className={PAGE_ACTION}>
+            <Button
+              {...triggerProps}
+              disabled={skills === null || atLimit || openId === "new"}
+              className={PAGE_ACTION}
+            >
               <Plus className="size-3.5" />
               New
-              <ChevronDown className={cx("size-3.5 transition-transform duration-200 ease-out-soft", open && "rotate-180")} />
+              <ChevronDown
+                className={cx(
+                  "size-3.5 transition-transform duration-200 ease-out-soft",
+                  open && "rotate-180",
+                )}
+              />
             </Button>
           )}
         </Menu>
@@ -464,7 +554,10 @@ export function SkillsSettings({ skills, karuiSkills, limits, onCreate, onUpdate
         >
           {detail ? (
             <>
-              <BackButton label={openId === "new" ? "Yours" : view === "yours" ? "Yours" : "Discover"} onBack={close} />
+              <BackButton
+                label={openId === "new" || view === "yours" ? "Yours" : "Discover"}
+                onBack={close}
+              />
               {detail}
             </>
           ) : (
@@ -477,9 +570,12 @@ export function SkillsSettings({ skills, karuiSkills, limits, onCreate, onUpdate
 }
 
 function entries(skills: SkillItem[], karuiSkills: KaruiSkillItem[]): Entry[] {
+  const installedKarui = karuiSkills
+    .filter((skill) => skill.installed)
+    .map((skill) => ({ kind: "karui" as const, skill }));
   const all: Entry[] = [
     ...skills.map((skill) => ({ kind: "user" as const, skill })),
-    ...karuiSkills.filter((s) => s.installed).map((skill) => ({ kind: "karui" as const, skill })),
+    ...installedKarui,
   ];
   return all.sort((a, b) => a.skill.name.localeCompare(b.skill.name));
 }

@@ -11,15 +11,25 @@ export type ComposerEdit = { start: number; end: number; insert: string; caretAt
 
 export function composerLanguage(opening: string, code: string): string | undefined {
   const explicit = /^`{3,}[ \t]*([^\s`]+)/.exec(opening)?.[1];
-  return explicit ? knownCodeLanguage(explicit) ?? explicit : detectCodeLanguage(code);
+  if (!explicit) return detectCodeLanguage(code);
+  return knownCodeLanguage(explicit) ?? explicit;
 }
 
-export function composerLanguageEdit(text: string, block: ComposerCodeBlock, at: number): ComposerEdit | undefined {
+export function composerLanguageEdit(
+  text: string,
+  block: ComposerCodeBlock,
+  at: number,
+): ComposerEdit | undefined {
   if (at !== block.bodyEnd) return;
   const openingEnd = block.bodyStart - 1;
   const language = text.slice(block.bodyStart, block.bodyEnd);
   if (!knownCodeLanguage(language) || !/^`{3,}$/.test(text.slice(block.start, openingEnd))) return;
-  return { start: openingEnd, end: block.bodyEnd, insert: language + "\n", caretAt: openingEnd + language.length + 1 };
+  return {
+    start: openingEnd,
+    end: block.bodyEnd,
+    insert: language + "\n",
+    caretAt: openingEnd + language.length + 1,
+  };
 }
 
 export function composerCodeExit(text: string, block: ComposerCodeBlock, down: boolean): ComposerEdit {
@@ -35,13 +45,20 @@ export function composerCodeExit(text: string, block: ComposerCodeBlock, down: b
   const fence = /^`{3,}/.exec(text.slice(block.start, block.bodyStart))?.[0] ?? "```";
   const closing = block.bodyEnd === block.end ? "\n" + fence : "";
   const separator = after === "\n" || after.startsWith("\n\n") ? "" : "\n";
-  return { start: block.end, end: block.end, insert: closing + separator, caretAt: block.end + closing.length + 1 };
+  return {
+    start: block.end,
+    end: block.end,
+    insert: closing + separator,
+    caretAt: block.end + closing.length + 1,
+  };
 }
 
 export function composerCodeBlocks(text: string): ComposerCodeBlock[] {
   const blocks: ComposerCodeBlock[] = [];
   let opening: { start: number; bodyStart: number; fenceLength: number } | undefined;
-  for (const { index, 0: line, 1: fence, 2: info } of text.matchAll(/^(`{3,})([^\n`]*)$/gm)) {
+  for (const match of text.matchAll(/^(`{3,})([^\n`]*)$/gm)) {
+    const [line, fence, info] = match;
+    const index = match.index;
     const end = index + line.length;
     if (opening) {
       if (fence.length < opening.fenceLength || info.trim()) continue;

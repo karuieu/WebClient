@@ -18,7 +18,13 @@ type DangerSettingsProps = {
   onRequestAccountDeletion: (password: string) => void;
 };
 
-function Card({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
+type CardProps = {
+  title: string;
+  children: React.ReactNode;
+  className?: string;
+};
+
+function Card({ title, children, className }: CardProps) {
   return (
     <section className={cx("rounded-2xl border border-danger/35 p-5", className)}>
       <h3 className="text-[15px] font-medium tracking-[-0.01em]">{title}</h3>
@@ -37,7 +43,8 @@ export function DangerSettings(p: DangerSettingsProps): React.JSX.Element {
     <>
       <Card title="Delete all data">
         <p className="mt-1.5 max-w-[34rem] text-pretty text-[13.5px] leading-relaxed text-muted">
-          Removes every chat, project, memory file, your custom instructions and your name. Your account and plan stay, empty. This can&apos;t be undone.
+          Removes every chat, project, memory file, your custom instructions and your name. Your account and
+          plan stay, empty. This can&apos;t be undone.
         </p>
         <form
           className="mt-5 grid gap-4 sm:grid-cols-2"
@@ -75,7 +82,8 @@ export function DangerSettings(p: DangerSettingsProps): React.JSX.Element {
 
       <Card title="Delete account" className="mt-4">
         <p className="mt-1.5 max-w-[34rem] text-pretty text-[13.5px] leading-relaxed text-muted">
-          Deletes your account and everything in it, and ends a paid plan right away. We&apos;ll email you a link; nothing happens until you confirm on the page it opens.
+          Deletes your account and everything in it, and ends a paid plan right away. We&apos;ll email you a
+          link; nothing happens until you confirm on the page it opens.
         </p>
         {p.accountRequested ? (
           <p className="mt-5 flex items-center gap-2.5 rounded-xl bg-surface px-4 py-3 text-[13.5px]">
@@ -100,7 +108,13 @@ export function DangerSettings(p: DangerSettingsProps): React.JSX.Element {
               error={p.accountError}
               className="flex-1"
             />
-            <Button type="submit" variant="secondary" disabled={!accountPassword} loading={p.requestingAccount} className="sm:mt-7">
+            <Button
+              type="submit"
+              variant="secondary"
+              disabled={!accountPassword}
+              loading={p.requestingAccount}
+              className="sm:mt-7"
+            >
               Email me a link
             </Button>
           </form>

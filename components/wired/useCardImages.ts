@@ -1,18 +1,18 @@
-import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import { type Dispatch, type SetStateAction, useEffect, useRef } from "react";
 import { fetchCardImage } from "@/lib/chat/cardImages";
 import type { CardImages } from "@/components/wired/messageView";
 
-/**
- * Fetches, once and through the enclave, each card image the shown messages name. The images live in the chat's
- * state because toViewData both uses them and names the addresses. The blob: URLs are freed when the chat closes.
- */
-export function useCardImageLoader(addresses: string[], setImages: Dispatch<SetStateAction<CardImages>>): void {
+export function useCardImageLoader(
+  addresses: string[],
+  setImages: Dispatch<SetStateAction<CardImages>>,
+): void {
   const started = useRef(new Set<string>());
   const blobs = useRef<string[]>([]);
   const wanted = [...new Set(addresses)].join("\n");
 
   useEffect(() => {
-    for (const address of wanted ? wanted.split("\n") : []) {
+    const uniqueAddresses = wanted ? wanted.split("\n") : [];
+    for (const address of uniqueAddresses) {
       if (started.current.has(address)) continue;
       started.current.add(address);
       fetchCardImage(address).then(

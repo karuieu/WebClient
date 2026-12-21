@@ -1,7 +1,7 @@
-const RELAY_ORIGIN = new URL(
+const RELAY_URL =
   process.env.NEXT_PUBLIC_MCP_SANDBOX_ORIGIN ||
-    (process.env.NODE_ENV === "production" ? "https://mcp.karui.eu" : "http://127.0.0.1:3000")
-).origin;
+  (process.env.NODE_ENV === "production" ? "https://mcp.karui.eu" : "http://127.0.0.1:3000");
+const RELAY_ORIGIN = new URL(RELAY_URL).origin;
 
 const LOAD_TIMEOUT_MS = 15000;
 
@@ -12,14 +12,21 @@ export type RelayRequest = {
   body?: string;
 };
 
-export type RelayResponse = { status: number; contentType: string; sessionId: string; wwwAuthenticate: string; body: string };
+export type RelayResponse = {
+  status: number;
+  contentType: string;
+  sessionId: string;
+  wwwAuthenticate: string;
+  body: string;
+};
 
 type RelayReply = (RelayResponse & { id: string }) | { id: string; error: string };
 
 const pending = new Map<string, (reply: RelayReply) => void>();
 let portPromise: Promise<MessagePort> | null = null;
 
-// Connector traffic goes through a hidden frame on a separate origin, so the app's strict CSP still blocks an injected script from sending decrypted chats out.
+// Connector traffic goes through a hidden frame on a separate origin, so the app's strict CSP still blocks an
+// injected script from sending decrypted chats out.
 function openRelay(): Promise<MessagePort> {
   return new Promise((resolve, reject) => {
     const frame = document.createElement("iframe");

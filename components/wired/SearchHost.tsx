@@ -6,11 +6,11 @@ import type { Chat } from "@/lib/chat/chat";
 import type { Project } from "@/lib/projects/projects";
 import { getSearchIndexState, subscribeSearchIndex, syncSearchIndex } from "@/lib/search/searchIndex";
 import { setPendingFocus } from "@/lib/search/searchFocus";
-import { fold, marked, matchesAll, searchTerms, snippet, type MarkedText } from "@/lib/search/searchText";
+import { fold, marked, type MarkedText, matchesAll, searchTerms, snippet } from "@/lib/search/searchText";
 import {
-  SearchPalette,
   type SearchChatHit,
   type SearchMessageGroup,
+  SearchPalette,
   type SearchProjectHit,
   type SearchTarget,
 } from "@/components/app/SearchPalette";
@@ -20,7 +20,14 @@ const MAX_TITLE_HITS = 20;
 
 const chatHref = (c: Chat): string => (c.project_id ? `/projects/${c.project_id}/${c.id}` : `/chat/${c.id}`);
 
-export function SearchHost({ open, onClose, chats, projects }: { open: boolean; onClose: () => void; chats: Chat[]; projects: Project[] }): React.JSX.Element {
+type SearchHostProps = {
+  open: boolean;
+  onClose: () => void;
+  chats: Chat[];
+  projects: Project[];
+};
+
+export function SearchHost({ open, onClose, chats, projects }: SearchHostProps): React.JSX.Element {
   const router = useRouter();
   const [query, setQuery] = React.useState("");
   const terms = searchTerms(React.useDeferredValue(query));

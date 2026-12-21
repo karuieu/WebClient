@@ -1,16 +1,27 @@
 import { base64ToUint8Array } from "@/lib/account/crypto";
-import { TAG, bitString, children, context, expectTag, oid, parseDer, smallInteger, text, time, unsignedInteger, type DerNode } from "@/lib/enclave/der";
+import {
+  bitString,
+  children,
+  context,
+  type DerNode,
+  expectTag,
+  oid,
+  parseDer,
+  smallInteger,
+  TAG,
+  text,
+  time,
+  unsignedInteger,
+} from "@/lib/enclave/der";
 
-// The app encrypts only to a key that the measured, published enclave code holds, so it checks the evidence first.
-// Our own server relays the evidence and cannot forge it: AMD's chip signs the report, AMD's keys certify the chip,
-// and the roots are in the caller's policy.
-//
-// The checks are the ones the enclave repo's Go verifier makes (internal/attest, on Google's go-sev-guest). Both are
-// held to the same vectors (internal/attest/testdata/vectors.json), so the two cannot come to disagree.
+// The app encrypts only to a key that the measured, published enclave code holds, so it checks the evidence
+// first. Our own server relays the evidence and cannot forge it: AMD's chip signs the report, AMD's keys
+// certify the chip, and the roots are in the caller's policy.
+// The checks are the ones the enclave repo's Go verifier makes (internal/attest, on Google's go-sev-guest),
+// held to the same vectors so the two cannot disagree.
 export type Evidence = { platform: string; document: string };
 
 export type AmdRoots = {
-  // AMD's root and intermediate certificates (DER) for one processor generation.
   ark: Uint8Array<ArrayBuffer>;
   ask: Uint8Array<ArrayBuffer>;
   // The oldest firmware accepted: the eight bytes of a TCB version, bootloader first, microcode last.
@@ -20,7 +31,6 @@ export type AmdRoots = {
 export type AttestationPolicy = {
   nonce: Uint8Array;
   measurements: Uint8Array[];
-  // By processor generation ("Milan"). A generation without an entry is refused.
   roots: Record<string, AmdRoots>;
   // AMD's revocation list for the generation (DER). AMD signs it, so whoever relays it cannot forge it.
   revocationList: (generation: string) => Promise<Uint8Array<ArrayBuffer>>;
@@ -53,7 +63,6 @@ const OID = {
   amdChipId: "1.3.6.1.4.1.3704.1.4",
 } as const;
 
-// Every AMD certificate names AMD the same way.
 const AMD_NAME: Record<string, string> = {
   "2.5.4.6": "US",
   "2.5.4.7": "Santa Clara",
@@ -103,7 +112,9 @@ function parseCertificate(der: Uint8Array<ArrayBuffer>): Certificate {
   const fields = children(body);
   if (fields[0]?.tag !== context(0)) fail("a certificate has no version");
   const [version, serial, innerAlgorithm, issuer, validity, subject, publicKey] = fields;
-  if (!sameBytes(innerAlgorithm.raw, signatureAlgorithm.raw)) fail("a certificate names two signature algorithms");
+  if (!sameBytes(innerAlgorithm.raw, signatureAlgorithm.raw)) {
+    fail("a certificate names two signature algorithms");
+  }
   const [notBefore, notAfter] = children(validity);
   return {
     signed: body.raw,
@@ -148,22 +159,45 @@ function pssSaltLength(algorithm: DerNode): number {
   const [name, parameters] = children(algorithm);
   if (oid(name) !== OID.rsaPss) fail("a signature is not RSASSA-PSS");
   // Left out, the hash and the mask default to SHA-1, which AMD does not use.
-  const found = new Map(children(parameters).map((parameter) => [parameter.tag, children(parameter, parameter.tag)[0]]));
-  const [hash, mask, salt] = [found.get(context(0)), found.get(context(1)), found.get(context(2))];
+  const byTag = new Map(
+    children(parameters).map((parameter) => [parameter.tag, children(parameter, parameter.tag)[0]]),
+  );
+  const hash = byTag.get(context(0));
+  const mask = byTag.get(context(1));
+  const salt = byTag.get(context(2));
   if (!hash || oid(children(hash)[0]) !== OID.sha384) fail("a signature is not over SHA-384");
-  if (!mask || oid(children(mask)[0]) !== OID.mgf1 || oid(children(children(mask)[1])[0]) !== OID.sha384) fail("a signature's mask is not MGF1 with SHA-384");
+  if (!mask || oid(children(mask)[0]) !== OID.mgf1 || oid(children(children(mask)[1])[0]) !== OID.sha384) {
+    fail("a signature's mask is not MGF1 with SHA-384");
+  }
   if (!salt) fail("a signature names no salt length");
   return smallInteger(salt);
 }
 
-async function assertSignedBy(signer: Certificate, algorithm: DerNode, signature: Uint8Array<ArrayBuffer>, signed: Uint8Array<ArrayBuffer>, what: string): Promise<void> {
+async function assertSignedBy(
+  signer: Certificate,
+  algorithm: DerNode,
+  signature: Uint8Array<ArrayBuffer>,
+  signed: Uint8Array<ArrayBuffer>,
+  what: string,
+): Promise<void> {
   const saltLength = pssSaltLength(algorithm);
-  const key = await crypto.subtle.importKey("spki", signer.publicKey, { name: "RSA-PSS", hash: "SHA-384" }, false, ["verify"]).catch(() => fail(`the key that signed ${what} is not an RSA key`));
+  const key = await crypto.subtle.importKey(
+    "spki",
+    signer.publicKey,
+    { name: "RSA-PSS", hash: "SHA-384" },
+    false,
+    ["verify"],
+  ).catch(() => fail(`the key that signed ${what} is not an RSA key`));
   const valid = await crypto.subtle.verify({ name: "RSA-PSS", saltLength }, key, signature, signed);
   if (!valid) fail(`${what} is not signed by AMD's key`);
 }
 
-type ChipCertificate = { certificate: Certificate; generation: string; firmware: Uint8Array; chipId: Uint8Array };
+type ChipCertificate = {
+  certificate: Certificate;
+  generation: string;
+  firmware: Uint8Array;
+  chipId: Uint8Array;
+};
 
 // The extension that holds each byte of a TCB version, bootloader first and microcode last. The SNP level is
 // extension .3 but byte 6: the four reserved levels (.4 to .7) come before it.
@@ -179,7 +213,6 @@ function chipFirmware(extensions: Map<string, Uint8Array<ArrayBuffer>>): Uint8Ar
   });
 }
 
-// AMD's server leaves the type tag off the chip ID; a certificate that has it is read too.
 function chipIdOf(extensions: Map<string, Uint8Array<ArrayBuffer>>): Uint8Array {
   const value = extensions.get(OID.amdChipId);
   if (!value) fail("the chip certificate names no chip");
@@ -197,43 +230,76 @@ function parseChipCertificate(der: Uint8Array<ArrayBuffer>): ChipCertificate {
   const product = expectTag(parseDer(productName), TAG.ia5String);
   return {
     certificate,
-    // "Milan-B1" is generation Milan, stepping B1.
     generation: text(product).split("-")[0],
     firmware: chipFirmware(certificate.extensions),
     chipId: chipIdOf(certificate.extensions),
   };
 }
 
-async function assertChain(chip: ChipCertificate, generation: string, roots: AmdRoots, now: Date): Promise<Certificate> {
+async function assertChain(
+  chip: ChipCertificate,
+  generation: string,
+  roots: AmdRoots,
+  now: Date,
+): Promise<Certificate> {
   const ark = parseCertificate(roots.ark);
   const ask = parseCertificate(roots.ask);
   assertAmdName(chip.certificate.issuer, `SEV-${generation}`, "the chip certificate's issuer");
-  if (!sameBytes(chip.certificate.issuer.raw, ask.subject.raw)) fail("the chip certificate is not issued by AMD's intermediate key");
-  if (!sameBytes(ask.issuer.raw, ark.subject.raw) || !sameBytes(ark.issuer.raw, ark.subject.raw)) fail("AMD's certificates do not chain");
+  if (!sameBytes(chip.certificate.issuer.raw, ask.subject.raw)) {
+    fail("the chip certificate is not issued by AMD's intermediate key");
+  }
+  if (!sameBytes(ask.issuer.raw, ark.subject.raw) || !sameBytes(ark.issuer.raw, ark.subject.raw)) {
+    fail("AMD's certificates do not chain");
+  }
   assertValidAt(ark, now, "AMD's root certificate");
   assertValidAt(ask, now, "AMD's intermediate certificate");
   assertValidAt(chip.certificate, now, "the chip certificate");
   await assertSignedBy(ark, ark.signatureAlgorithm, ark.signature, ark.signed, "AMD's root certificate");
-  await assertSignedBy(ark, ask.signatureAlgorithm, ask.signature, ask.signed, "AMD's intermediate certificate");
-  await assertSignedBy(ask, chip.certificate.signatureAlgorithm, chip.certificate.signature, chip.certificate.signed, "the chip certificate");
+  await assertSignedBy(
+    ark,
+    ask.signatureAlgorithm,
+    ask.signature,
+    ask.signed,
+    "AMD's intermediate certificate",
+  );
+  await assertSignedBy(
+    ask,
+    chip.certificate.signatureAlgorithm,
+    chip.certificate.signature,
+    chip.certificate.signed,
+    "the chip certificate",
+  );
   return ark;
 }
 
 // The list is AMD's word on which intermediate keys it has withdrawn. A list past its next update is refused:
 // whoever relays it could otherwise keep serving one from before a key was withdrawn.
-async function assertNotRevoked(der: Uint8Array<ArrayBuffer>, roots: AmdRoots, ark: Certificate, now: Date): Promise<void> {
+async function assertNotRevoked(
+  der: Uint8Array<ArrayBuffer>,
+  roots: AmdRoots,
+  ark: Certificate,
+  now: Date,
+): Promise<void> {
   const [body, algorithm, signature] = children(parseDer(der));
   await assertSignedBy(ark, algorithm, bitString(signature), body.raw, "the revocation list");
   const fields = children(body);
   const start = fields[0].tag === TAG.integer ? 1 : 0;
-  if (!sameBytes(fields[start].raw, algorithm.raw)) fail("the revocation list names two signature algorithms");
-  if (!sameBytes(fields[start + 1].raw, ark.subject.raw)) fail("the revocation list is not issued by AMD's root");
+  if (!sameBytes(fields[start].raw, algorithm.raw)) {
+    fail("the revocation list names two signature algorithms");
+  }
+  if (!sameBytes(fields[start + 1].raw, ark.subject.raw)) {
+    fail("the revocation list is not issued by AMD's root");
+  }
   const nextUpdate = fields[start + 3];
-  if (!nextUpdate || (nextUpdate.tag !== TAG.utcTime && nextUpdate.tag !== TAG.generalizedTime)) fail("the revocation list has no next update");
+  if (!nextUpdate || (nextUpdate.tag !== TAG.utcTime && nextUpdate.tag !== TAG.generalizedTime)) {
+    fail("the revocation list has no next update");
+  }
   if (now < time(fields[start + 2]) || now > time(nextUpdate)) fail("the revocation list is out of date");
   const revoked = fields[start + 4]?.tag === TAG.sequence ? children(fields[start + 4]) : [];
   const intermediate = parseCertificate(roots.ask).serial;
-  if (revoked.some((entry) => sameBytes(unsignedInteger(children(entry)[0]), intermediate))) fail("AMD has revoked its intermediate key");
+  if (revoked.some((entry) => sameBytes(unsignedInteger(children(entry)[0]), intermediate))) {
+    fail("AMD has revoked its intermediate key");
+  }
 }
 
 type Report = {
@@ -259,12 +325,19 @@ function generationOf(family: number, model: number): string {
 function parseReport(bytes: Uint8Array<ArrayBuffer>): Report {
   if (bytes.length !== REPORT_SIZE) fail("the report has the wrong size");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const zero = (from: number, to: number) => allZero(bytes.subarray(from, to)) || fail("the report has data in a reserved field");
+  const zero = (from: number, to: number) =>
+    allZero(bytes.subarray(from, to)) || fail("the report has data in a reserved field");
   const version = view.getUint32(0x00, true);
-  if (version < OLDEST_REPORT_VERSION || version > NEWEST_REPORT_VERSION) fail("the report's version is not supported");
+  if (version < OLDEST_REPORT_VERSION || version > NEWEST_REPORT_VERSION) {
+    fail("the report's version is not supported");
+  }
   const policy = view.getBigUint64(0x08, true);
-  if (!((policy >> POLICY_BIT.reservedOne) & 1n) || policy >> POLICY_BIT.firstUnused) fail("the guest policy is malformed");
-  if (view.getUint32(0x34, true) !== ECDSA_P384_SHA384) fail("the report's signature algorithm is not supported");
+  if (!((policy >> POLICY_BIT.reservedOne) & 1n) || policy >> POLICY_BIT.firstUnused) {
+    fail("the guest policy is malformed");
+  }
+  if (view.getUint32(0x34, true) !== ECDSA_P384_SHA384) {
+    fail("the report's signature algorithm is not supported");
+  }
   // Bits 2 to 4 say which key signed: 0 is the chip's own key, the only one accepted.
   if (view.getUint32(0x48, true) >> 2) fail("the report is not signed by the chip's own key");
 
@@ -294,16 +367,29 @@ function parseReport(bytes: Uint8Array<ArrayBuffer>): Report {
 function signatureOf(report: Uint8Array): Uint8Array<ArrayBuffer> {
   const part = (offset: number) => {
     const bigEndian = report.slice(offset, offset + SIGNATURE_PART_SIZE).reverse();
-    if (!allZero(bigEndian.subarray(0, SIGNATURE_PART_SIZE - P384_SIZE))) fail("the report's signature is malformed");
+    if (!allZero(bigEndian.subarray(0, SIGNATURE_PART_SIZE - P384_SIZE))) {
+      fail("the report's signature is malformed");
+    }
     return bigEndian.subarray(SIGNATURE_PART_SIZE - P384_SIZE);
   };
   return Uint8Array.from([...part(SIGNATURE_OFFSET), ...part(SIGNATURE_OFFSET + SIGNATURE_PART_SIZE)]);
 }
 
 async function assertSignedByChip(report: Report, chip: Certificate): Promise<void> {
-  const key = await crypto.subtle.importKey("spki", chip.publicKey, { name: "ECDSA", namedCurve: "P-384" }, false, ["verify"]).catch(() => fail("the chip's key is not on curve P-384"));
+  const key = await crypto.subtle.importKey(
+    "spki",
+    chip.publicKey,
+    { name: "ECDSA", namedCurve: "P-384" },
+    false,
+    ["verify"],
+  ).catch(() => fail("the chip's key is not on curve P-384"));
   const signed = report.bytes.subarray(0, SIGNATURE_OFFSET);
-  const valid = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-384" }, key, signatureOf(report.bytes), signed);
+  const valid = await crypto.subtle.verify(
+    { name: "ECDSA", hash: "SHA-384" },
+    key,
+    signatureOf(report.bytes),
+    signed,
+  );
   if (!valid) fail("the report is not signed by the chip");
 }
 
@@ -314,12 +400,18 @@ function notNewer(a: Uint8Array, b: Uint8Array): boolean {
 function assertFirmware(report: Report, chip: ChipCertificate, minimum: Uint8Array): void {
   const { current, reported, committed, launch } = report.firmware;
   if (!notNewer(committed, current)) fail("the committed firmware is newer than the running one");
-  if (!notNewer(minimum, launch) || !notNewer(minimum, reported)) fail("the processor firmware is older than the minimum");
-  if (!sameBytes(reported, chip.firmware) || !notNewer(chip.firmware, current)) fail("the chip certificate is for other firmware");
+  if (!notNewer(minimum, launch) || !notNewer(minimum, reported)) {
+    fail("the processor firmware is older than the minimum");
+  }
+  if (!sameBytes(reported, chip.firmware) || !notNewer(chip.firmware, current)) {
+    fail("the chip certificate is for other firmware");
+  }
 
   const build = (offset: number) => report.bytes[offset];
   const api = (offset: number) => (report.bytes[offset + 2] << 8) | report.bytes[offset + 1];
-  if (build(0x1ec) > build(0x1e8) || api(0x1ec) > api(0x1e8)) fail("the committed firmware build is newer than the running one");
+  if (build(0x1ec) > build(0x1e8) || api(0x1ec) > api(0x1e8)) {
+    fail("the committed firmware build is newer than the running one");
+  }
 }
 
 function assertGuestPolicy(policy: bigint): void {
@@ -331,7 +423,11 @@ function assertGuestPolicy(policy: bigint): void {
 }
 
 async function reportDataFor(nonce: Uint8Array, publicKey: Uint8Array): Promise<Uint8Array> {
-  const committed = Uint8Array.from([...new TextEncoder().encode(REPORT_DATA_DOMAIN), ...nonce, ...publicKey]);
+  const committed = Uint8Array.from([
+    ...new TextEncoder().encode(REPORT_DATA_DOMAIN),
+    ...nonce,
+    ...publicKey,
+  ]);
   return new Uint8Array(await crypto.subtle.digest("SHA-512", committed));
 }
 
@@ -348,7 +444,6 @@ function decodeDocument<T>(evidence: Evidence): T {
 
 async function verifySnp(document: SnpDocument, policy: AttestationPolicy): Promise<Verified> {
   if (!document.report || !document.public_key) fail("the evidence is incomplete");
-  // The browser cannot ask AMD for the chip certificate, so the enclave has to bring it.
   if (!document.chip_cert) fail("the evidence carries no chip certificate");
   const publicKey = base64ToUint8Array(document.public_key);
   // The host's certificate table follows the report and is not used: the chain is checked against our roots.
@@ -363,28 +458,39 @@ async function verifySnp(document: SnpDocument, policy: AttestationPolicy): Prom
   await assertSignedByChip(report, chip.certificate);
 
   assertGuestPolicy(report.policy);
-  if (!sameBytes(report.reportData, await reportDataFor(policy.nonce, publicKey))) fail("the report is not for this request and key");
+  if (!sameBytes(report.reportData, await reportDataFor(policy.nonce, publicKey))) {
+    fail("the report is not for this request and key");
+  }
   assertFirmware(report, chip, roots.minimumFirmware);
-  if (!allZero(report.chipId) && !sameBytes(report.chipId, chip.chipId)) fail("the chip certificate is for another chip");
-  if (!policy.measurements.some((accepted) => sameBytes(accepted, report.measurement))) fail("the enclave runs code that is not an accepted build");
+  if (!allZero(report.chipId) && !sameBytes(report.chipId, chip.chipId)) {
+    fail("the chip certificate is for another chip");
+  }
+  if (!policy.measurements.some((accepted) => sameBytes(accepted, report.measurement))) {
+    fail("the enclave runs code that is not an accepted build");
+  }
   return { publicKey, measurement: report.measurement };
 }
 
 function verifyDev(document: DevDocument, policy: AttestationPolicy): Verified {
   if (!policy.allowDev) fail("the evidence is unsigned");
   if (!document.nonce || !document.public_key) fail("the evidence is incomplete");
-  if (!sameBytes(base64ToUint8Array(document.nonce), policy.nonce)) fail("the evidence is not for this request");
+  if (!sameBytes(base64ToUint8Array(document.nonce), policy.nonce)) {
+    fail("the evidence is not for this request");
+  }
   return { publicKey: base64ToUint8Array(document.public_key), measurement: null };
 }
 
 export async function verifyEvidence(evidence: Evidence, policy: AttestationPolicy): Promise<Verified> {
   if (policy.nonce.length !== NONCE_SIZE) fail("the nonce has the wrong size");
   try {
-    if (evidence.platform === "sev-snp") return await verifySnp(decodeDocument<SnpDocument>(evidence), policy);
+    if (evidence.platform === "sev-snp") {
+      return await verifySnp(decodeDocument<SnpDocument>(evidence), policy);
+    }
     if (evidence.platform === "dev") return verifyDev(decodeDocument<DevDocument>(evidence), policy);
   } catch (error) {
-    // A malformed certificate or report throws from the parser; it is a failed verification like any other.
-    if (error instanceof Error && error.message.startsWith("Karui's enclave failed verification")) throw error;
+    if (error instanceof Error && error.message.startsWith("Karui's enclave failed verification")) {
+      throw error;
+    }
     fail(error instanceof Error ? error.message : "the evidence is malformed");
   }
   return fail("the evidence is of an unknown kind");

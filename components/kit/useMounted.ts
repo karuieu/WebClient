@@ -30,7 +30,6 @@ export function useMediaQuery(query: string): boolean {
   );
 }
 
-// Measured before paint, so a narrow layout doesn't flash the wide one first.
 export function useNarrow(ref: React.RefObject<HTMLElement | null>, below: number): boolean {
   const [narrow, setNarrow] = React.useState(false);
   React.useLayoutEffect(() => {

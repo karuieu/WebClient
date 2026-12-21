@@ -5,7 +5,6 @@ import { Button } from "@/components/kit/Button";
 import { cx } from "@/lib/ui/cx";
 
 type InstructionsSettingsProps = {
-  /** Null until the saved instructions are loaded; the editor stays locked so it can't save over a document it never read. */
   instructions: string | null;
   loadError?: string;
   max: number;
@@ -13,7 +12,13 @@ type InstructionsSettingsProps = {
   onSave: (text: string) => void;
 };
 
-export function InstructionsSettings({ instructions, loadError, max, saving, onSave }: InstructionsSettingsProps): React.JSX.Element {
+export function InstructionsSettings({
+  instructions,
+  loadError,
+  max,
+  saving,
+  onSave,
+}: InstructionsSettingsProps): React.JSX.Element {
   const [text, setText] = React.useState(instructions ?? "");
   React.useEffect(() => setText(instructions ?? ""), [instructions]);
   const over = text.length > max;
@@ -40,11 +45,18 @@ export function InstructionsSettings({ instructions, loadError, max, saving, onS
             {loadError}
           </span>
         ) : (
-          <span className={cx("font-mono text-[11.5px] tabular-nums", over ? "text-danger" : "text-muted")} aria-live="polite">
+          <span
+            className={cx("font-mono text-[11.5px] tabular-nums", over ? "text-danger" : "text-muted")}
+            aria-live="polite"
+          >
             {text.length} / {max}
           </span>
         )}
-        <Button loading={saving} disabled={locked || text === instructions || over} onClick={() => onSave(text.trim())}>
+        <Button
+          loading={saving}
+          disabled={locked || text === instructions || over}
+          onClick={() => onSave(text.trim())}
+        >
           Save
         </Button>
       </div>

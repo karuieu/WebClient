@@ -1,10 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { Enter, cascade } from "@/components/kit/Enter";
+import { cascade, Enter } from "@/components/kit/Enter";
 import { FileBraces, FileText, Folder, Globe, Presentation } from "@/components/kit/icons";
 import { useNow } from "@/components/kit/useMounted";
-import { codeLanguageOf, slidesDocument, toDocument, type ArtifactType } from "@/lib/artifacts/artifacts";
+import { type ArtifactType, codeLanguageOf, slidesDocument, toDocument } from "@/lib/artifacts/artifacts";
 import { cx } from "@/lib/ui/cx";
 import { HighlightedCode } from "@/components/app/chat/HighlightedCode";
 import { SlideThumbnail } from "@/components/app/chat/Slides";
@@ -21,7 +21,6 @@ export type ArtifactItem = {
   id: string;
   title: string;
   type: ArtifactType;
-  /** For code, the file's extension names its language. */
   path?: string;
   source: string;
   version: number;
@@ -31,7 +30,6 @@ export type ArtifactItem = {
 
 export type OpenArtifact = (a: ArtifactItem) => void;
 
-// The page is laid out at this width and scaled down, so a thumbnail wraps like the real document.
 const PAGE_WIDTH = 560;
 const CODE_LINES = 18;
 
@@ -43,19 +41,14 @@ function typeLabel({ type, path }: ArtifactItem): string {
   return type === "markdown" ? "Doc" : "Site";
 }
 
-/** A document fades in once its frame has painted, instead of flashing an empty page. */
-function ScaledPage({
-  document,
-  height = PAGE_WIDTH * 1.5,
-  margin,
-  children,
-}: {
+type ScaledPageProps = {
   document?: string;
   height?: number;
-  /** Paper margin for docs; a site runs to the edge. */
   margin?: boolean;
   children?: React.ReactNode;
-}) {
+};
+
+function ScaledPage({ document, height = PAGE_WIDTH * 1.5, margin, children }: ScaledPageProps) {
   const ref = React.useRef<HTMLDivElement>(null);
   const [scale, setScale] = React.useState(0);
   const [loaded, setLoaded] = React.useState(document === undefined);
@@ -76,13 +69,22 @@ function ScaledPage({
     >
       {scale > 0 && (
         <div
-          className={cx("pointer-events-none origin-top-left transition-opacity duration-300", loaded ? "opacity-100" : "opacity-0")}
+          className={cx(
+            "pointer-events-none origin-top-left transition-opacity duration-300",
+            loaded ? "opacity-100" : "opacity-0",
+          )}
           style={{ width: PAGE_WIDTH, height, transform: `scale(${scale})` }}
         >
-          {document === undefined ? (
-            children
-          ) : (
-            <iframe title="" tabIndex={-1} srcDoc={document} sandbox="" scrolling="no" onLoad={() => setLoaded(true)} className={cx("size-full border-0", margin ? "px-4 pt-3" : "bg-white")} />
+          {document === undefined ? children : (
+            <iframe
+              title=""
+              tabIndex={-1}
+              srcDoc={document}
+              sandbox=""
+              scrolling="no"
+              onLoad={() => setLoaded(true)}
+              className={cx("size-full border-0", margin ? "px-4 pt-3" : "bg-white")}
+            />
           )}
         </div>
       )}
@@ -90,7 +92,8 @@ function ScaledPage({
   );
 }
 
-const frame = "relative block aspect-[4/3] overflow-hidden rounded-2xl ring-1 ring-line-strong transition-[box-shadow] duration-300 group-hover/row:shadow-soft";
+const frame =
+  "relative block aspect-[4/3] overflow-hidden rounded-2xl ring-1 ring-line-strong transition-[box-shadow] duration-300 group-hover/row:shadow-soft";
 
 function SlideThumb({ source }: { source: string }) {
   const document = React.useMemo(() => slidesDocument(source, { only: 0 }), [source]);
@@ -111,10 +114,10 @@ function SlideThumb({ source }: { source: string }) {
 }
 
 function Thumb({ artifact }: { artifact: ArtifactItem }) {
-  const document = React.useMemo(
-    () => (artifact.type === "code" || artifact.type === "slides" ? "" : toDocument({ title: artifact.title, type: artifact.type, content: artifact.source })),
-    [artifact.title, artifact.type, artifact.source],
-  );
+  const document = React.useMemo(() => {
+    if (artifact.type === "code" || artifact.type === "slides") return "";
+    return toDocument({ title: artifact.title, type: artifact.type, content: artifact.source });
+  }, [artifact.title, artifact.type, artifact.source]);
 
   if (artifact.type === "slides") return <SlideThumb source={artifact.source} />;
 
@@ -128,7 +131,10 @@ function Thumb({ artifact }: { artifact: ArtifactItem }) {
             </HighlightedCode>
           </div>
         </ScaledPage>
-        <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-surface to-transparent" />
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-surface to-transparent"
+        />
       </span>
     );
   }
@@ -136,8 +142,10 @@ function Thumb({ artifact }: { artifact: ArtifactItem }) {
     return (
       <span className={cx(frame, "bg-surface")}>
         <ScaledPage document={document} margin />
-        {/* A doc runs on below the tile; the fade makes the cut read as intended. */}
-        <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-surface to-transparent" />
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-surface to-transparent"
+        />
       </span>
     );
   }
@@ -148,7 +156,14 @@ function Thumb({ artifact }: { artifact: ArtifactItem }) {
   );
 }
 
-function Tile({ artifact, onOpen, now, enterDelay }: { artifact: ArtifactItem; onOpen: OpenArtifact; now: Date | null; enterDelay?: number }) {
+type TileProps = {
+  artifact: ArtifactItem;
+  onOpen: OpenArtifact;
+  now: Date | null;
+  enterDelay?: number;
+};
+
+function Tile({ artifact, onOpen, now, enterDelay }: TileProps) {
   const TypeIcon = TYPE_ICON[artifact.type];
   const tile = (
     <li className="group/row relative">
@@ -183,23 +198,33 @@ function Tile({ artifact, onOpen, now, enterDelay }: { artifact: ArtifactItem; o
     </li>
   );
 
-  return enterDelay === undefined ? (
-    tile
-  ) : (
+  if (enterDelay === undefined) return tile;
+  return (
     <Enter delay={enterDelay} offset={10} blur={false}>
       {tile}
     </Enter>
   );
 }
 
-/** `cascadeFrom` staggers the tiles in from that position; leave it out once the page has shown. */
-export function ArtifactGallery({ artifacts, onOpen, cascadeFrom }: { artifacts: ArtifactItem[]; onOpen: OpenArtifact; cascadeFrom?: number }): React.JSX.Element {
+type ArtifactGalleryProps = {
+  artifacts: ArtifactItem[];
+  onOpen: OpenArtifact;
+  cascadeFrom?: number;
+};
+
+export function ArtifactGallery({ artifacts, onOpen, cascadeFrom }: ArtifactGalleryProps): React.JSX.Element {
   const now = useNow();
   return (
     <div className="@container">
       <ul className="grid grid-cols-1 gap-x-5 gap-y-8 @sm:grid-cols-2 @3xl:grid-cols-3">
         {artifacts.map((a, i) => (
-          <Tile key={a.id} artifact={a} onOpen={onOpen} now={now} enterDelay={cascadeFrom === undefined ? undefined : cascade(cascadeFrom + i, 120, 45)} />
+          <Tile
+            key={a.id}
+            artifact={a}
+            onOpen={onOpen}
+            now={now}
+            enterDelay={cascadeFrom === undefined ? undefined : cascade(cascadeFrom + i, 120, 45)}
+          />
         ))}
       </ul>
     </div>

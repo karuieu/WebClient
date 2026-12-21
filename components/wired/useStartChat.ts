@@ -9,7 +9,6 @@ import { startChat } from "@/lib/chat/startChat";
 import { keepUnsentMessage } from "@/lib/ui/handoff";
 import type { TurnRequest } from "@/lib/chat/chat";
 
-/** Leaving the page early doesn't stop or repeat the message. */
 export function useStartChat(): {
   starting: boolean;
   start: (first: TurnRequest, options: { projectId?: string; memoryEnabled: boolean }) => Promise<void>;
@@ -27,14 +26,16 @@ export function useStartChat(): {
     };
   }, []);
 
-  const start = async (first: TurnRequest, options: { projectId?: string; memoryEnabled: boolean }): Promise<void> => {
+  const start = async (
+    first: TurnRequest,
+    options: { projectId?: string; memoryEnabled: boolean },
+  ): Promise<void> => {
     if (startingRef.current) return;
     startingRef.current = true;
     setStarting(true);
     const owner = getUser()?.id;
     const id = crypto.randomUUID();
     const href = options.projectId ? `/projects/${options.projectId}/${id}` : `/chat/${id}`;
-    // The page and its code come while the chat is being created; by default Next loads nothing of a dynamic page early.
     router.prefetch(href, { kind: PrefetchKind.FULL });
     try {
       await startChat(id, first, options);

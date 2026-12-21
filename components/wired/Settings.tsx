@@ -7,50 +7,62 @@ import { PRICING_URL } from "@/app/siteUrl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/components/SessionProvider";
 import { useToast } from "@/components/Toast";
-import { NotConfirmedError, apiJSON } from "@/lib/core/api";
+import { apiJSON, NotConfirmedError } from "@/lib/core/api";
 import { updateUser } from "@/lib/account/session";
 import {
   changePassword,
   createRecoveryPhrase,
   deleteAllData,
+  type DeleteChecks,
   disableTwoFactor,
   enableTwoFactor,
-  getRecoveryStatus,
   getDeleteChecks,
-  setDeleteChecks,
-  type DeleteChecks,
+  getRecoveryStatus,
   getTwoFactorStatus,
   maskEmail,
   NAME_MAX_CHARS,
+  type RecoveryStatus,
   regenerateBackupCodes,
   requestAccountDeletion,
   sendTwoFactorEmailCode,
+  setDeleteChecks,
   setupTwoFactor,
-  updateProfile,
-  type RecoveryStatus,
   type TwoFactorStatus,
+  updateProfile,
 } from "@/lib/account/auth";
-import { getBillingStatus, getModelRates, type BillingStatus, type ModelRate } from "@/lib/account/billing";
+import { type BillingStatus, getBillingStatus, getModelRates, type ModelRate } from "@/lib/account/billing";
 import { modelName } from "@/lib/models/modelName";
-import { getChatTitleMode, setChatTitleMode, type ChatTitleMode } from "@/lib/chat/chatTitle";
+import { type ChatTitleMode, getChatTitleMode, setChatTitleMode } from "@/lib/chat/chatTitle";
 import { getArtifactsEnabled, setArtifactsEnabled } from "@/lib/artifacts/artifacts";
 import { getTabNamesEnabled, setTabNamesEnabled } from "@/lib/ui/tabTitle";
-import { HELPER_PROVIDER, PROVIDERS, getProviderSettings, setProviderSettings, type ProviderSettings } from "@/lib/models/providers";
+import {
+  getProviderSettings,
+  HELPER_PROVIDER,
+  PROVIDERS,
+  type ProviderSettings,
+  setProviderSettings,
+} from "@/lib/models/providers";
 import { HELPER_MODEL, modelFacts, TIER_NAMES } from "@/lib/models/catalog";
 import {
-  getMemorySettings,
   countPendingMemoryFlags,
+  getMemorySettings,
   isMemoryRefreshRunning,
+  type MemorySettings as MemoryPrefsState,
   refreshMemory,
   setMemorySettings,
-  type MemorySettings as MemoryPrefsState,
 } from "@/lib/chat/memory";
 import { chatsChanged, memoryChanged } from "@/lib/core/events";
-import { closedSettingsHref, isSettingsTab, setSettingsUrl, settingsHref, SETTINGS_PARAM } from "@/lib/ui/settingsOverlay";
+import {
+  closedSettingsHref,
+  isSettingsTab,
+  setSettingsUrl,
+  SETTINGS_PARAM,
+  settingsHref,
+} from "@/lib/ui/settingsOverlay";
 import { SettingsDialog, type SettingsTab } from "@/components/app/settings/SettingsDialog";
 import { workspaceHref } from "@/components/wired/Workspace";
 import { GeneralSettings } from "@/components/app/settings/General";
-import { UsageSettings, type RateRow, type RatesState } from "@/components/app/settings/Usage";
+import { type RateRow, type RatesState, UsageSettings } from "@/components/app/settings/Usage";
 import { MemorySettings } from "@/components/app/settings/Memory";
 import { ProvidersSettings } from "@/components/app/settings/Providers";
 import { BillingSettings } from "@/components/app/settings/Billing";
@@ -58,17 +70,19 @@ import { DangerSettings } from "@/components/app/settings/Danger";
 import {
   BackupCodesDialog,
   ChangePasswordDialog,
+  type ChangePasswordErrors,
   RecoveryPhraseDialog,
   SecuritySettings,
   TwoFactorConfirmDialog,
   TwoFactorSetupDialog,
-  type ChangePasswordErrors,
   type TwoFactorSetupStep,
 } from "@/components/app/settings/Security";
 
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || undefined;
 const COMMIT = process.env.NEXT_PUBLIC_COMMIT;
-const BUILD_COMMIT = COMMIT ? { hash: COMMIT.slice(0, 7), url: `https://github.com/karuieu/WebClient/commit/${COMMIT}` } : undefined;
+const BUILD_COMMIT = COMMIT
+  ? { hash: COMMIT.slice(0, 7), url: `https://github.com/karuieu/WebClient/commit/${COMMIT}` }
+  : undefined;
 
 function GeneralSection({ onOpenInstructions }: { onOpenInstructions: () => void }) {
   const { user } = useSession();
@@ -103,19 +117,19 @@ function GeneralSection({ onOpenInstructions }: { onOpenInstructions: () => void
       }}
       onOpenInstructions={onOpenInstructions}
       titleMode={titleMode}
-      onTitleMode={(m) => {
-        setTitleMode(m);
-        setChatTitleMode(m);
+      onTitleMode={(mode) => {
+        setTitleMode(mode);
+        setChatTitleMode(mode);
       }}
       artifacts={artifacts}
-      onArtifacts={(v) => {
-        setArtifacts(v);
-        setArtifactsEnabled(v);
+      onArtifacts={(enabled) => {
+        setArtifacts(enabled);
+        setArtifactsEnabled(enabled);
       }}
       tabNames={tabNames}
-      onTabNames={(v) => {
-        setTabNames(v);
-        setTabNamesEnabled(v);
+      onTabNames={(enabled) => {
+        setTabNames(enabled);
+        setTabNamesEnabled(enabled);
       }}
       version={APP_VERSION}
       commit={BUILD_COMMIT}
@@ -127,7 +141,12 @@ const CREDIT_AMOUNTS = [5, 10, 25, 50] as const;
 
 function rateRow({ model, provider, helper, rates }: ModelRate): RateRow {
   const tier = modelFacts(model)?.tier;
-  const role = helper ? "Memory and summaries" : tier && tier !== "more" ? TIER_NAMES[tier] : undefined;
+  let role: string | undefined;
+  if (helper) {
+    role = "Memory and summaries";
+  } else if (tier && tier !== "more") {
+    role = TIER_NAMES[tier];
+  }
   return {
     key: `${helper ? "helper" : "chat"}:${model}:${provider}`,
     name: modelName(model, provider),
@@ -177,7 +196,7 @@ function UsageSection({ onUpgrade }: { onUpgrade: () => void }) {
       },
       () => {
         if (!request.signal.aborted) setBilling(null);
-      }
+      },
     );
     void getModelRates(request.signal).then(
       (list) => {
@@ -185,7 +204,7 @@ function UsageSection({ onUpgrade }: { onUpgrade: () => void }) {
       },
       () => {
         if (!request.signal.aborted) setRates({ state: "error" });
-      }
+      },
     );
     return () => request.abort();
   }, []);
@@ -263,7 +282,9 @@ function MemorySection({ onOpenFiles }: { onOpenFiles: () => void }) {
         if (refreshing || isMemoryRefreshRunning()) return;
         setRefreshing({ batch: 0, total: 0 });
         try {
-          const result = await refreshMemory(({ batch, totalBatches }) => setRefreshing({ batch, total: totalBatches }));
+          const result = await refreshMemory(({ batch, totalBatches }) =>
+            setRefreshing({ batch, total: totalBatches })
+          );
           showSuccess(result ? "Memory updated" : "Nothing new to remember");
         } catch (error) {
           showError(error instanceof Error ? error.message : "Memory refresh failed");
@@ -276,7 +297,11 @@ function MemorySection({ onOpenFiles }: { onOpenFiles: () => void }) {
   );
 }
 
-const HELPER = { name: PROVIDERS[HELPER_PROVIDER].name, model: HELPER_MODEL.name, links: PROVIDERS[HELPER_PROVIDER].links };
+const HELPER = {
+  name: PROVIDERS[HELPER_PROVIDER].name,
+  model: HELPER_MODEL.name,
+  links: PROVIDERS[HELPER_PROVIDER].links,
+};
 
 function ProvidersSection() {
   const [settings, setSettings] = React.useState<ProviderSettings>(() => getProviderSettings());
@@ -285,7 +310,7 @@ function ProvidersSection() {
     <ProvidersSettings
       helper={HELPER}
       autoSearch={settings.autoWebSearch}
-      onAutoSearch={(v) => setSettings(setProviderSettings({ autoWebSearch: v }))}
+      onAutoSearch={(enabled) => setSettings(setProviderSettings({ autoWebSearch: enabled }))}
     />
   );
 }
@@ -312,7 +337,11 @@ function BillingSection() {
     setBusy(kind);
     try {
       await apiJSON<void>(`/api/billing/${kind}`, { method: "POST" });
-      showSuccess(kind === "cancel" ? "Plan cancelled. You keep it until the end of this billing period." : "Welcome back. Your plan will renew as usual.");
+      showSuccess(
+        kind === "cancel"
+          ? "Plan cancelled. You keep it until the end of this billing period."
+          : "Welcome back. Your plan will renew as usual.",
+      );
       await refreshUser().catch(() => {});
     } catch (error) {
       showError(error instanceof Error ? error.message : "Something went wrong. Please try again.");
@@ -347,7 +376,11 @@ function BillingSection() {
         } catch (error) {
           tab?.close();
           const msg = error instanceof Error ? error.message : "";
-          showError(msg === "no billing account yet" ? "Nothing here yet. Invoices appear after your first payment." : msg || "Failed to open the billing portal");
+          showError(
+            msg === "no billing account yet"
+              ? "Nothing here yet. Invoices appear after your first payment."
+              : msg || "Failed to open the billing portal",
+          );
         } finally {
           setBusy(null);
         }
@@ -360,6 +393,13 @@ function BillingSection() {
 
 const errorText = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
 
+type TwoFactorSetupState = {
+  step: TwoFactorSetupStep;
+  secret?: string;
+  uri?: string;
+  codes?: string[];
+};
+
 function SecuritySection() {
   const { showSuccess, showError } = useToast();
   const { user } = useSession();
@@ -367,7 +407,7 @@ function SecuritySection() {
   const [passwordErrors, setPasswordErrors] = React.useState<ChangePasswordErrors>({});
   const [emailState, setEmailState] = React.useState<"idle" | "sending" | "sent">("idle");
   const [status, setStatus] = React.useState<TwoFactorStatus | null>(null);
-  const [setup, setSetup] = React.useState<{ step: TwoFactorSetupStep; secret?: string; uri?: string; codes?: string[] } | null>(null);
+  const [setup, setSetup] = React.useState<TwoFactorSetupState | null>(null);
   const [confirm, setConfirm] = React.useState<"off" | "codes" | null>(null);
   const [newCodes, setNewCodes] = React.useState<string[] | null>(null);
   const [recovery, setRecovery] = React.useState<RecoveryStatus | null>(null);
@@ -402,12 +442,19 @@ function SecuritySection() {
     }
   };
 
+  const twoFactor = status
+    ? {
+      enabled: status.enabled,
+      enabledAt: status.enabled_at,
+      backupCodesLeft: status.backup_codes_left,
+    }
+    : null;
+  const recoveryView = recovery ? { enabled: recovery.enabled, createdAt: recovery.created_at } : null;
+
   return (
     <>
       <SecuritySettings
-        twoFactor={
-          status && { enabled: status.enabled, enabledAt: status.enabled_at, backupCodesLeft: status.backup_codes_left }
-        }
+        twoFactor={twoFactor}
         onSetUp={() => {
           setError(null);
           setSetup({ step: "password" });
@@ -420,7 +467,7 @@ function SecuritySection() {
           setError(null);
           setConfirm("codes");
         }}
-        recovery={recovery && { enabled: recovery.enabled, createdAt: recovery.created_at }}
+        recovery={recoveryView}
         deleteChecks={checks}
         onDeleteChecks={async (next) => {
           try {
@@ -436,7 +483,6 @@ function SecuritySection() {
         }}
         onChangePassword={async () => {
           setPasswordErrors({});
-          // Wait for two-factor status before opening the dialog so a required code field cannot be omitted.
           const current = await getTwoFactorStatus().catch(() => null);
           if (!current) return showError("Couldn't check two-factor. Please try again.");
           setStatus(current);
@@ -449,13 +495,24 @@ function SecuritySection() {
         errors={passwordErrors}
         loading={busy}
         onSubmit={async (v) => {
-          if (v.password.length < 8) return setPasswordErrors({ password: "Password must be at least 8 characters" });
+          if (v.password.length < 8) {
+            return setPasswordErrors({
+              password: "Password must be at least 8 characters",
+            });
+          }
           if (v.password !== v.confirm) return setPasswordErrors({ confirm: "Passwords do not match" });
           setPasswordErrors({});
           setBusy(true);
-          const result = await changePassword(v.current, v.password, status?.enabled ? { code: v.code, method: v.source } : undefined).catch(
-            (e): { error: string; field?: undefined } => ({ error: errorText(e, "Couldn't change the password") })
-          );
+          let result: Awaited<ReturnType<typeof changePassword>>;
+          try {
+            result = await changePassword(
+              v.current,
+              v.password,
+              status?.enabled ? { code: v.code, method: v.source } : undefined,
+            );
+          } catch (e) {
+            result = { error: errorText(e, "Couldn't change the password") };
+          }
           setBusy(false);
           if (!result.error) {
             setPasswordOpen(false);
@@ -477,8 +534,7 @@ function SecuritySection() {
             const words = await createRecoveryPhrase(password, !!phrase?.replacing);
             setPhrase((p) => p && { ...p, words });
             load();
-          }, "Couldn't make a recovery phrase")
-        }
+          }, "Couldn't make a recovery phrase")}
         onClose={() => {
           if (phrase?.words) showSuccess("Recovery phrase saved.");
           setPhrase(null);
@@ -497,15 +553,13 @@ function SecuritySection() {
           run(async () => {
             const { secret, uri } = await setupTwoFactor(password);
             setSetup({ step: "scan", secret, uri });
-          }, "Couldn't start two-factor setup")
-        }
+          }, "Couldn't start two-factor setup")}
         onVerify={(code) =>
           run(async () => {
             const codes = await enableTwoFactor(code);
             setSetup({ step: "codes", codes });
             load();
-          }, "Couldn't turn on two-factor")
-        }
+          }, "Couldn't turn on two-factor")}
         onClose={() => {
           if (setup?.step === "codes") showSuccess("Two-factor is on.");
           setSetup(null);
@@ -542,8 +596,7 @@ function SecuritySection() {
             setEmailState("idle");
             setConfirm(null);
             load();
-          }, "Couldn't confirm it's you")
-        }
+          }, "Couldn't confirm it's you")}
         onClose={() => {
           setConfirm(null);
           setError(null);
@@ -576,9 +629,11 @@ function DangerSection() {
           showSuccess("All data deleted. Your account is still active.");
           router.replace("/new");
         } catch (error) {
-          // The password was right; only the two-factor code was skipped, so the password field shows no error.
-          if (error instanceof NotConfirmedError) showError(error.message);
-          else setDataError(error instanceof Error ? error.message : "Failed to delete data");
+          if (error instanceof NotConfirmedError) {
+            showError(error.message);
+          } else {
+            setDataError(error instanceof Error ? error.message : "Failed to delete data");
+          }
         } finally {
           setBusy(null);
         }
@@ -593,8 +648,11 @@ function DangerSection() {
           await requestAccountDeletion(password);
           setRequested(true);
         } catch (error) {
-          if (error instanceof NotConfirmedError) showError(error.message);
-          else setAccountError(error instanceof Error ? error.message : "Failed to send the confirmation email");
+          if (error instanceof NotConfirmedError) {
+            showError(error.message);
+          } else {
+            setAccountError(error instanceof Error ? error.message : "Failed to send the confirmation email");
+          }
         } finally {
           setBusy(null);
         }

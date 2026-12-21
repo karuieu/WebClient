@@ -22,7 +22,7 @@ import { ConfirmIdentityHost } from "@/components/wired/ConfirmIdentityHost";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { StatusView } from "@/components/auth/StatusView";
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ children }: { children: React.ReactNode }): React.JSX.Element {
   const pathname = usePathname();
   const { user } = useSession();
   const library = useLibrary();
@@ -36,7 +36,13 @@ function Shell({ children }: { children: React.ReactNode }) {
       <AppShell
         banner={
           <>
-            {announcement && <AnnouncementBanner announcement={announcement} open={announcementOpen} onDismiss={dismissAnnouncement} />}
+            {announcement && (
+              <AnnouncementBanner
+                announcement={announcement}
+                open={announcementOpen}
+                onDismiss={dismissAnnouncement}
+              />
+            )}
             <MemoryBanner waiting={announcementOpen} />
           </>
         }
@@ -55,18 +61,33 @@ function Shell({ children }: { children: React.ReactNode }) {
             isFree,
           },
           ...library.actions,
-          onOpenSettings: () => setSettingsUrl(settingsHref(pathname, "general", new URLSearchParams(window.location.search)), "push"),
+          onOpenSettings: () => {
+            const href = settingsHref(pathname, "general", new URLSearchParams(window.location.search));
+            setSettingsUrl(href, "push");
+          },
           onOpenSearch: () => setSearchOpen(true),
           onUpgrade: () => window.location.assign(PRICING_URL),
           onLogout: logout,
         }}
       >
-        <LibraryContext.Provider value={{ chats: library.chats, raw: library.raw, loading: library.loading, actions: library.actions }}>
+        <LibraryContext.Provider
+          value={{
+            chats: library.chats,
+            raw: library.raw,
+            loading: library.loading,
+            actions: library.actions,
+          }}
+        >
           {children}
         </LibraryContext.Provider>
       </AppShell>
       {library.dialogs}
-      <SearchHost open={searchOpen} onClose={() => setSearchOpen(false)} chats={library.raw.chats} projects={library.raw.projects} />
+      <SearchHost
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        chats={library.raw.chats}
+        projects={library.raw.projects}
+      />
     </>
   );
 }
@@ -91,11 +112,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }): 
 
   if (!isInitialized || !isLoggedIn) return null;
 
-  if (appPaused) return (
-    <AuthShell>
-      <StatusView state="error" title="Karui is paused." text="The app is temporarily unavailable. Please try again later." />
-    </AuthShell>
-  );
+  if (appPaused) {
+    return (
+      <AuthShell>
+        <StatusView
+          state="error"
+          title="Karui is paused."
+          text="The app is temporarily unavailable. Please try again later."
+        />
+      </AuthShell>
+    );
+  }
 
   return (
     <>

@@ -6,8 +6,8 @@ import { SIGN_IN_CHANNEL } from "@/lib/connectors/mcpOAuth";
 
 type Status = "working" | "success" | "error";
 
-// The sign-in window lands here. The code goes to the tab that started the sign-in, the only one holding the PKCE
-// verifier, and the address is cleared so the code doesn't stay in history.
+// The sign-in window lands here; the code goes to the tab holding the PKCE verifier, and the address is
+// cleared so it doesn't stay in history.
 export default function ConnectorCallbackPage(): React.JSX.Element {
   const [status, setStatus] = useState<Status>("working");
 
@@ -26,10 +26,14 @@ export default function ConnectorCallbackPage(): React.JSX.Element {
     window.close();
   }, []);
 
+  let title = "Sign-in didn't finish";
+  if (status === "working") title = "Finishing sign-in…";
+  else if (status === "success") title = "You're signed in";
+
   return (
     <StatusView
       state={status}
-      title={status === "working" ? "Finishing sign-in…" : status === "success" ? "You're signed in" : "Sign-in didn't finish"}
+      title={title}
       text={status === "working" ? null : "You can close this window and go back to Karui."}
     />
   );

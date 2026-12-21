@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { INCOGNITO_CHAT_ID, sendIncognitoMessage, type Message, type TurnRequest } from "@/lib/chat/chat";
+import { INCOGNITO_CHAT_ID, type Message, sendIncognitoMessage, type TurnRequest } from "@/lib/chat/chat";
 import { StoppedError } from "@/lib/core/errors";
 import { clearQuoted, markQuoted } from "@/lib/messages/quotedHighlight";
 import { packMessageContent } from "@/lib/messages/vision";
@@ -13,14 +13,26 @@ import { ChatView } from "@/components/app/chat/ChatView";
 import { DropOverlay } from "@/components/app/DropOverlay";
 import type { Costume } from "@/components/kit/icons";
 import { useComposer } from "@/components/wired/useComposer";
-import { artifactPanelOf, errorText, pendingQuestions, toViewData, useEnclave, useFollowNewVersions, type CardImages, type Streaming } from "@/components/wired/messageView";
+import {
+  artifactPanelOf,
+  type CardImages,
+  errorText,
+  pendingQuestions,
+  type Streaming,
+  toViewData,
+  useEnclave,
+  useFollowNewVersions,
+} from "@/components/wired/messageView";
 import { useCardImageLoader } from "@/components/wired/useCardImages";
 
-// Every version lives only in this tab's memory, so the panel lists the latest one and three before it.
 const INCOGNITO_VERSIONS_BACK = 3;
 
-/** Keep incognito messages only in component memory; navigation, reload, and tab closure discard the conversation. */
-export function IncognitoChat({ first, halloween }: { first: TurnRequest; halloween?: Costume }): React.JSX.Element {
+type IncognitoChatProps = {
+  first: TurnRequest;
+  halloween?: Costume;
+};
+
+export function IncognitoChat({ first, halloween }: IncognitoChatProps): React.JSX.Element {
   const { showError } = useToast();
   const [messages, setMessages] = React.useState<Message[]>([]);
   const [stream, setStream] = React.useState<Streaming>(null);
@@ -31,7 +43,8 @@ export function IncognitoChat({ first, halloween }: { first: TurnRequest; hallow
   const started = React.useRef(false);
 
   const composer = useComposer({ onSubmit: () => submit(), fixedModel: true });
-  const { restore: restoreComposer, setWebSearch: setComposerWebSearch, setModel: setComposerModel } = composer;
+  const { restore: restoreComposer, setWebSearch: setComposerWebSearch, setModel: setComposerModel } =
+    composer;
   const streaming = stream !== null;
   const model = composer.model;
 
@@ -40,6 +53,7 @@ export function IncognitoChat({ first, halloween }: { first: TurnRequest; hallow
   const send = React.useCallback((request: TurnRequest) => {
     setQuote(null);
     clearQuoted();
+
     const history = messagesRef.current.map((m) => ({ role: m.role, content: m.content }));
     const pending: Message = {
       id: `pending-${Date.now()}`,
@@ -53,13 +67,25 @@ export function IncognitoChat({ first, halloween }: { first: TurnRequest; hallow
     };
     setMessages((prev) => [...prev, pending]);
     setStream({ content: "", activity: null });
+
     sendIncognitoMessage(history, request, {
-      onToken: (token) => setStream((s) => {
-        if (!s) return s;
-        const content = s.content + token;
-        return { ...s, activity: null, content, thinkingSince: thinkingSince(content, s.thinkingSince ?? null) };
-      }),
-      onActivity: (activity) => setStream((s) => s && { ...s, activity }),
+      onToken: (token) =>
+        setStream((s) => {
+          if (!s) return s;
+          const content = s.content + token;
+          return {
+            ...s,
+            activity: null,
+            content,
+            thinkingSince: thinkingSince(content, s.thinkingSince ?? null),
+          };
+        }),
+      onActivity: (activity) => {
+        setStream((current) => {
+          if (!current) return current;
+          return { ...current, activity };
+        });
+      },
     })
       .then((pair) => setMessages((prev) => [...prev.filter((m) => m.id !== pending.id), ...pair]))
       .catch((error: unknown) => {
@@ -79,13 +105,14 @@ export function IncognitoChat({ first, halloween }: { first: TurnRequest; hallow
     send(first);
   }, [first, send, setComposerModel, setComposerWebSearch]);
 
-  function submit() {
+  const submit = () => {
     if (composer.isEmpty || streaming) return;
     const typed = composer.text.trim();
     const content = quote ? `${toBlockquote(quote)}\n\n${typed}`.trim() : typed;
+
     send({ content, model, images: composer.images, files: composer.files, webSearch: composer.webSearch });
     composer.reset();
-  }
+  };
 
   const [cardImages, setCardImages] = React.useState<CardImages>(new Map());
   const { data, artifacts, imageAddresses } = React.useMemo(
@@ -117,27 +144,26 @@ export function IncognitoChat({ first, halloween }: { first: TurnRequest; hallow
           },
         }}
         onQuote={(text) => {
-          const sel = window.getSelection();
+          const selection = window.getSelection();
           clearQuoted();
-          if (sel?.rangeCount) markQuoted(sel.getRangeAt(0));
+          if (selection?.rangeCount) markQuoted(selection.getRangeAt(0));
           setQuote(text);
         }}
-        questions={
-          asking && {
-            ...asking,
-            onAnswer: (answer) => {
-              setDismissedQuestions(asking.id);
-              send({ content: answer, model, images: [], files: [], webSearch: composer.webSearch });
-            },
-            onSkip: () => setDismissedQuestions(asking.id),
-          }
-        }
+        questions={asking && {
+          ...asking,
+          onAnswer: (answer) => {
+            setDismissedQuestions(asking.id);
+            send({ content: answer, model, images: [], files: [], webSearch: composer.webSearch });
+          },
+          onSkip: () => setDismissedQuestions(asking.id),
+        }}
         onOpenArtifact={(a) => setOpenArtifact(a.id)}
         onDownloadArtifact={(a) => {
           const art = artifacts.get(a.id);
           if (art) downloadArtifact(art);
         }}
-        artifactPanel={artifactPanelOf(openArtifact, current, () => setOpenArtifact(null), INCOGNITO_VERSIONS_BACK)}
+        artifactPanel={artifactPanelOf(openArtifact, current, () =>
+          setOpenArtifact(null), INCOGNITO_VERSIONS_BACK)}
       />
     </div>
   );

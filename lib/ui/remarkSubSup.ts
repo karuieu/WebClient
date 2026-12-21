@@ -15,7 +15,11 @@ function wrapPairs(children: RootContent[]): RootContent[] {
       result.push(children[i]);
       continue;
     }
-    result.push({ type: "emphasis", data: { hName: tag }, children: children.slice(i + 1, end) as PhrasingContent[] });
+    result.push({
+      type: "emphasis",
+      data: { hName: tag },
+      children: children.slice(i + 1, end) as PhrasingContent[],
+    });
     i = end;
   }
   return result;
@@ -27,10 +31,7 @@ function transform(node: Nodes): void {
   node.children = wrapPairs(node.children) as typeof node.children;
 }
 
-/**
- * Raw HTML stays escaped in answers; only matched <sub>/<sup> pairs become real tags, so a model
- * writing N<sub>A</sub> renders a subscript without opening the renderer to arbitrary HTML.
- */
+/** Raw HTML stays escaped; only matched <sub>/<sup> pairs become tags, keeping arbitrary HTML out. */
 export function remarkSubSup(): (node: Nodes) => void {
   return transform;
 }

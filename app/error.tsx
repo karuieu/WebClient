@@ -6,22 +6,27 @@ import { AuthShell } from "@/components/auth/AuthShell";
 import { SystemState } from "@/components/app/SystemState";
 import { Button, ButtonLink } from "@/components/kit/Button";
 
-export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }): React.JSX.Element {
+interface ErrorPageProps {
+  error: Error & { digest?: string };
+  reset: () => void;
+}
+
+export default function Error({ error, reset }: ErrorPageProps): React.JSX.Element {
   useEffect(() => {
     console.error("[karui] route error:", error);
   }, [error]);
+
+  const digest = error.digest;
 
   return (
     <AuthShell>
       <SystemState
         title="This page"
         titleMuted="didn't load."
-        text={
-          error.digest
-            ? "Something broke while rendering it. Your chats and keys are stored separately, so trying again is safe. If it keeps happening, quote the reference below."
-            : "Something broke while rendering it. Your chats and keys are stored separately, so trying again is safe."
-        }
-        detail={error.digest ? { caption: "Reference", value: error.digest } : null}
+        text={digest
+          ? "Something broke while rendering it. Your chats and keys are stored separately, so trying again is safe. If it keeps happening, quote the reference below."
+          : "Something broke while rendering it. Your chats and keys are stored separately, so trying again is safe."}
+        detail={digest ? { caption: "Reference", value: digest } : null}
         actions={
           <>
             <Button size="lg" onClick={reset}>

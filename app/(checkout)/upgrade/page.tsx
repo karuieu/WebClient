@@ -6,11 +6,16 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "@/components/SessionProvider";
 import { useToast } from "@/components/Toast";
 import { LANDING_URL, PRICING_URL } from "@/app/siteUrl";
-import { API_URL, JSON_HEADERS, apiFetch } from "@/lib/core/api";
-import { LOGIN_FOR_MAX_PATH, LOGIN_FOR_UPGRADE_PATH, MAX_UPGRADE_PATH, asksForMax } from "@/lib/account/afterLogin";
+import { API_URL, apiFetch, JSON_HEADERS } from "@/lib/core/api";
+import {
+  asksForMax,
+  LOGIN_FOR_MAX_PATH,
+  LOGIN_FOR_UPGRADE_PATH,
+  MAX_UPGRADE_PATH,
+} from "@/lib/account/afterLogin";
 import { UpgradeView } from "@/components/app/UpgradeView";
 
-function Upgrade() {
+function Upgrade(): React.JSX.Element | null {
   const { isInitialized, isLoggedIn, user, refreshUser } = useSession();
   const params = useSearchParams();
   const router = useRouter();
@@ -31,8 +36,7 @@ function Upgrade() {
   const isMounted = useRef(false);
   const returnHandled = useRef(false);
 
-  // The loop below must outlive the params change that router.replace causes, so only leaving the page stops it.
-  // Strict Mode runs this effect twice, hence the flag is raised in the body and dropped in the cleanup.
+  // Strict Mode runs this effect twice, so the flag is raised in the body and cleared in cleanup.
   useEffect(() => {
     isMounted.current = true;
     return () => {
@@ -46,7 +50,7 @@ function Upgrade() {
     setCheckout("confirming");
     router.replace(wantsMax ? MAX_UPGRADE_PATH : "/upgrade");
 
-    // Polar's webhook can land after the buyer is back, so the plan is asked for a few times.
+    // Polar's webhook can land after the buyer returns, so the plan is polled a few times.
     (async () => {
       for (const delay of [0, 1500, 4000]) {
         if (delay) await new Promise((r) => setTimeout(r, delay));
@@ -77,10 +81,15 @@ function Upgrade() {
   };
 
   const upgradeToMax = async () => {
-    const resp = await apiFetch(`${API_URL}/api/billing/upgrade?start_now=true`, { method: "POST", headers: JSON_HEADERS });
+    const resp = await apiFetch(`${API_URL}/api/billing/upgrade?start_now=true`, {
+      method: "POST",
+      headers: JSON_HEADERS,
+    });
     if (!resp.ok) {
       const data = (await resp.json().catch(() => ({}))) as { error?: unknown };
-      showError(typeof data.error === "string" ? data.error : "Couldn't upgrade your plan. Please try again.");
+      showError(
+        typeof data.error === "string" ? data.error : "Couldn't upgrade your plan. Please try again.",
+      );
       return;
     }
     setCheckout("confirming");

@@ -5,23 +5,37 @@ import { parseMessageBlocks } from "@/lib/messages/messageBlocks";
 import { splitQuote } from "@/lib/messages/quote";
 import { parseMessageContent } from "@/lib/messages/vision";
 
-/**
- * Everything runs on decrypted text in
- * memory; nothing here touches the network or storage.
- */
 type TextRange = readonly [number, number];
 export type MarkedText = { text: string; ranges: TextRange[] };
 
-// Letters NFD doesn't split into a base letter and a mark.
-const SPECIAL: Record<string, string> = { ł: "l", Ł: "l", ø: "o", Ø: "o", đ: "d", Đ: "d", ß: "s", æ: "a", Æ: "a", œ: "o", Œ: "o", ı: "i" };
+// Everything runs on decrypted text in memory; nothing here touches the network or storage.
+
+const SPECIAL: Record<string, string> = {
+  ł: "l",
+  Ł: "l",
+  ø: "o",
+  Ø: "o",
+  đ: "d",
+  Đ: "d",
+  ß: "s",
+  æ: "a",
+  Æ: "a",
+  œ: "o",
+  Œ: "o",
+  ı: "i",
+};
 
 export function fold(text: string): string {
-  const out = new Array<string>(text.length);
+  const folded = new Array<string>(text.length);
   for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    out[i] = c < "\u0080" ? c.toLowerCase() : (SPECIAL[c] ?? c.normalize("NFD")[0].toLowerCase()[0]);
+    const char = text[i];
+    if (char < "\u0080") {
+      folded[i] = char.toLowerCase();
+    } else {
+      folded[i] = SPECIAL[char] ?? char.normalize("NFD")[0].toLowerCase()[0];
+    }
   }
-  return out.join("");
+  return folded.join("");
 }
 
 export function searchTerms(query: string): string[] {
@@ -29,20 +43,25 @@ export function searchTerms(query: string): string[] {
 }
 
 export function matchesAll(folded: string, terms: string[]): boolean {
-  return terms.length > 0 && terms.every((t) => folded.includes(t));
+  return terms.length > 0 && terms.every((term) => folded.includes(term));
 }
 
 export function findRanges(folded: string, terms: string[], limit = 50): TextRange[] {
   const spans: [number, number][] = [];
-  for (const t of terms) {
-    for (let i = folded.indexOf(t); i >= 0 && spans.length < limit; i = folded.indexOf(t, i + t.length)) spans.push([i, i + t.length]);
+  for (const term of terms) {
+    let index = folded.indexOf(term);
+    while (index >= 0 && spans.length < limit) {
+      spans.push([index, index + term.length]);
+      index = folded.indexOf(term, index + term.length);
+    }
   }
   spans.sort((a, b) => a[0] - b[0]);
+
   const merged: [number, number][] = [];
-  for (const s of spans) {
+  for (const span of spans) {
     const last = merged[merged.length - 1];
-    if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1]);
-    else merged.push(s);
+    if (last && span[0] <= last[1]) last[1] = Math.max(last[1], span[1]);
+    else merged.push(span);
   }
   return merged;
 }
@@ -55,11 +74,12 @@ const CONTEXT = 40;
 const WINDOW = 200;
 
 export function snippet(text: string, terms: string[], folded = fold(text)): MarkedText {
-  const hits = terms.map((t) => folded.indexOf(t)).filter((i) => i >= 0);
+  const hits = terms.map((term) => folded.indexOf(term)).filter((index) => index >= 0);
   const first = hits.length ? Math.min(...hits) : 0;
   let start = Math.max(0, first - CONTEXT);
   const space = text.slice(start, first).search(/\s/);
   if (start > 0 && space >= 0) start += space + 1;
+
   const end = Math.min(text.length, start + WINDOW);
   const clean = text
     .slice(start, end)
@@ -68,18 +88,28 @@ export function snippet(text: string, terms: string[], folded = fold(text)): Mar
     .replace(/\*\*|__|~~|`+/g, "")
     .replace(/\s+/g, " ")
     .trim();
-  return marked((start > 0 ? "…" : "") + clean + (end < text.length ? "…" : ""), terms);
+  const prefix = start > 0 ? "…" : "";
+  const suffix = end < text.length ? "…" : "";
+  return marked(prefix + clean + suffix, terms);
 }
 
 export function messageSearchText(role: "user" | "assistant", content: string): string {
   if (role === "user") {
     const parsed = parseMessageContent(content);
-    return [splitQuote(parsed.text).text, ...parsed.files.map((f) => f.name)].filter(Boolean).join("\n");
+    return [splitQuote(parsed.text).text, ...parsed.files.map((file) => file.name)]
+      .filter(Boolean)
+      .join("\n");
   }
+
   const { artifacts, text } = parseArtifacts(content);
   const { drafts, text: withoutDrafts } = parseSkillDrafts(parseMessageBlocks(text).answer);
   const { questions, text: answer } = parseQuestions(withoutDrafts);
-  return [answer, ...artifacts.map((a) => a.title), ...drafts.map((d) => d.name), ...questions.map((q) => q.question)]
+  return [
+    answer,
+    ...artifacts.map((artifact) => artifact.title),
+    ...drafts.map((draft) => draft.name),
+    ...questions.map((question) => question.question),
+  ]
     .filter(Boolean)
     .join("\n");
 }

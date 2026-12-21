@@ -36,7 +36,7 @@ type SearchPaletteProps = {
   onSelect: (target: SearchTarget) => void;
 };
 
-const FOCUSABLE = 'button:not([disabled]), input:not([disabled])';
+const FOCUSABLE = "button:not([disabled]), input:not([disabled])";
 
 function Marked({ value }: { value: SearchText }) {
   if (!value.ranges.length) return <>{value.text}</>;
@@ -126,17 +126,20 @@ export function SearchPalette({
   const inputRef = React.useRef<HTMLInputElement>(null);
   const returnFocus = React.useRef<HTMLElement | null>(null);
 
-  const q = query.trim();
-  const targets: SearchTarget[] = q
+  const trimmedQuery = query.trim();
+  const targets: SearchTarget[] = trimmedQuery
     ? [
-        ...projects.map((p) => ({ kind: "project", id: p.id }) as const),
-        ...chats.map((c) => ({ kind: "chat", id: c.id }) as const),
-        ...messages.flatMap((g) => g.hits.map((h) => ({ kind: "message", chatId: g.chat.id, messageId: h.id }) as const)),
-      ]
+      ...projects.map((p) => ({ kind: "project", id: p.id }) as const),
+      ...chats.map((c) => ({ kind: "chat", id: c.id }) as const),
+      ...messages.flatMap((g) =>
+        g.hits.map((h) => ({ kind: "message", chatId: g.chat.id, messageId: h.id }) as const)
+      ),
+    ]
     : recent.map((c) => ({ kind: "chat", id: c.id }) as const);
 
   const [nav, setNav] = React.useState({ query, index: 0 });
-  const active = targets.length ? Math.min(nav.query === query ? nav.index : 0, targets.length - 1) : -1;
+  const navIndex = nav.query === query ? nav.index : 0;
+  const active = targets.length ? Math.min(navIndex, targets.length - 1) : -1;
   const setActive = (index: number) => setNav({ query, index });
   const optionId = (i: number) => `${baseId}-option-${i}`;
 
@@ -153,7 +156,9 @@ export function SearchPalette({
   }, [open]);
 
   React.useEffect(() => {
-    if (active >= 0) document.getElementById(`${baseId}-option-${active}`)?.scrollIntoView({ block: "nearest" });
+    if (active >= 0) {
+      document.getElementById(`${baseId}-option-${active}`)?.scrollIntoView({ block: "nearest" });
+    }
   }, [active, baseId]);
 
   const pick = (i: number) => {
@@ -162,8 +167,9 @@ export function SearchPalette({
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    const toggle = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k";
-    if (e.key === "Escape" || toggle) {
+    const toggleShortcut =
+      (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k";
+    if (e.key === "Escape" || toggleShortcut) {
       e.preventDefault();
       e.stopPropagation();
       onClose();
@@ -196,13 +202,21 @@ export function SearchPalette({
   const option = (children: React.ReactNode, key: string) => {
     const i = index++;
     return (
-      <Option key={key} id={optionId(i)} active={i === active} onHover={() => i !== active && setActive(i)} onPick={() => pick(i)}>
+      <Option
+        key={key}
+        id={optionId(i)}
+        active={i === active}
+        onHover={() => {
+          if (i !== active) setActive(i);
+        }}
+        onPick={() => pick(i)}
+      >
         {children}
       </Option>
     );
   };
 
-  const nothing = q && !projects.length && !chats.length && !messages.length;
+  const noResults = !!trimmedQuery && !projects.length && !chats.length && !messages.length;
   const working = indexing && !indexing.paused;
 
   if (!mounted) return null;
@@ -210,7 +224,10 @@ export function SearchPalette({
   return createPortal(
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[80] flex justify-center font-sans text-fg sm:items-start sm:px-6 sm:pt-[12vh]" onKeyDown={onKeyDown}>
+        <div
+          className="fixed inset-0 z-[80] flex justify-center font-sans text-fg sm:items-start sm:px-6 sm:pt-[12vh]"
+          onKeyDown={onKeyDown}
+        >
           <motion.div
             key="scrim"
             aria-hidden="true"
@@ -229,7 +246,9 @@ export function SearchPalette({
             aria-label="Search"
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: -6, scale: 0.99, transition: { duration: 0.14 } }}
+            exit={reduce
+              ? { opacity: 0 }
+              : { opacity: 0, y: -6, scale: 0.99, transition: { duration: 0.14 } }}
             transition={{ type: "spring", bounce: 0, duration: 0.34 }}
             className="relative flex h-dvh w-full flex-col bg-elevated pt-[env(safe-area-inset-top)] sm:h-auto sm:max-h-[min(36rem,76vh)] sm:max-w-[40rem] sm:rounded-[22px] sm:border sm:border-line sm:pt-0 sm:shadow-soft"
           >
@@ -271,20 +290,24 @@ export function SearchPalette({
               >
                 Cancel
               </button>
-              <kbd className="hidden rounded-md border border-line px-1.5 py-0.5 font-mono text-[11px] text-muted sm:block">esc</kbd>
+              <kbd className="hidden rounded-md border border-line px-1.5 py-0.5 font-mono text-[11px] text-muted sm:block">
+                esc
+              </kbd>
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
-              {nothing ? (
+              {noResults ? (
                 <div className="px-6 py-14 text-center">
-                  <p className="text-[15px] font-medium tracking-[-0.01em]">Nothing matches “{q}”.</p>
+                  <p className="text-[15px] font-medium tracking-[-0.01em]">Nothing matches “{trimmedQuery}”.</p>
                   <p className="mt-1.5 text-[14px] text-muted">
-                    {working ? "Older chats are still being decrypted. They’ll appear here." : "Titles, projects and messages were all searched."}
+                    {working
+                      ? "Older chats are still being decrypted. They’ll appear here."
+                      : "Titles, projects and messages were all searched."}
                   </p>
                 </div>
               ) : (
                 <ul id={`${baseId}-list`} role="listbox" aria-label="Results">
-                  {!q ? (
+                  {!trimmedQuery ? (
                     recent.length > 0 && (
                       <>
                         <SectionLabel>Recent</SectionLabel>
@@ -294,56 +317,59 @@ export function SearchPalette({
                   ) : (
                     <>
                       {projects.length > 0 && <SectionLabel>Projects</SectionLabel>}
-                      {projects.map((p) =>
+                      {projects.map((project) =>
                         option(
                           <>
                             <Folder className="mt-[3px] size-4 text-muted" />
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-[14.5px] tracking-[-0.01em]">
-                                <Marked value={p.name} />
+                                <Marked value={project.name} />
                               </span>
-                              {p.goal && (
+                              {project.goal && (
                                 <span className="mt-0.5 block truncate text-[13px] text-muted">
-                                  <Marked value={p.goal} />
+                                  <Marked value={project.goal} />
                                 </span>
                               )}
                             </span>
                           </>,
-                          `project-${p.id}`,
-                        ),
+                          `project-${project.id}`,
+                        )
                       )}
 
                       {chats.length > 0 && <SectionLabel>Chats</SectionLabel>}
                       {chats.map((c) => option(<ChatLine chat={c} now={now} />, `chat-${c.id}`))}
 
                       {messages.length > 0 && <SectionLabel>In messages</SectionLabel>}
-                      {messages.map((g) => (
-                        <li key={`group-${g.chat.id}`} role="presentation" className="pb-1">
+                      {messages.map((group) => (
+                        <li key={`group-${group.chat.id}`} role="presentation" className="pb-1">
                           <p className="flex items-center gap-2 px-3 pb-0.5 pt-2 text-[13px] text-muted">
                             <MessageSquare className="size-3.5" />
                             <span className="min-w-0 truncate text-fg/80">
-                              <Marked value={g.chat.title} />
+                              <Marked value={group.chat.title} />
                             </span>
                             <span className="shrink-0 font-mono text-[11px]">
-                              {[g.chat.projectName, now ? standaloneStamp(g.chat.updatedAt, now) : null].filter(Boolean).join(" · ")}
+                              {[group.chat.projectName, now ? standaloneStamp(group.chat.updatedAt, now) : null]
+                                .filter(Boolean).join(" · ")}
                             </span>
                           </p>
-                          <ul role="group" aria-label={g.chat.title.text}>
-                            {g.hits.map((h) =>
+                          <ul role="group" aria-label={group.chat.title.text}>
+                            {group.hits.map((hit) =>
                               option(
                                 <>
-                                  <span className="w-11 shrink-0 pt-[3px] font-mono text-[11px] text-subtle">{h.role === "user" ? "You" : "Karui"}</span>
+                                  <span className="w-11 shrink-0 pt-[3px] font-mono text-[11px] text-subtle">
+                                    {hit.role === "user" ? "You" : "Karui"}
+                                  </span>
                                   <span className="line-clamp-2 min-w-0 flex-1 text-[14px] leading-snug text-muted">
-                                    <Marked value={h.snippet} />
+                                    <Marked value={hit.snippet} />
                                   </span>
                                 </>,
-                                `message-${h.id}`,
-                              ),
+                                `message-${hit.id}`,
+                              )
                             )}
                           </ul>
-                          {g.more > 0 && (
+                          {group.more > 0 && (
                             <p className="pb-1 pl-[4.25rem] pt-0.5 font-mono text-[11px] text-subtle">
-                              +{g.more} more in this chat
+                              +{group.more} more in this chat
                             </p>
                           )}
                         </li>

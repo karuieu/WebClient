@@ -4,7 +4,8 @@ const USER_AES_KEY_SIZE = 32;
 const PBKDF2_ITERATIONS = 600000;
 const USER_KEY_ENVELOPE_VERSION = 1;
 
-// Changing a password must re-wrap the same AES key with the new password. A plain PATCH that replaces only password_hash leaves the key under a password nobody knows, destroying the account's data. The session key itself stays non-extractable.
+// Changing a password must re-wrap the same AES key: a plain password_hash change would leave the data sealed
+// under a forgotten password; the session key stays non-extractable.
 
 export function base64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   const binaryString = atob(base64);
@@ -18,24 +19,21 @@ export function base64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
 export async function deriveKeyFromPassword(
   password: string,
   salt: Uint8Array<ArrayBuffer>,
-  usages: KeyUsage[] = ["decrypt"]
+  usages: KeyUsage[] = ["decrypt"],
 ): Promise<CryptoKey> {
-
   const encoder = new TextEncoder();
-  const passwordData = encoder.encode(password);
-
   const passwordKey = await window.crypto.subtle.importKey(
     "raw",
-    passwordData,
+    encoder.encode(password),
     { name: "PBKDF2" },
     false,
-    ["deriveKey"]
+    ["deriveKey"],
   );
 
-  const derivedKey = await window.crypto.subtle.deriveKey(
+  return window.crypto.subtle.deriveKey(
     {
       name: "PBKDF2",
-      salt: salt,
+      salt,
       iterations: PBKDF2_ITERATIONS,
       hash: "SHA-256",
     },
@@ -45,15 +43,11 @@ export async function deriveKeyFromPassword(
       length: 256,
     },
     false,
-    usages
+    usages,
   );
-
-  return derivedKey;
 }
 
-/**
- * Chunked, so a large input does not blow the stack in String.fromCharCode.
- */
+// Chunked, so a large input does not blow the stack in String.fromCharCode.
 export function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
   const chunkSize = 0x8000;
@@ -63,29 +57,37 @@ export function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-// Sent instead of the password. The server stores only Argon2 of it, so it never sees the password that unwraps the AES key. The email is normalised (trim + lowercase) exactly like the backend does.
+// The server stores only Argon2 of this key, never the password that unwraps the AES key; the email is
+// normalised like the backend does.
 export async function deriveAuthKey(email: string, password: string): Promise<string> {
   const encoder = new TextEncoder();
-  const salt = await window.crypto.subtle.digest("SHA-256", encoder.encode(`karui/auth/v1:${email.trim().toLowerCase()}`));
-  const passwordKey = await window.crypto.subtle.importKey("raw", encoder.encode(password), { name: "PBKDF2" }, false, ["deriveBits"]);
+  const salt = await window.crypto.subtle.digest(
+    "SHA-256",
+    encoder.encode(`karui/auth/v1:${email.trim().toLowerCase()}`),
+  );
+  const passwordKey = await window.crypto.subtle.importKey(
+    "raw",
+    encoder.encode(password),
+    { name: "PBKDF2" },
+    false,
+    ["deriveBits"],
+  );
   const bits = await window.crypto.subtle.deriveBits(
     { name: "PBKDF2", salt, iterations: PBKDF2_ITERATIONS, hash: "SHA-256" },
     passwordKey,
-    256
+    256,
   );
   return bytesToBase64(new Uint8Array(bits));
 }
 
-export async function decryptAESKey(
-  password: string,
-  encryptedAESKeyBase64: string
-): Promise<CryptoKey> {
-  // The raw bytes exist only briefly here; the resulting key can't be exported.
+export async function decryptAESKey(password: string, encryptedAESKeyBase64: string): Promise<CryptoKey> {
   return importRawKeyNonExtractable(await unwrapRawAESKey(password, encryptedAESKeyBase64));
 }
 
-// Returns the raw AES key bytes, only for re-wrapping the same key. Hold them as briefly as possible and never store them.
-export async function unwrapRawAESKey(password: string, encryptedAESKeyBase64: string): Promise<Uint8Array<ArrayBuffer>> {
+export async function unwrapRawAESKey(
+  password: string,
+  encryptedAESKeyBase64: string,
+): Promise<Uint8Array<ArrayBuffer>> {
   const encryptedData = base64ToUint8Array(encryptedAESKeyBase64);
 
   const minSize = 1 + PBKDF2_SALT_SIZE + GCM_NONCE_SIZE + 16 + USER_AES_KEY_SIZE;
@@ -96,15 +98,24 @@ export async function unwrapRawAESKey(password: string, encryptedAESKeyBase64: s
   if (version !== USER_KEY_ENVELOPE_VERSION) {
     throw new Error(`Unsupported key envelope version: ${version} (expected ${USER_KEY_ENVELOPE_VERSION})`);
   }
-  const salt = encryptedData.slice(1, 1 + PBKDF2_SALT_SIZE);
-  const nonce = encryptedData.slice(1 + PBKDF2_SALT_SIZE, 1 + PBKDF2_SALT_SIZE + GCM_NONCE_SIZE);
-  const ciphertext = encryptedData.slice(1 + PBKDF2_SALT_SIZE + GCM_NONCE_SIZE);
+
+  const saltEnd = 1 + PBKDF2_SALT_SIZE;
+  const nonceEnd = saltEnd + GCM_NONCE_SIZE;
+  const salt = encryptedData.slice(1, saltEnd);
+  const nonce = encryptedData.slice(saltEnd, nonceEnd);
+  const ciphertext = encryptedData.slice(nonceEnd);
 
   const wrappingKey = await deriveKeyFromPassword(password, salt);
   try {
-    return new Uint8Array(await window.crypto.subtle.decrypt({ name: "AES-GCM", iv: nonce }, wrappingKey, ciphertext));
+    const decrypted = await window.crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: nonce },
+      wrappingKey,
+      ciphertext,
+    );
+    return new Uint8Array(decrypted);
   } catch (error) {
-    throw new Error(`Could not decrypt the AES key: ${error instanceof Error ? error.message : "unknown error"}`);
+    const reason = error instanceof Error ? error.message : "unknown error";
+    throw new Error(`Could not decrypt the AES key: ${reason}`);
   }
 }
 
@@ -116,9 +127,10 @@ export async function wrapRawAESKey(rawKey: Uint8Array<ArrayBuffer>, password: s
     await window.crypto.subtle.encrypt(
       { name: "AES-GCM", iv: nonce },
       wrappingKey,
-      rawKey
-    )
+      rawKey,
+    ),
   );
+
   const envelope = new Uint8Array(1 + salt.length + nonce.length + ciphertext.length);
   envelope[0] = USER_KEY_ENVELOPE_VERSION;
   envelope.set(salt, 1);
@@ -134,7 +146,7 @@ export function importAESKey(rawKey: Uint8Array<ArrayBuffer>): Promise<CryptoKey
 // The envelope formats must match the backend's crypto.go, so either side can decrypt what the other wrote.
 
 export async function generateEncryptedAESKey(
-  password: string
+  password: string,
 ): Promise<{ encryptedAESKey: string; key: CryptoKey }> {
   const rawKey = window.crypto.getRandomValues(new Uint8Array(USER_AES_KEY_SIZE));
   try {
@@ -151,7 +163,7 @@ async function importRawKeyNonExtractable(raw: Uint8Array<ArrayBuffer>): Promise
     raw,
     { name: "AES-GCM", length: 256 },
     false,
-    ["encrypt", "decrypt"]
+    ["encrypt", "decrypt"],
   );
 }
 
@@ -162,7 +174,6 @@ export type FieldKind =
   | "chat-summary"
   | "chat-brief"
   | "project-name"
-  // Legacy label: 'project-description' is still accepted so older goals keep opening.
   | "project-description"
   | "project-settings"
   | "project-memory-name"
@@ -185,17 +196,17 @@ export function fieldAad(kind: FieldKind, ...ids: string[]): string {
   return ["karui/v2", kind, ...ids].join("|");
 }
 
-/** A message is bound to its chat, its own id and its role: a flipped role or a copy elsewhere doesn't open. */
+/** A message is bound to its chat, id and role: a flipped role or a copy elsewhere doesn't open. */
 export function messageAad(chatId: string, messageId: string, role: string): string {
   return fieldAad("message", chatId, messageId, role);
 }
 
-/** A photo is bound to its chat, its message and its own id, so the server can't put another one in its place. */
+/** A photo is bound to its chat, message and id, so the server can't put another one in its place. */
 export function photoAad(chatId: string, messageId: string, photoId: string): string {
   return fieldAad("message-photo", chatId, messageId, photoId);
 }
 
-// Binds the ciphertext to its place (aad), so a server-side move, role flip or copy fails to decrypt. Data written before the binding existed no longer opens.
+// Binds ciphertext to its place (aad), so a server-side move, role flip or copy fails to decrypt.
 export async function encryptField(key: CryptoKey, plaintext: string, aad: string): Promise<string> {
   return seal(key, plaintext, aad);
 }
@@ -204,17 +215,25 @@ export async function decryptField(key: CryptoKey, encryptedBase64: string, aad:
   return unseal(key, encryptedBase64, aad);
 }
 
-// Unbound encryption, only for data that never leaves this browser. Anything the server keeps goes through encryptField.
+// Unbound encryption, only for data that never leaves this browser. Anything the server keeps goes through
+// encryptField.
 export async function encryptMessage(key: CryptoKey, plaintext: string): Promise<string> {
   return seal(key, plaintext);
 }
 
-/** For files the server keeps as bytes; like encryptField, the result opens only with the same `aad`. */
-export function encryptBytes(key: CryptoKey, data: Uint8Array<ArrayBuffer>, aad: string): Promise<Uint8Array<ArrayBuffer>> {
+export function encryptBytes(
+  key: CryptoKey,
+  data: Uint8Array<ArrayBuffer>,
+  aad: string,
+): Promise<Uint8Array<ArrayBuffer>> {
   return sealBytes(key, data, aad);
 }
 
-export function decryptBytes(key: CryptoKey, envelope: Uint8Array<ArrayBuffer>, aad: string): Promise<Uint8Array<ArrayBuffer>> {
+export function decryptBytes(
+  key: CryptoKey,
+  envelope: Uint8Array<ArrayBuffer>,
+  aad: string,
+): Promise<Uint8Array<ArrayBuffer>> {
   return unsealBytes(key, envelope, aad);
 }
 
@@ -222,19 +241,16 @@ async function seal(key: CryptoKey, plaintext: string, aad?: string): Promise<st
   return bytesToBase64(await sealBytes(key, new TextEncoder().encode(plaintext), aad));
 }
 
-async function sealBytes(key: CryptoKey, data: Uint8Array<ArrayBuffer>, aad?: string): Promise<Uint8Array<ArrayBuffer>> {
+async function sealBytes(
+  key: CryptoKey,
+  data: Uint8Array<ArrayBuffer>,
+  aad?: string,
+): Promise<Uint8Array<ArrayBuffer>> {
   const nonce = window.crypto.getRandomValues(new Uint8Array(GCM_NONCE_SIZE));
-  const ciphertext = new Uint8Array(
-    await window.crypto.subtle.encrypt(
-      {
-        name: "AES-GCM",
-        iv: nonce,
-        ...(aad !== undefined ? { additionalData: new TextEncoder().encode(aad) } : {}),
-      },
-      key,
-      data
-    )
-  );
+  const params: AesGcmParams = { name: "AES-GCM", iv: nonce };
+  if (aad !== undefined) params.additionalData = new TextEncoder().encode(aad);
+
+  const ciphertext = new Uint8Array(await window.crypto.subtle.encrypt(params, key, data));
 
   const envelope = new Uint8Array(nonce.length + ciphertext.length);
   envelope.set(nonce, 0);
@@ -250,21 +266,20 @@ async function unseal(key: CryptoKey, encryptedBase64: string, aad?: string): Pr
   return new TextDecoder().decode(await unsealBytes(key, base64ToUint8Array(encryptedBase64), aad));
 }
 
-async function unsealBytes(key: CryptoKey, raw: Uint8Array<ArrayBuffer>, aad?: string): Promise<Uint8Array<ArrayBuffer>> {
+async function unsealBytes(
+  key: CryptoKey,
+  raw: Uint8Array<ArrayBuffer>,
+  aad?: string,
+): Promise<Uint8Array<ArrayBuffer>> {
   if (raw.length <= GCM_NONCE_SIZE) {
     throw new Error("Invalid message ciphertext");
   }
   const nonce = raw.slice(0, GCM_NONCE_SIZE);
   const ciphertext = raw.slice(GCM_NONCE_SIZE);
 
-  const decrypted = await window.crypto.subtle.decrypt(
-    {
-      name: "AES-GCM",
-      iv: nonce,
-      ...(aad !== undefined ? { additionalData: new TextEncoder().encode(aad) } : {}),
-    },
-    key,
-    ciphertext
-  );
+  const params: AesGcmParams = { name: "AES-GCM", iv: nonce };
+  if (aad !== undefined) params.additionalData = new TextEncoder().encode(aad);
+
+  const decrypted = await window.crypto.subtle.decrypt(params, key, ciphertext);
   return new Uint8Array(decrypted);
 }

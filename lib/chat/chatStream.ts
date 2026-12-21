@@ -1,11 +1,11 @@
 import { onSessionCleared } from "@/lib/account/session";
 import {
-  sendMessage,
-  retryMessage,
-  MessageSaveError,
-  setChatBrief,
   type Message,
+  MessageSaveError,
+  retryMessage,
   type RetryTarget,
+  sendMessage,
+  setChatBrief,
   type TurnRequest,
 } from "@/lib/chat/chat";
 import { type HistoryMessage } from "@/lib/messages/conversation";
@@ -17,7 +17,8 @@ import { chatsChanged } from "@/lib/core/events";
 import { thinkingSince } from "@/lib/messages/streamTags";
 import { type AnswerActivity } from "@/lib/chat/answerTools";
 
-// Keep one stream per chat outside component lifetimes so navigation does not interrupt generation or persistence.
+// Keep one stream per chat outside component lifetimes so navigation does not interrupt generation or
+// persistence.
 
 type StreamPhase = "streaming" | "saving" | "done" | "error";
 
@@ -29,7 +30,6 @@ interface ChatStreamState {
   content: string;
   activity: AnswerActivity | null;
   thinkingSince: number | null;
-
   saved: Message[] | null;
   retryResponse: string | null;
   discarded: string[];
@@ -38,6 +38,7 @@ interface ChatStreamState {
 
 const streams = new Map<string, ChatStreamState>();
 const controllers = new Map<string, AbortController>();
+const listeners = new Map<string, Set<() => void>>();
 
 // The turn keeps its lock until in-flight work finishes, even after Stop.
 export function stopChatStream(chatId: string): void {
@@ -49,7 +50,6 @@ function startController(chatId: string): AbortSignal {
   controllers.set(chatId, controller);
   return controller.signal;
 }
-const listeners = new Map<string, Set<() => void>>();
 
 // A stream holds the prompt, its attachments and the decrypted answer, so sign-out stops it and drops it.
 onSessionCleared(() => {
@@ -84,7 +84,10 @@ export function subscribeChatStream(chatId: string, fn: () => void): () => void 
   };
 }
 
-export function unsavedUserMessage(chatId: string, { content, model, images, files, skill, artifacts }: TurnRequest): Message {
+export function unsavedUserMessage(
+  chatId: string,
+  { content, model, images, files, skill, artifacts }: TurnRequest,
+): Message {
   return {
     id: Date.now().toString(),
     chat_id: chatId,
@@ -97,15 +100,35 @@ export function unsavedUserMessage(chatId: string, { content, model, images, fil
   };
 }
 
-export function startSendStream({ chatId, history, request, userMessage, discard = [], ready }: {
+function canStartStream(chatId: string): boolean {
+  return !controllers.has(chatId) && !(streams.get(chatId)?.error instanceof MessageSaveError);
+}
+
+function assistantContentOf(messages: Message[]): string | undefined {
+  return messages.find((message) => message.role === "assistant")?.content;
+}
+
+function recordStreamError(state: ChatStreamState, error: unknown): void {
+  state.phase = "error";
+  state.error = error;
+  if (error instanceof MessageSaveError) {
+    state.content = assistantContentOf(error.messages) ?? state.content;
+  }
+}
+
+interface StartSendStreamOptions {
   chatId: string;
   history: HistoryMessage[];
   request: TurnRequest;
   userMessage: Message;
   discard?: string[];
   ready?: Promise<void>;
-}): boolean {
-  if (controllers.has(chatId) || streams.get(chatId)?.error instanceof MessageSaveError) return false;
+}
+
+export function startSendStream(options: StartSendStreamOptions): boolean {
+  const { chatId, history, request, userMessage, discard = [], ready } = options;
+  if (!canStartStream(chatId)) return false;
+
   const state: ChatStreamState = {
     phase: "streaming",
     kind: "send",
@@ -122,7 +145,7 @@ export function startSendStream({ chatId, history, request, userMessage, discard
   streams.set(chatId, state);
 
   const isFirstMessage = history.length === 0;
-  const imageNames = request.images.map((i) => i.name);
+  const imageNames = request.images.map((image) => image.name);
   const wantAiTitle = isFirstMessage && getChatTitleMode() === "ai";
   let titleCaptured = false;
   const signal = startController(chatId);
@@ -134,36 +157,45 @@ export function startSendStream({ chatId, history, request, userMessage, discard
       if (isFirstMessage && !wantAiTitle) {
         void fallbackTitleChat(chatId, request.content, imageNames);
       }
-      const saved = await sendMessage(chatId, history, request, {
-        onToken: (token) => {
-          state.activity = null;
-          state.content += token;
-          state.thinkingSince = thinkingSince(state.content, state.thinkingSince);
-          notify(chatId);
-        },
-        onActivity: (activity) => {
-          state.activity = activity;
-          notify(chatId);
-        },
-        onTitle: wantAiTitle
-          ? (title) => {
+
+      const saved = await sendMessage(
+        chatId,
+        history,
+        request,
+        {
+          onToken: (token) => {
+            state.activity = null;
+            state.content += token;
+            state.thinkingSince = thinkingSince(state.content, state.thinkingSince);
+            notify(chatId);
+          },
+          onActivity: (activity) => {
+            state.activity = activity;
+            notify(chatId);
+          },
+          onTitle: wantAiTitle
+            ? (title) => {
               titleCaptured = true;
               void applyChatTitle(chatId, title);
             }
-          : undefined,
-        signal,
-      }, discard);
+            : undefined,
+          signal,
+        },
+        discard,
+      );
       if (wantAiTitle && !titleCaptured) {
         void fallbackTitleChat(chatId, request.content, imageNames);
       }
+
       state.phase = "done";
       state.saved = saved;
       chatsChanged.emit();
-      if (!signal.aborted) void maybeAutoMemory(chatId, saved.find((message) => message.role === "assistant")?.content ?? "", setChatBrief);
+      if (!signal.aborted) {
+        const answer = assistantContentOf(saved) ?? "";
+        void maybeAutoMemory(chatId, answer, setChatBrief);
+      }
     } catch (error) {
-      state.phase = "error";
-      state.error = error;
-      if (error instanceof MessageSaveError) state.content = error.messages.find((message) => message.role === "assistant")?.content ?? state.content;
+      recordStreamError(state, error);
     }
     controllers.delete(chatId);
     notify(chatId);
@@ -173,7 +205,8 @@ export function startSendStream({ chatId, history, request, userMessage, discard
 
 export function startRetryStream(target: RetryTarget): boolean {
   const { chatId } = target;
-  if (controllers.has(chatId) || streams.get(chatId)?.error instanceof MessageSaveError) return false;
+  if (!canStartStream(chatId)) return false;
+
   const state: ChatStreamState = {
     phase: "streaming",
     kind: "retry",
@@ -200,12 +233,11 @@ export function startRetryStream(target: RetryTarget): boolean {
         },
         signal,
       });
+
       state.phase = "done";
       state.retryResponse = response;
     } catch (error) {
-      state.phase = "error";
-      state.error = error;
-      if (error instanceof MessageSaveError) state.content = error.messages.find((message) => message.role === "assistant")?.content ?? state.content;
+      recordStreamError(state, error);
     }
     controllers.delete(chatId);
     notify(chatId);
@@ -217,18 +249,28 @@ export function startSaveStream(chatId: string): boolean {
   const state = streams.get(chatId);
   const error = state?.error;
   if (!state || !(error instanceof MessageSaveError) || controllers.has(chatId)) return false;
+
   startController(chatId);
   state.phase = "saving";
   notify(chatId);
-  void error.retry().then((saved) => {
-    if (state.kind === "send") state.saved = saved;
-    else state.retryResponse = saved.find((message) => message.role === "assistant")?.content ?? state.content;
-    state.error = null;
-    state.phase = "done";
-    chatsChanged.emit();
-  }).catch(() => { state.phase = "error"; }).finally(() => {
-    controllers.delete(chatId);
-    notify(chatId);
-  });
+
+  void error.retry()
+    .then((saved) => {
+      if (state.kind === "send") {
+        state.saved = saved;
+      } else {
+        state.retryResponse = assistantContentOf(saved) ?? state.content;
+      }
+      state.error = null;
+      state.phase = "done";
+      chatsChanged.emit();
+    })
+    .catch(() => {
+      state.phase = "error";
+    })
+    .finally(() => {
+      controllers.delete(chatId);
+      notify(chatId);
+    });
   return true;
 }

@@ -1,7 +1,6 @@
 export type DerNode = {
   tag: number;
   value: Uint8Array<ArrayBuffer>;
-  // The node with its tag and length, as signed or compared.
   raw: Uint8Array<ArrayBuffer>;
 };
 
@@ -30,7 +29,9 @@ function readNode(bytes: Uint8Array<ArrayBuffer>, offset: number): { node: DerNo
   let start = offset + 2;
   if (length & 0x80) {
     const lengthBytes = length & 0x7f;
-    if (lengthBytes === 0 || lengthBytes > 4 || start + lengthBytes > bytes.length) throw new Error("DER length is not supported");
+    if (lengthBytes === 0 || lengthBytes > 4 || start + lengthBytes > bytes.length) {
+      throw new Error("DER length is not supported");
+    }
     length = 0;
     for (let i = 0; i < lengthBytes; i++) length = length * 256 + bytes[start + i];
     start += lengthBytes;
@@ -42,7 +43,7 @@ function readNode(bytes: Uint8Array<ArrayBuffer>, offset: number): { node: DerNo
 
 function readAll(bytes: Uint8Array<ArrayBuffer>): DerNode[] {
   const nodes: DerNode[] = [];
-  for (let offset = 0; offset < bytes.length; ) {
+  for (let offset = 0; offset < bytes.length;) {
     const { node, end } = readNode(bytes, offset);
     nodes.push(node);
     offset = end;
@@ -81,7 +82,6 @@ export function oid(node: DerNode | undefined): string {
   return parts.join(".");
 }
 
-// The integer's bytes without the sign padding, so two encodings of one number compare equal.
 export function unsignedInteger(node: DerNode | undefined): Uint8Array {
   const { value } = expectTag(node, TAG.integer);
   if (value.length === 0 || value[0] & 0x80) throw new Error("DER integer is not a positive number");
@@ -110,14 +110,23 @@ export function text(node: DerNode | undefined): string {
 }
 
 export function time(node: DerNode | undefined): Date {
-  if (!node || (node.tag !== TAG.utcTime && node.tag !== TAG.generalizedTime)) throw new Error("DER time is missing");
-  const digits = node.tag === TAG.utcTime ? 2 : 4;
-  const match = new RegExp(`^(\\d{${digits}})(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)(\\d\\d)Z$`).exec(text({ ...node, tag: TAG.ia5String }));
+  if (node?.tag !== TAG.utcTime && node?.tag !== TAG.generalizedTime) {
+    throw new Error("DER time is missing");
+  }
+
+  let value = new TextDecoder().decode(node.value);
+  if (node.tag === TAG.utcTime) {
+    const century = Number(value.slice(0, 2)) < 50 ? "20" : "19";
+    value = century + value;
+  }
+
+  const match = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/.exec(value);
   if (!match) throw new Error("DER time is not in UTC to the second");
+
   const [year, month, day, hour, minute, second] = match.slice(1).map(Number);
-  const fullYear = digits === 4 ? year : year + (year < 50 ? 2000 : 1900);
-  // Date.UTC reads a year below 100 as 19xx, so the year is set afterwards.
-  const date = new Date(Date.UTC(2000, month - 1, day, hour, minute, second));
-  date.setUTCFullYear(fullYear);
+  // Date.UTC reads years 0-99 as 1900-1999, and AMD's certificates start at year 0001.
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  date.setUTCHours(hour, minute, second);
   return date;
 }

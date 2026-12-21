@@ -26,12 +26,25 @@ export function StatusView({
       </Rise>
       {text && (
         <Rise delay={0.12}>
-          <p className={cx("mt-4 text-pretty text-[1.0625rem] leading-relaxed", state === "error" ? "text-fg/80" : "text-muted")}>{text}</p>
+          <p
+            className={cx(
+              "mt-4 text-pretty text-[1.0625rem] leading-relaxed",
+              state === "error" ? "text-fg/80" : "text-muted",
+            )}
+          >
+            {text}
+          </p>
         </Rise>
       )}
       {action && state !== "working" && (
         <Rise delay={0.18}>
-          <ButtonLink href={action.href} size="lg" variant={state === "success" ? "primary" : "secondary"} arrow className="mt-10">
+          <ButtonLink
+            href={action.href}
+            size="lg"
+            variant={state === "success" ? "primary" : "secondary"}
+            arrow
+            className="mt-10"
+          >
             {action.label}
           </ButtonLink>
         </Rise>

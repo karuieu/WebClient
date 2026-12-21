@@ -6,14 +6,19 @@ import { prefetchCaptcha } from "@/lib/account/captcha";
 import { useRedirectIfLoggedIn } from "@/components/SessionProvider";
 import { CaptchaCheckbox } from "@/components/auth/CaptchaCheckbox";
 import { CheckEmailView } from "@/components/auth/CheckEmailView";
-import { RegisterView, type RegisterErrors, type RegisterValues } from "@/components/auth/RegisterView";
+import { type RegisterErrors, type RegisterValues, RegisterView } from "@/components/auth/RegisterView";
 import { StatusView } from "@/components/auth/StatusView";
 import { useAuthControls } from "@/components/auth/useAuthControls";
 
 export default function RegisterPage(): React.JSX.Element | null {
   const redirecting = useRedirectIfLoggedIn();
   const controls = useAuthControls();
-  const [values, setValues] = useState<RegisterValues>({ email: "", password: "", confirm: "", terms: false });
+  const [values, setValues] = useState<RegisterValues>({
+    email: "",
+    password: "",
+    confirm: "",
+    terms: false,
+  });
   const [errors, setErrors] = useState<RegisterErrors>({});
   const [isLoading, setIsLoading] = useState(false);
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
@@ -56,7 +61,13 @@ export default function RegisterPage(): React.JSX.Element | null {
   if (redirecting) return null;
 
   if (controls?.registration_enabled === false) {
-    return <StatusView state="error" title="Registrations are paused." text="Creating an account is temporarily unavailable. Please try again later." />;
+    return (
+      <StatusView
+        state="error"
+        title="Registrations are paused."
+        text="Creating an account is temporarily unavailable. Please try again later."
+      />
+    );
   }
 
   if (pendingEmail) {

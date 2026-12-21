@@ -2,14 +2,13 @@
 
 import { useEffect } from "react";
 
-/** This replaces the failed root layout, so render html/body and inline styles without relying on its CSS or fonts. */
-export default function GlobalError({
-  error,
-  reset,
-}: {
+interface GlobalErrorProps {
   error: Error & { digest?: string };
   reset: () => void;
-}): React.JSX.Element {
+}
+
+// Replaces the failed root layout, so render html/body and inline styles without its CSS or fonts.
+export default function GlobalError({ error, reset }: GlobalErrorProps): React.JSX.Element {
   useEffect(() => {
     console.error("[karui] global error:", error);
   }, [error]);
@@ -25,8 +24,7 @@ export default function GlobalError({
           justifyContent: "center",
           background: "#0a0a0a",
           color: "#f4f2f8",
-          fontFamily:
-            '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+          fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
           WebkitFontSmoothing: "antialiased",
         }}
       >
@@ -52,8 +50,8 @@ export default function GlobalError({
               color: "#8f8a99",
             }}
           >
-            Something failed before the app could load. Reloading usually fixes
-            it. Nothing stored on this device was changed.
+            Something failed before the app could load. Reloading usually fixes it. Nothing stored on this
+            device was changed.
           </p>
 
           {error.digest && (
@@ -63,7 +61,7 @@ export default function GlobalError({
                 padding: "0.875rem 1rem",
                 border: "1px solid #262230",
                 borderRadius: "0.75rem",
-                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
                 fontSize: "0.8125rem",
                 lineHeight: 1.6,
                 color: "#5c5766",

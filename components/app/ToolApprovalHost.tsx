@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Button } from "@/components/kit/Button";
 import { Dialog } from "@/components/kit/Dialog";
-import { setToolApprovalHandler, toolSummary, type ToolApprovalRequest } from "@/lib/connectors/toolApproval";
+import { setToolApprovalHandler, type ToolApprovalRequest, toolSummary } from "@/lib/connectors/toolApproval";
 
 type Pending = ToolApprovalRequest & { resolve: (ok: boolean) => void };
 
@@ -12,7 +12,9 @@ export function ToolApprovalHost(): React.JSX.Element {
   const current = queue[0];
 
   React.useEffect(() => {
-    setToolApprovalHandler((request) => new Promise<boolean>((resolve) => setQueue((q) => [...q, { ...request, resolve }])));
+    setToolApprovalHandler((request) =>
+      new Promise<boolean>((resolve) => setQueue((q) => [...q, { ...request, resolve }]))
+    );
     return () => setToolApprovalHandler(null);
   }, []);
 
@@ -29,7 +31,9 @@ export function ToolApprovalHost(): React.JSX.Element {
       open={Boolean(current)}
       onClose={() => answer(false)}
       title={current ? `Let Karui use ${current.tool}?` : ""}
-      description={current ? `This can change something in ${current.connector}. Nothing happens until you allow it.` : undefined}
+      description={current
+        ? `This can change something in ${current.connector}. Nothing happens until you allow it.`
+        : undefined}
       footer={
         <>
           <Button variant="secondary" onClick={() => answer(false)}>

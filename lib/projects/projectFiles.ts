@@ -1,14 +1,23 @@
 import { estimateTokens } from "@/lib/messages/context";
-import { artifactPath, libraryPath, parseArtifacts, planWrites, setArtifactAttrs, tagAttr, type Artifact, type BlockWrite } from "@/lib/artifacts/artifacts";
+import {
+  type Artifact,
+  artifactPath,
+  type BlockWrite,
+  libraryPath,
+  parseArtifacts,
+  planWrites,
+  setArtifactAttrs,
+  tagAttr,
+} from "@/lib/artifacts/artifacts";
 import { block } from "@/lib/messages/blocks";
 import { extractPdfText } from "@/lib/projects/pdfText";
 import {
   keepFileVersion,
+  type LibraryFileMeta,
   listProjectFiles,
   readProjectFiles,
   updateProjectFile,
   uploadProjectFiles,
-  type LibraryFileMeta,
 } from "@/lib/projects/projects";
 import { statusOf } from "@/lib/core/errors";
 
@@ -31,23 +40,121 @@ const MAX_TEXT_FILE_BYTES = 2 * MB;
 const MAX_PDF_BYTES = 50 * MB;
 
 const IGNORED_DIRS = new Set([
-  "node_modules", ".git", ".next", "dist", "build", "out", "target", "vendor",
-  "__pycache__", ".venv", "venv", "coverage", ".turbo", ".cache", ".idea", ".vscode",
+  "node_modules",
+  ".git",
+  ".next",
+  "dist",
+  "build",
+  "out",
+  "target",
+  "vendor",
+  "__pycache__",
+  ".venv",
+  "venv",
+  "coverage",
+  ".turbo",
+  ".cache",
+  ".idea",
+  ".vscode",
 ]);
 
 const LOCKFILES = new Set([
-  "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "Cargo.lock",
-  "poetry.lock", "Pipfile.lock", "composer.lock", "Gemfile.lock", "go.sum",
+  "package-lock.json",
+  "yarn.lock",
+  "pnpm-lock.yaml",
+  "bun.lockb",
+  "Cargo.lock",
+  "poetry.lock",
+  "Pipfile.lock",
+  "composer.lock",
+  "Gemfile.lock",
+  "go.sum",
 ]);
 
 const TEXT_EXTENSIONS = new Set([
-  "txt", "md", "markdown", "mdx", "rst", "org", "tex", "bib", "csv", "tsv", "json", "jsonl",
-  "yaml", "yml", "toml", "ini", "cfg", "conf", "xml", "html", "htm", "css", "scss", "sass", "less",
-  "js", "jsx", "mjs", "cjs", "ts", "tsx", "vue", "svelte", "astro", "py", "ipynb", "go", "rs",
-  "java", "kt", "kts", "scala", "swift", "c", "h", "cpp", "cc", "hpp", "cs", "rb", "php", "pl",
-  "lua", "r", "jl", "dart", "ex", "exs", "erl", "hs", "ml", "clj", "sh", "bash", "zsh", "fish",
-  "ps1", "bat", "sql", "graphql", "gql", "proto", "tf", "hcl", "dockerfile", "gradle", "cmake",
-  "make", "mk", "log", "srt", "vtt", "svg",
+  "txt",
+  "md",
+  "markdown",
+  "mdx",
+  "rst",
+  "org",
+  "tex",
+  "bib",
+  "csv",
+  "tsv",
+  "json",
+  "jsonl",
+  "yaml",
+  "yml",
+  "toml",
+  "ini",
+  "cfg",
+  "conf",
+  "xml",
+  "html",
+  "htm",
+  "css",
+  "scss",
+  "sass",
+  "less",
+  "js",
+  "jsx",
+  "mjs",
+  "cjs",
+  "ts",
+  "tsx",
+  "vue",
+  "svelte",
+  "astro",
+  "py",
+  "ipynb",
+  "go",
+  "rs",
+  "java",
+  "kt",
+  "kts",
+  "scala",
+  "swift",
+  "c",
+  "h",
+  "cpp",
+  "cc",
+  "hpp",
+  "cs",
+  "rb",
+  "php",
+  "pl",
+  "lua",
+  "r",
+  "jl",
+  "dart",
+  "ex",
+  "exs",
+  "erl",
+  "hs",
+  "ml",
+  "clj",
+  "sh",
+  "bash",
+  "zsh",
+  "fish",
+  "ps1",
+  "bat",
+  "sql",
+  "graphql",
+  "gql",
+  "proto",
+  "tf",
+  "hcl",
+  "dockerfile",
+  "gradle",
+  "cmake",
+  "make",
+  "mk",
+  "log",
+  "srt",
+  "vtt",
+  "svg",
 ]);
 
 export interface PickedPath {
@@ -65,7 +172,6 @@ export interface PreparedFile {
 interface PreparedSelection {
   items: PickedItem[];
   skipped: SkippedItem[];
-
   files: Map<string, PreparedFile[]>;
 }
 
@@ -84,8 +190,10 @@ type PathCheck = { skip: SkipReason; at: string } | { skip: null; pdf: boolean }
 
 export function checkPath(path: string, size: number, mime = ""): PathCheck {
   const parts = path.split("/");
-  const dirIndex = parts.slice(0, -1).findIndex((p) => IGNORED_DIRS.has(p));
-  if (dirIndex !== -1) return { skip: "folder", at: `${parts.slice(0, dirIndex + 1).join("/")}/` };
+  const ignoredDirIndex = parts.slice(0, -1).findIndex((part) => IGNORED_DIRS.has(part));
+  if (ignoredDirIndex !== -1) {
+    return { skip: "folder", at: `${parts.slice(0, ignoredDirIndex + 1).join("/")}/` };
+  }
 
   const name = parts[parts.length - 1];
   if (name === ".env" || name.startsWith(".env.")) return { skip: "secret", at: path };
@@ -95,13 +203,12 @@ export function checkPath(path: string, size: number, mime = ""): PathCheck {
   if (ext === "pdf" || mime === "application/pdf") {
     return size > MAX_PDF_BYTES ? { skip: "too-big", at: path } : { skip: null, pdf: true };
   }
-  const text =
-    mime.startsWith("text/") ||
+  const isText = mime.startsWith("text/") ||
     mime === "application/json" ||
     mime === "application/xml" ||
     TEXT_EXTENSIONS.has(ext) ||
     (ext === "" && mime === "");
-  if (!text) return { skip: "binary", at: path };
+  if (!isText) return { skip: "binary", at: path };
   if (size > MAX_TEXT_FILE_BYTES) return { skip: "too-big", at: path };
   return { skip: null, pdf: false };
 }
@@ -124,22 +231,31 @@ type SaveResult = Record<string, string>;
 async function createFile(projectId: string, path: string, content: string): Promise<SaveResult> {
   return uploadProjectFiles(projectId, [{ path, content, preview: previewOf(content) }]).then(
     () => ({ path, saved: "created" }),
-    // No reason: the card offers Save to Library instead.
     () => ({ path, saved: "failed" }),
   );
 }
 
-async function replaceFile(projectId: string, file: LibraryFileMeta, content: string, saved: string): Promise<SaveResult> {
+async function replaceFile(
+  projectId: string,
+  file: LibraryFileMeta,
+  content: string,
+  saved: string,
+): Promise<SaveResult> {
   return updateProjectFile(projectId, file, content, previewOf(content), true).then(
     () => ({ path: file.path, saved }),
     (error: unknown) => ({ path: file.path, saved: "failed", reason: failureReason(error) }),
   );
 }
 
-// A merged block was folded into a later one for the same file, which makes the one save.
-async function saveWrite(projectId: string, write: BlockWrite, files: Map<string, LibraryFileMeta>): Promise<SaveResult | null> {
+async function saveWrite(
+  projectId: string,
+  write: BlockWrite,
+  files: Map<string, LibraryFileMeta>,
+): Promise<SaveResult | null> {
   if (write.kind === "merged") return null;
-  if (write.kind === "failed") return { ...(write.path && { path: write.path }), saved: "failed", reason: write.reason };
+  if (write.kind === "failed") {
+    return { ...(write.path && { path: write.path }), saved: "failed", reason: write.reason };
+  }
   const file = files.get(write.path);
   if (!file) return createFile(projectId, write.path, write.content);
   if (write.changes === undefined) return replaceFile(projectId, file, write.content, "updated");
@@ -147,18 +263,34 @@ async function saveWrite(projectId: string, write: BlockWrite, files: Map<string
   return result.saved === "edited" ? { ...result, changes: String(write.changes) } : result;
 }
 
-// The current text of the files the answer changes, read once: edits apply to it and a rewrite is checked against it.
-// A file that can't be read has no text, so its edits fail.
-async function currentTexts(projectId: string, closed: Artifact[], files: Map<string, LibraryFileMeta>): Promise<Map<string, string | undefined>> {
-  const changed = closed.filter((a) => a.path).map((a) => files.get(artifactPath(a))).filter((f) => f !== undefined);
-  const texts = changed.length > 0 ? await readProjectFiles(projectId, [...new Set(changed)]).catch(() => new Map<string, string>()) : new Map<string, string>();
-  return new Map([...files.values()].map((f) => [f.path, texts.get(f.id)]));
+async function currentTexts(
+  projectId: string,
+  closed: Artifact[],
+  files: Map<string, LibraryFileMeta>,
+): Promise<Map<string, string | undefined>> {
+  const changed = closed
+    .filter((artifact) => artifact.path)
+    .map((artifact) => files.get(artifactPath(artifact)))
+    .filter((file) => file !== undefined);
+  let texts: Map<string, string>;
+  if (changed.length > 0) {
+    const ids = [...new Set(changed)];
+    texts = await readProjectFiles(projectId, ids).catch(() => new Map<string, string>());
+  } else {
+    texts = new Map<string, string>();
+  }
+  return new Map([...files.values()].map((file) => [file.path, texts.get(file.id)]));
 }
 
 const KEEP_TAG = /<keep_version\b([^>]*?)\/?>(?:\s*<\/keep_version>)?/g;
 
-// <keep_version path="…"/> from the model becomes a <kept_version> block, which shows as a step under the answer.
-async function keepVersions(projectId: string, content: string, files: Map<string, LibraryFileMeta>): Promise<string> {
+// <keep_version path="…"/> from the model becomes a <kept_version> block, which shows as a step under the
+// answer.
+async function keepVersions(
+  projectId: string,
+  content: string,
+  files: Map<string, LibraryFileMeta>,
+): Promise<string> {
   const blocks: string[] = [];
   for (const [, attrs] of content.matchAll(KEEP_TAG)) {
     const path = tagAttr(attrs, "path").replace(/^\.?\//, "");
@@ -170,21 +302,23 @@ async function keepVersions(projectId: string, content: string, files: Map<strin
   return content.replace(KEEP_TAG, () => blocks[index++]);
 }
 
-/**
- * Saves a project chat's answer to the Library: kept versions first, so an edit in the same answer keeps the version
- * it replaces. Returns the answer with the outcome written into its tags.
- */
 export async function saveArtifactsToLibrary(projectId: string, content: string): Promise<string> {
   const closed = parseArtifacts(content).artifacts.filter((a) => !a.streaming);
   if (closed.length === 0 && !content.match(KEEP_TAG)) return content;
+
   let files: Map<string, LibraryFileMeta>;
   try {
-    files = new Map((await listProjectFiles(projectId)).files.map((f) => [f.path, f]));
+    files = new Map((await listProjectFiles(projectId)).files.map((file) => [file.path, file]));
   } catch {
     return content;
   }
+
   const kept = await keepVersions(projectId, content, files);
-  const writes = planWrites(closed, await currentTexts(projectId, closed, files), "the file isn't in the Library");
+  const writes = planWrites(
+    closed,
+    await currentTexts(projectId, closed, files),
+    "the file isn't in the Library",
+  );
   const results: (SaveResult | null)[] = [];
   for (const write of writes) results.push(await saveWrite(projectId, write, files));
   return setArtifactAttrs(kept, results, writes.map((w) => (w.kind === "merged" ? null : undefined)));
@@ -193,7 +327,11 @@ export async function saveArtifactsToLibrary(projectId: string, content: string)
 export async function saveArtifactToLibrary(projectId: string, artifact: Artifact): Promise<string> {
   const listing = await listProjectFiles(projectId);
   const path = libraryPath(artifact, new Set(listing.files.map((f) => f.path)));
-  await uploadProjectFiles(projectId, [{ path, content: artifact.content, preview: previewOf(artifact.content) }]);
+  await uploadProjectFiles(projectId, [{
+    path,
+    content: artifact.content,
+    preview: previewOf(artifact.content),
+  }]);
   return path;
 }
 
@@ -219,14 +357,11 @@ async function walk(entry: FileSystemEntry, out: PickedPath[]): Promise<void> {
     out.push({ file: await entryFile(entry as FileSystemFileEntry), path });
     return;
   }
-  // An ignored folder isn't walked at all (node_modules can hold 100k files);
-  // checkPath still reports it once.
   if (IGNORED_DIRS.has(entry.name)) {
     out.push({ file: new File([], ".ignored"), path: `${path}/.ignored` });
     return;
   }
   const reader = (entry as FileSystemDirectoryEntry).createReader();
-  // readEntries hands out a directory in chunks until it returns none.
   for (let batch = await readEntries(reader); batch.length > 0; batch = await readEntries(reader)) {
     for (const child of batch) await walk(child, out);
   }
@@ -242,86 +377,106 @@ export async function fromDataTransfer(data: DataTransfer): Promise<PickedPath[]
   return out;
 }
 
-export async function prepareFiles(picked: PickedPath[], onReadingPdfs?: (count: number) => void): Promise<PreparedSelection> {
+export async function prepareFiles(
+  picked: PickedPath[],
+  onReadingPdfs?: (count: number) => void,
+): Promise<PreparedSelection> {
   const skipped: SkippedItem[] = [];
   const seen = new Set<string>();
   const accepted: { file: File; path: string; pdf: boolean }[] = [];
 
-  for (const p of picked) {
-    const check = checkPath(p.path, p.file.size, p.file.type);
+  for (const pickedFile of picked) {
+    const check = checkPath(pickedFile.path, pickedFile.file.size, pickedFile.file.type);
     if (check.skip) {
       if (!seen.has(check.at)) skipped.push({ path: check.at, reason: check.skip });
       seen.add(check.at);
     } else {
-      accepted.push({ ...p, pdf: check.pdf });
+      accepted.push({ ...pickedFile, pdf: check.pdf });
     }
   }
 
-  const pdfs = accepted.filter((a) => a.pdf).length;
+  const pdfs = accepted.filter((file) => file.pdf).length;
   if (pdfs) onReadingPdfs?.(pdfs);
 
   const ready: PreparedFile[] = [];
-  for (const a of accepted) {
+  for (const { file, path, pdf } of accepted) {
     let content: string;
     try {
-      content = a.pdf ? await extractPdfText(a.file) : await a.file.text();
+      content = pdf ? await extractPdfText(file) : await file.text();
     } catch {
-      skipped.push({ path: a.path, reason: "unreadable" });
+      skipped.push({ path, reason: "unreadable" });
       continue;
     }
     // A NUL byte means the "text" file is binary after all; an empty PDF is a scan.
     if (content.includes("\u0000")) {
-      skipped.push({ path: a.path, reason: "binary" });
+      skipped.push({ path, reason: "binary" });
       continue;
     }
-    if (a.pdf && !content.trim()) {
-      skipped.push({ path: a.path, reason: "unreadable" });
+    if (pdf && !content.trim()) {
+      skipped.push({ path, reason: "unreadable" });
       continue;
     }
     const size = byteSize(content);
     if (size > MAX_TEXT_FILE_BYTES) {
-      skipped.push({ path: a.path, reason: "too-big" });
+      skipped.push({ path, reason: "too-big" });
       continue;
     }
-    ready.push({ path: a.path, content, size, preview: previewOf(content) });
+    ready.push({ path, content, size, preview: previewOf(content) });
   }
   if (pdfs) onReadingPdfs?.(0);
 
+  const { items, files } = groupPreparedFiles(ready);
+  return { items, skipped, files };
+}
+
+function groupPreparedFiles(ready: PreparedFile[]): Pick<PreparedSelection, "items" | "files"> {
   const items: PickedItem[] = [];
   const files = new Map<string, PreparedFile[]>();
   const folders = new Map<string, PreparedFile[]>();
-  for (const f of ready) {
-    const slash = f.path.indexOf("/");
+  for (const file of ready) {
+    const slash = file.path.indexOf("/");
     if (slash === -1) {
       const id = crypto.randomUUID();
-      items.push({ kind: "file", id, name: f.path, size: f.size });
-      files.set(id, [f]);
+      items.push({ kind: "file", id, name: file.path, size: file.size });
+      files.set(id, [file]);
     } else {
-      const root = f.path.slice(0, slash);
-      folders.set(root, [...(folders.get(root) ?? []), f]);
+      const root = file.path.slice(0, slash);
+      folders.set(root, [...(folders.get(root) ?? []), file]);
     }
   }
   for (const [name, list] of folders) {
     const id = crypto.randomUUID();
-    items.push({ kind: "folder", id, name, files: list.map((f) => ({ path: f.path, size: f.size })) });
+    items.push({
+      kind: "folder",
+      id,
+      name,
+      files: list.map((file) => ({ path: file.path, size: file.size })),
+    });
     files.set(id, list);
   }
-  return { items, skipped, files };
+  return { items, files };
 }
 
-export function libraryBlock(files: LibraryIndexEntry[], contents: Map<string, string>, tokenCap: number): string {
+export function libraryBlock(
+  files: LibraryIndexEntry[],
+  contents: Map<string, string>,
+  tokenCap: number,
+): string {
   const parts: string[] = [];
   let left = tokenCap;
-  for (const f of files) {
-    const content = contents.get(f.id);
+  for (const file of files) {
+    const content = contents.get(file.id);
     if (content === undefined || left <= 0) continue;
     const tokens = estimateTokens(content);
-    const body =
-      tokens <= left
-        ? content
-        : content.slice(0, Math.max(0, Math.floor(content.length * (left / tokens)))) + "\n[…the rest of this file didn't fit]";
+    let body: string;
+    if (tokens <= left) {
+      body = content;
+    } else {
+      const cut = Math.max(0, Math.floor(content.length * (left / tokens)));
+      body = content.slice(0, cut) + "\n[…the rest of this file didn't fit]";
+    }
     left -= Math.min(tokens, left);
-    parts.push(`<file path=${JSON.stringify(f.path)}>\n${body}\n</file>`);
+    parts.push(`<file path=${JSON.stringify(file.path)}>\n${body}\n</file>`);
   }
   return parts.join("\n");
 }

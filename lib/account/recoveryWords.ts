@@ -131,4 +131,5 @@ wrap wreck wrestle wrist write wrong yard year yellow you young youth zebra zero
   .trim()
   .split(/\s+/);
 
-// BIP39 English wordlist (2048 words), MIT licensed, from https://github.com/bitcoin/bips (bip-0039/english.txt). Do not edit: a changed word breaks every phrase already handed out; recoveryWords.test.ts pins it.
+// BIP39 English wordlist (2048 words), MIT licensed, from https://github.com/bitcoin/bips
+// (bip-0039/english.txt). Do not edit: a changed word breaks every phrase already handed out.

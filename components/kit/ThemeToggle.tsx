@@ -2,7 +2,7 @@
 
 import { flushSync } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useTheme, type Theme } from "@/lib/ui/theme";
+import { type Theme, useTheme } from "@/lib/ui/theme";
 import { cx } from "@/lib/ui/cx";
 import { Moon, Sun } from "@/components/kit/icons";
 

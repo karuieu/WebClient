@@ -1,7 +1,11 @@
 "use client";
 
 import * as React from "react";
-import type { ComposerArtifact, ComposerArtifacts, SelectedArtifact } from "@/components/app/ComposerCommands";
+import type {
+  ComposerArtifact,
+  ComposerArtifacts,
+  SelectedArtifact,
+} from "@/components/app/ComposerCommands";
 import { getSearchIndexState, subscribeSearchIndex, syncSearchIndex } from "@/lib/search/searchIndex";
 import { LibraryContext } from "@/components/wired/useLibrary";
 
@@ -18,7 +22,11 @@ export function useArtifactMentions(enabled: boolean): {
   const [opened, setOpened] = React.useState(false);
   const [attempt, setAttempt] = React.useState(0);
   const active = enabled && opened;
-  const index = React.useSyncExternalStore(active ? subscribeSearchIndex : subscribeIdle, active ? getSearchIndexState : getIdleIndex, getIdleIndex);
+  const index = React.useSyncExternalStore(
+    active ? subscribeSearchIndex : subscribeIdle,
+    active ? getSearchIndexState : getIdleIndex,
+    getIdleIndex,
+  );
   const open = React.useCallback(() => setOpened(true), []);
 
   React.useEffect(() => {
@@ -37,11 +45,15 @@ export function useArtifactMentions(enabled: boolean): {
     }) ?? null;
   }, [index, loading, raw.chats, raw.projects]);
 
-  const catalog: ComposerArtifacts["catalog"] = !items?.length && index?.progress?.paused
-    ? { status: "error", onRetry: () => setAttempt((n) => n + 1) }
-    : !items || (!items.length && index?.progress)
-      ? { status: "loading" }
-      : { status: "ready", items };
+  const noItems = !items?.length;
+  let catalog: ComposerArtifacts["catalog"];
+  if (noItems && index?.progress?.paused) {
+    catalog = { status: "error", onRetry: () => setAttempt((count) => count + 1) };
+  } else if (!items || (noItems && index?.progress)) {
+    catalog = { status: "loading" };
+  } else {
+    catalog = { status: "ready", items };
+  }
 
   return {
     props: enabled ? { catalog, selected, onChange: setSelected, onOpen: open } : undefined,
