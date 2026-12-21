@@ -54,9 +54,15 @@ async function verifiedTinfoilHosts(ids: string[]): Promise<string[]> {
   throw new Error("Tinfoil's attestation didn't verify in your browser, so nothing was sent.");
 }
 
+// Longer than an ordinary read: when a host's session ends, the backend holds the lookup until Phala publishes the next.
+const ROUTE_TIMEOUT_MS = 60_000;
+
 async function findRoute(model: string): Promise<{ route: ModelRoute; staleAfter: number }> {
   const asked = Date.now();
-  const found = await apiJSON<{ session_ids: string[]; tinfoil: boolean; max_age: number }>(`/api/phala/route?model=${encodeURIComponent(model)}`);
+  const found = await apiJSON<{ session_ids: string[]; tinfoil: boolean; max_age: number }>(
+    `/api/phala/route?model=${encodeURIComponent(model)}`,
+    { signal: AbortSignal.timeout(ROUTE_TIMEOUT_MS) }
+  );
   return {
     route: { sessionIds: found.tinfoil ? await verifiedTinfoilHosts(found.session_ids) : found.session_ids, tinfoil: found.tinfoil },
     staleAfter: asked + found.max_age * 1000,
