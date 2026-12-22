@@ -36,15 +36,16 @@ import {
   type ArtifactType,
   artifactTypeOf,
   codeLanguageOf,
-  composeSite,
   pageNonce,
-  siteFiles,
+  runningPage,
+  runsScript,
   toDocument,
 } from "@/lib/artifacts/artifacts";
 import { cx } from "@/lib/ui/cx";
 import { formatBytes } from "@/lib/ui/formatBytes";
 import { exactStamp, groupOf, stamp } from "@/components/app/ChatsView";
-import { DocumentPaper, RunningSite, SlideDeck } from "@/components/app/chat/ArtifactPanel";
+import { DocumentPaper, SlideDeck } from "@/components/app/chat/ArtifactPanel";
+import { RunningSite } from "@/components/app/chat/RunningSite";
 import { ShellContext } from "@/components/app/AppShell";
 import { DropOverlay } from "@/components/app/DropOverlay";
 import { NumberedTextArea } from "@/components/app/NumberedTextArea";
@@ -869,7 +870,7 @@ interface EditorBodyProps {
   viewing: FileVersionsProps["viewing"];
   versions: FileVersionsProps | undefined;
   document: string;
-  site: ReturnType<typeof siteFiles> | null;
+  runs: boolean;
   previewing: boolean;
   frameRef: React.RefObject<HTMLIFrameElement | null>;
   onRetryOpen: () => void;
@@ -885,7 +886,7 @@ function EditorBody({
   viewing,
   versions,
   document,
-  site,
+  runs,
   previewing,
   frameRef,
   onRetryOpen,
@@ -964,7 +965,7 @@ function EditorBody({
   }
   if (previewing) {
     let preview: React.ReactNode;
-    if (site) {
+    if (runs) {
       preview = <RunningSite title={name ?? ""} document={document} />;
     } else if (type === "slides") {
       preview = <SlideDeck title={name ?? ""} source={draft.content} frameRef={frameRef} />;
@@ -1039,18 +1040,19 @@ function LibraryEditor({ item, p }: LibraryEditorProps) {
   const loaded = item.kind === "file" && item.content !== null && !item.error;
   const previewing = paged && view === "preview" && loaded;
   // A site with a script runs here as it does in the chat, so it can't be printed.
-  const site = React.useMemo(
-    () => (previewing && type === "html" ? siteFiles(draft.content) : null),
+  const runs = React.useMemo(
+    () => previewing && runsScript({ type, content: draft.content }),
     [previewing, type, draft.content],
   );
   const document = React.useMemo(() => {
     if (!previewing || type === "slides") return "";
-    return site
-      ? composeSite(site, { nonce: pageNonce() })
+    return runs
+      ? runningPage({ title: name ?? "", content: draft.content }, { nonce: pageNonce() })
       : toDocument({ title: name ?? "", type, content: draft.content });
-  }, [previewing, site, type, name, draft.content]);
+  }, [previewing, runs, type, name, draft.content]);
   const versions = type && loaded ? l.versions : undefined;
   const viewing = versions?.viewing ?? null;
+  const printable = viewing ? paged && !runsScript({ type, content: viewing.content ?? "" }) : previewing && !runs;
   const current = { number: file?.version ?? 1, kept: !!file?.kept };
 
   const rootRef = React.useRef<HTMLDivElement>(null);
@@ -1070,7 +1072,7 @@ function LibraryEditor({ item, p }: LibraryEditorProps) {
   if (compact && versions) {
     menuItems.push(...versionMenuItems(current, !dirty, versions, now), { type: "separator" });
   }
-  if ((previewing && !site) || (viewing && paged)) {
+  if (printable) {
     menuItems.push(
       {
         label: "Print or save as PDF",
@@ -1234,7 +1236,7 @@ function LibraryEditor({ item, p }: LibraryEditorProps) {
         viewing={viewing}
         versions={versions}
         document={document}
-        site={site}
+        runs={runs}
         previewing={previewing}
         frameRef={frameRef}
         onRetryOpen={l.onRetryOpen}

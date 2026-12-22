@@ -5,10 +5,18 @@ import { Bookmark, ChevronDown } from "@/components/kit/icons";
 import { Menu, type MenuItem } from "@/components/kit/Menu";
 import { Spinner } from "@/components/kit/Spinner";
 import { useNow } from "@/components/kit/useMounted";
-import { type ArtifactType, codeLanguageOf, toDocument } from "@/lib/artifacts/artifacts";
+import {
+  type ArtifactType,
+  codeLanguageOf,
+  pageNonce,
+  runningPage,
+  runsScript,
+  toDocument,
+} from "@/lib/artifacts/artifacts";
 import { cx } from "@/lib/ui/cx";
 import { exactStamp } from "@/components/app/ChatsView";
 import { DocumentPaper, SlideDeck } from "@/components/app/chat/ArtifactPanel";
+import { RunningSite } from "@/components/app/chat/RunningSite";
 import { NumberedTextArea } from "@/components/app/NumberedTextArea";
 
 export type FileVersionItem = {
@@ -146,10 +154,13 @@ export function VersionPaper({
   frameRef,
 }: VersionPaperProps): React.JSX.Element {
   const { version, content } = viewing;
+  const runs = React.useMemo(() => content !== null && runsScript({ type, content }), [content, type]);
   const document = React.useMemo(() => {
     if (content === null || type === "code" || type === "slides") return "";
-    return toDocument({ title: name, type, content });
-  }, [content, name, type]);
+    return runs
+      ? runningPage({ title: name, content }, { nonce: pageNonce() })
+      : toDocument({ title: name, type, content });
+  }, [content, name, runs, type]);
 
   if (viewing.error) {
     return (
@@ -190,18 +201,9 @@ export function VersionPaper({
       />
     );
   }
-  return (
-    <div className={cx("min-h-0 flex-1", type === "slides" && "p-3")}>
-      {type === "slides" ? (
-        <SlideDeck title={`${name}, v${version.number}`} source={content} frameRef={frameRef} />
-      ) : (
-        <DocumentPaper
-          title={`${name}, v${version.number}`}
-          document={document}
-          frameRef={frameRef}
-          note={type === "markdown"}
-        />
-      )}
-    </div>
-  );
+  const title = `${name}, v${version.number}`;
+  let paper = <DocumentPaper title={title} document={document} frameRef={frameRef} note={type === "markdown"} />;
+  if (type === "slides") paper = <SlideDeck title={title} source={content} frameRef={frameRef} />;
+  if (runs) paper = <RunningSite title={title} document={document} />;
+  return <div className={cx("min-h-0 flex-1", type === "slides" && "p-3")}>{paper}</div>;
 }

@@ -18,8 +18,9 @@ import { useNarrow, useNow } from "@/components/kit/useMounted";
 import {
   type ArtifactType,
   codeLanguageOf,
-  composeSite,
   pageNonce,
+  runningPage,
+  runsScript,
   type SiteFile,
   siteFiles,
   slideCount,
@@ -36,6 +37,7 @@ import {
   versionMenuItems,
   VersionPicker,
 } from "@/components/app/project/FileVersions";
+import { RunningSite } from "@/components/app/chat/RunningSite";
 import { printSlides, SlidePresenter, SlideViewer } from "@/components/app/chat/Slides";
 
 const WIDTH_KEY = "karui-artifact-width";
@@ -43,12 +45,8 @@ const MIN = 380;
 const DEFAULT = 720;
 const COMPACT_HEADER = 600;
 const VERSIONS_BACK = 5;
-// Docs and single-file sites never run scripts; same-origin is only there so the frame can be printed.
+// Nothing here runs scripts; same-origin is only there so the frame can be printed.
 const SANDBOX = "allow-same-origin allow-modals allow-popups allow-popups-to-escape-sandbox";
-// Never add allow-same-origin here: the page would get the app's origin, key, chats and DOM; without it the
-// frame is an opaque origin. Forms stay allowed so submit events fire, and the page's CSP still stops them
-// being sent.
-const RUN_SANDBOX = "allow-scripts allow-forms";
 
 export type ArtifactVersion = { number: number; content: string; savedAt: string };
 
@@ -152,18 +150,6 @@ export function SlideDeck({
       frameRef={frameRef}
       slide={slide}
       onSlide={onSlide}
-    />
-  );
-}
-
-export function RunningSite({ title, document }: { title: string; document: string }): React.JSX.Element {
-  return (
-    <iframe
-      title={title}
-      srcDoc={document}
-      sandbox={RUN_SANDBOX}
-      referrerPolicy="no-referrer"
-      className="size-full border-0 bg-white"
     />
   );
 }
@@ -377,12 +363,16 @@ function PanelBody({
   const count = slides ? slideCount(content) : 0;
   const previewingVersion = !!shownVersion && !fileTab;
   const showsPaper = ready && !code && (tab === "preview" || previewingVersion);
+  const runs = React.useMemo(
+    () => ready && runsScript({ type: artifact.type, content }),
+    [ready, artifact.type, content],
+  );
   const document = React.useMemo(() => {
     if (!showsPaper || slides) return "";
-    return files
-      ? composeSite(files, { nonce: pageNonce() })
+    return runs
+      ? runningPage({ title: artifact.title, content }, { nonce: pageNonce() })
       : toDocument({ title: artifact.title, type: artifact.type, content });
-  }, [showsPaper, slides, files, artifact.title, artifact.type, content]);
+  }, [showsPaper, slides, runs, artifact.title, artifact.type, content]);
   const views = files
     ? [{ value: "preview" as const, label: "Preview" }, ...SITE_TABS]
     : [
@@ -452,7 +442,7 @@ function PanelBody({
   }
   if (showsPaper) {
     menuItems.push(
-      files
+      runs
         ? { label: "Restart", icon: <RotateCcw className="size-3.5" />, onSelect: restart }
         : { label: "Print or save as PDF", icon: <Printer className="size-3.5" />, onSelect: print },
       { type: "separator" },
@@ -499,7 +489,7 @@ function PanelBody({
     );
   } else if (showsPaper) {
     let paper: React.ReactNode;
-    if (files) {
+    if (runs) {
       paper = <RunningSite key={run} title={frameTitle} document={document} />;
     } else if (slides) {
       paper = (
@@ -599,7 +589,7 @@ function PanelBody({
         )}
         {ready && !compact && (
           <>
-            {files ? (
+            {runs ? (
               <IconButton
                 label={showsPaper ? "Restart" : "Switch to Preview to restart"}
                 onClick={restart}

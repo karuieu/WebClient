@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { type DefaultTreeAdapterMap, parseFragment, serializeOuter } from "parse5";
+import { defaultTreeAdapter, type DefaultTreeAdapterMap, parse, parseFragment, serializeOuter } from "parse5";
 import { accountSettingKey } from "@/lib/account/session";
 import { remarkRunOnList } from "@/lib/ui/remarkRunOnList";
 import { remarkSubSup } from "@/lib/ui/remarkSubSup";
@@ -379,12 +379,67 @@ export function withSiteFile(content: string, name: SiteFile, text: string): str
   return replaced ? next : `${content}\n${block}`;
 }
 
-// WebRTC isn't covered by CSP, so it is the one way out a script would still have. Deleting it raises the
-// bar; a determined script can still get it back from a fresh about:blank frame, so this is a hurdle, not a
-// block.
+// WebRTC isn't covered by CSP, so it is the one way out a script would still have. A new frame has it again. The
+// web app stops that frame's script by keeping the nonce from the page (HIDE_NONCE) and the iOS app gives the page no
+// way into its frames, but a downloaded page can still get it back.
 const NO_WEBRTC = "for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCIceCandidate', 'RTCSessionDescription']) delete window[name];";
 
-function siteCsp(scriptSrc: string): string {
+// A page that knows the nonce can put it on a script in a nested srcdoc frame, where WebRTC is back. Reading it off
+// an element is one way to learn it; the others are the policy in a violation report and the value an observer gets
+// when the browser empties the attribute.
+const HIDE_NONCE = `(() => {
+  const { apply } = Reflect;
+  for (const { prototype } of [HTMLElement, SVGElement, MathMLElement]) {
+    const { set } = Object.getOwnPropertyDescriptor(prototype, "nonce");
+    Object.defineProperty(prototype, "nonce", { configurable: false, get: () => "", set(value) { apply(set, this, [value]); } });
+  }
+  const { get: oldValue } = Object.getOwnPropertyDescriptor(MutationRecord.prototype, "oldValue");
+  const { get: attributeName } = Object.getOwnPropertyDescriptor(MutationRecord.prototype, "attributeName");
+  Object.defineProperty(MutationRecord.prototype, "oldValue", { configurable: false, get() { return apply(attributeName, this, []) === "nonce" ? "" : apply(oldValue, this, []); } });
+  delete window.ReportingObserver;
+  const { stopImmediatePropagation } = Event.prototype;
+  addEventListener("securitypolicyviolation", (event) => apply(stopImmediatePropagation, event, []), true);
+})();`;
+
+// The web app's own policy, which the frame inherits, blocks on… attributes because they can't carry its nonce.
+// This runs each one as a copy of a script that has it, with the names an attribute's code can use.
+const ATTRIBUTE_HANDLERS = `(() => {
+  const blank = document.createElement("script");
+  blank.nonce = document.currentScript.nonce;
+  const names = [];
+  for (const name in document.createElement("body")) if (name.startsWith("on")) names.push(name);
+  const selector = names.map((name) => "[" + name + "]").join();
+  const bind = (element, name) => {
+    const code = element.getAttribute(name);
+    if (code === null) return;
+    const script = blank.cloneNode();
+    script.textContent = "document.currentScript.handler = function (event) { with (document) with (this.form || {}) with (this) {\\n" + code + "\\n} }";
+    document.head.append(script);
+    script.remove();
+    element[name] = script.handler;
+  };
+  const bound = new WeakSet();
+  const bindAll = (element) => {
+    if (bound.has(element)) return;
+    bound.add(element);
+    for (const name of names) bind(element, name);
+  };
+  new MutationObserver((changes) => {
+    for (const { type, target, attributeName, addedNodes } of changes) {
+      if (type === "attributes") bind(target, attributeName);
+      for (const node of addedNodes) {
+        if (!(node instanceof Element)) continue;
+        if (node.matches(selector)) bindAll(node);
+        node.querySelectorAll(selector).forEach(bindAll);
+      }
+    }
+  }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: names });
+})();`;
+
+// Running scripts are 'unsafe-inline' and never a nonce: a nonce would also let a script that reads it load from
+// any address. In the web app's frame the inherited policy still asks for the nonce. CSP doesn't stop a page from
+// navigating away; the app's frame-src and the phones' web views do, and a downloaded page has neither.
+function siteCsp(scriptSrc: "'none'" | "'unsafe-inline'"): string {
   return (
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${scriptSrc}; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">`
   );
@@ -402,8 +457,6 @@ function beforeClose(html: string, tag: string, text: string): string {
 
 /** index.html with style.css inlined, script.js only with run; its CSP lets nothing load or leave. */
 export function composeSite(files: SiteFiles, run?: { nonce?: string }): string {
-  let scriptSrc = "'none'";
-  if (run) scriptSrc = run.nonce ? `'nonce-${run.nonce}'` : "'unsafe-inline'";
   const nonce = run?.nonce ? ` nonce="${run.nonce}"` : "";
   const html = stripActiveContent(files["index.html"])
     .replace(/<link\b[^>]*>/gi, "")
@@ -412,10 +465,67 @@ export function composeSite(files: SiteFiles, run?: { nonce?: string }): string 
   const head = `<meta charset="utf-8">${viewport}`;
   const styles = `<style>${inlined(files["style.css"])}</style><style>${MOBILE_GUARD_STYLES}</style>`;
   const scripts = run
-    ? `<script${nonce}>${NO_WEBRTC}</script><script${nonce}>${inlined(files["script.js"])}</script>`
+    ? `<script${nonce}>${NO_WEBRTC}${nonce && HIDE_NONCE}</script><script${nonce}>${inlined(files["script.js"])}</script>`
     : "";
   const body = beforeClose(beforeClose(html, "head", styles), "body", scripts);
-  return `<!doctype html>${siteCsp(scriptSrc)}${head}${body}`;
+  return `<!doctype html>${siteCsp(run ? "'unsafe-inline'" : "'none'")}${head}${body}`;
+}
+
+type HtmlNode = DefaultTreeAdapterMap["childNode"];
+type HtmlElement = DefaultTreeAdapterMap["element"];
+
+function isHtmlElement(node: HtmlNode): node is HtmlElement {
+  return "tagName" in node;
+}
+
+function htmlAttribute(element: HtmlElement, name: string): string | undefined {
+  return element.attrs.find((attr) => attr.name === name)?.value;
+}
+
+function elementsIn(parent: DefaultTreeAdapterMap["parentNode"]): HtmlElement[] {
+  return parent.childNodes.filter(isHtmlElement).flatMap((element) => [element, ...elementsIn(element)]);
+}
+
+/** Whether the artifact does something once opened. One that doesn't stays in the frame that can be printed. */
+export function runsScript({ type, content }: Pick<Artifact, "type" | "content">): boolean {
+  if (type !== "html") return false;
+  if (siteFiles(content)) return true;
+  return elementsIn(parse(content)).some(
+    ({ tagName, attrs }) => tagName === "script" || attrs.some(({ name }) => name.startsWith("on")),
+  );
+}
+
+/** A site with its scripts, for a frame without the app's origin; its CSP lets nothing load. */
+export function runningPage(
+  { title, content }: Pick<Artifact, "title" | "content">,
+  { nonce }: { nonce?: string } = {},
+): string {
+  const files = siteFiles(content);
+  if (files) return composeSite(files, { nonce });
+
+  const page = parse(content);
+  const elements = elementsIn(page);
+  for (const element of elements) {
+    if (element.tagName === "link") defaultTreeAdapter.detachNode(element);
+    if (element.tagName !== "script" || !nonce) continue;
+    // A script that is a custom element is told its attributes before the browser hides the nonce.
+    element.attrs = [...element.attrs.filter(({ name }) => name !== "nonce" && name !== "is"), { name: "nonce", value: nonce }];
+  }
+  const guard = parseFragment(`<style>${MOBILE_GUARD_STYLES}</style>`);
+  elements.find(({ tagName }) => tagName === "head")?.childNodes.push(...guard.childNodes);
+
+  const hasViewport = elements.some(
+    (element) => element.tagName === "meta" && htmlAttribute(element, "name")?.toLowerCase() === "viewport",
+  );
+  const viewport = hasViewport ? "" : VIEWPORT_META;
+  const fragmentHead = isWholeDocument(stripActiveContent(content))
+    ? ""
+    : `<title>${escapeHtml(title)}</title><style>${FRAGMENT_STYLES}</style>`;
+  const scripts = nonce
+    ? `<script nonce="${nonce}">${NO_WEBRTC}</script><script nonce="${nonce}">${ATTRIBUTE_HANDLERS}${HIDE_NONCE}</script>`
+    : `<script>${NO_WEBRTC}</script>`;
+  const html = page.childNodes.filter(isHtmlElement).map((element) => serializeOuter(element)).join("");
+  return `<!doctype html>${siteCsp("'unsafe-inline'")}<meta charset="utf-8">${viewport}${scripts}${fragmentHead}${html}`;
 }
 
 /** Browsers hide a nonce from attributes, but the property keeps it. */
@@ -492,48 +602,37 @@ const SLIDES_FRAME_STYLES = `
   }
 `;
 
-type SlideNode = DefaultTreeAdapterMap["childNode"];
-type SlideElement = DefaultTreeAdapterMap["element"];
-
-function isSlideElement(node: SlideNode): node is SlideElement {
-  return "tagName" in node;
-}
-
-function slideAttribute(element: SlideElement, name: string): string | undefined {
-  return element.attrs.find((attr) => attr.name === name)?.value;
-}
-
-function isSlideBodyChild(child: SlideElement): boolean {
+function isSlideBodyChild(child: HtmlElement): boolean {
   if (["h1", "h2", "h3", "header", "footer"].includes(child.tagName)) return false;
-  const isNotes = child.tagName === "aside" && !!slideAttribute(child, "class")?.split(/\s+/).includes("notes");
+  const isNotes = child.tagName === "aside" && !!htmlAttribute(child, "class")?.split(/\s+/).includes("notes");
   return !isNotes;
 }
 
-function slideBodyChildren(element: SlideElement): SlideElement[] {
-  return element.childNodes.filter(isSlideElement).filter(isSlideBodyChild);
+function slideBodyChildren(element: HtmlElement): HtmlElement[] {
+  return element.childNodes.filter(isHtmlElement).filter(isSlideBodyChild);
 }
 
-function parsedSlides(content: string): { styles: string[]; slides: SlideElement[] } {
+function parsedSlides(content: string): { styles: string[]; slides: HtmlElement[] } {
   const fragment = parseFragment(stripActiveContent(content));
   const styles: string[] = [];
-  const takeStyles = (parent: SlideElement) => {
+  const takeStyles = (parent: HtmlElement) => {
     parent.childNodes = parent.childNodes.filter((child) => {
-      if (!isSlideElement(child)) return true;
+      if (!isHtmlElement(child)) return true;
       if (child.tagName === "style") styles.push(serializeOuter(child));
       if (["style", "link", "meta", "base", "script"].includes(child.tagName)) return false;
       takeStyles(child);
       return true;
     });
   };
-  const slides: SlideElement[] = [];
+  const slides: HtmlElement[] = [];
   for (const node of fragment.childNodes) {
-    if (!isSlideElement(node)) continue;
+    if (!isHtmlElement(node)) continue;
     if (node.tagName === "style") styles.push(serializeOuter(node));
     if (node.tagName !== "section") continue;
     takeStyles(node);
 
     const body = slideBodyChildren(node);
-    const isTwoColumn = slideAttribute(node, "data-layout") === "two-column" && body.length === 1;
+    const isTwoColumn = htmlAttribute(node, "data-layout") === "two-column" && body.length === 1;
     if (isTwoColumn) {
       const wrapper = body[0];
       wrapper.attrs = wrapper.attrs.filter(
@@ -592,13 +691,16 @@ export function slidesDocument(
   return `<!doctype html><html><head>${SLIDES_CSP}<meta charset="utf-8">${titleTag}<style>${SLIDES_BASE_STYLES}</style>${styles.join("")}<style>${SLIDES_FRAME_STYLES}</style></head><body>${body}</body></html>`;
 }
 
+const isWholeDocument = (html: string) => /<html[\s>]/i.test(html);
+
+/** The artifact without its scripts, for thumbnails, printing and export. */
 export function toDocument(artifact: Pick<Artifact, "title" | "type" | "content">): string {
   if (artifact.type === "slides") return slidesDocument(artifact.content, { title: artifact.title });
   const files = artifact.type === "html" ? siteFiles(artifact.content) : null;
   if (files) return composeSite(files);
   const html = bodyHtml(artifact);
 
-  if (!/<html[\s>]/i.test(html)) {
+  if (!isWholeDocument(html)) {
     return (
       `<!doctype html><html><head>${NO_SCRIPTS_CSP}<meta charset="utf-8">${VIEWPORT_META}<title>${escapeHtml(artifact.title)}</title><style>${FRAGMENT_STYLES}${artifact.type === "markdown" ? NOTE_STYLES : ""}</style></head><body>${html}</body></html>`
     );
@@ -711,9 +813,8 @@ export function downloadArtifact(artifact: Artifact): void {
 }
 
 export function downloadArtifactHtml(artifact: Pick<Artifact, "title" | "type" | "content">): void {
-  const files = artifact.type === "html" ? siteFiles(artifact.content) : null;
   downloadBlob(
-    new Blob([files ? composeSite(files, {}) : toDocument(artifact)], { type: "text/html;charset=utf-8" }),
+    new Blob([runsScript(artifact) ? runningPage(artifact) : toDocument(artifact)], { type: "text/html;charset=utf-8" }),
     fileName(artifact.title, "html"),
   );
 }
