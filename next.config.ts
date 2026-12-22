@@ -80,6 +80,14 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // The installers come with each CLI release, so the address people run always serves the one that fits it.
+  async redirects() {
+    return ["install.sh", "install.ps1"].map((file) => ({
+      source: `/${file}`,
+      destination: `https://github.com/karuieu/karui-cli/releases/latest/download/${file}`,
+      permanent: false,
+    }));
+  },
   output: "standalone",
   poweredByHeader: false,
   // Use NEXT_DIST_DIR=.next-build for verification; dev and production artifacts cannot safely share .next.
