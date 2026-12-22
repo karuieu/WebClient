@@ -11,6 +11,20 @@ interface ChannelBinding {
   spki_sha256?: string;
 }
 
+interface SessionRecord {
+  api_version?: string;
+  verifier_id?: string;
+  channel_binding?: ChannelBinding[];
+}
+
+export type ModelHost = "Phala" | "Privatemode" | "Tinfoil";
+
+const HOSTS = new Map<string | undefined, ModelHost>([
+  ["private-ai-verifier/phala-direct/v1", "Phala"],
+  ["privatemode-proxy/co-deployed-contrast/v1", "Privatemode"],
+  [TINFOIL_VERIFIER, "Tinfoil"],
+]);
+
 interface ModelRoute {
   // The hosts this request may run on. The encryption covers them, so they are chosen before it.
   sessionIds: string[];
@@ -27,19 +41,19 @@ onSessionCleared(() => {
 
 // The record comes through our API, so its id is recomputed: a record whose id is its own hash can't be
 // swapped.
-async function routesToVerifiedTinfoil(id: string, fingerprint: string): Promise<boolean> {
+async function sessionRecord(id: string): Promise<SessionRecord | null> {
   const response = await apiFetch(`${API_URL}/api/phala/sessions/${id}`);
   if (!response.ok) throw new Error("Could not fetch Phala's verified hosts");
 
-  const record = (await response.json()) as {
-    api_version?: string;
-    verifier_id?: string;
-    channel_binding?: ChannelBinding[];
-  };
+  const record = (await response.json()) as SessionRecord;
   const { computeSessionId, checkSessionApiVersion } = await import("@phala/aci-verifier");
   const computedId = await computeSessionId(record);
-  if (computedId !== id || !checkSessionApiVersion({ api_version: record.api_version ?? "" })) return false;
+  return computedId === id && checkSessionApiVersion({ api_version: record.api_version ?? "" }) ? record : null;
+}
 
+async function routesToVerifiedTinfoil(id: string, fingerprint: string): Promise<boolean> {
+  const record = await sessionRecord(id);
+  if (!record) return false;
   const bindings = record.channel_binding ?? [];
   return (
     record.verifier_id === TINFOIL_VERIFIER &&
@@ -98,6 +112,15 @@ export function modelRoute(model: string): Promise<ModelRoute> {
     });
   pending.set(model, lookup);
   return lookup;
+}
+
+// Whose machines the model runs on, or null when the pinned records don't name one host.
+export async function modelHost(model: string): Promise<ModelHost | null> {
+  const { sessionIds } = await modelRoute(model);
+  const records = await Promise.all(sessionIds.map(sessionRecord));
+  const hosts = new Set(records.map((record) => HOSTS.get(record?.verifier_id) ?? null));
+  const [host] = hosts;
+  return hosts.size === 1 ? host : null;
 }
 
 // After a 412 the gateway has re-verified its hosts, and a failed host may have been replaced; the next send
