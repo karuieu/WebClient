@@ -4,10 +4,10 @@ import { accountSettingKey } from "@/lib/account/session";
 
 // Keep levels aligned with the backend's offerings. Hide thinking controls when support is unconfirmed.
 
-export type ReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh" | "max";
+export type ReasoningEffort = "none" | "low" | "medium" | "high" | "max";
 
-// DeepSeek V4.1 Flash (Light) at Tinfoil accepts none/low/high/xhigh/max; unsupported values return 400.
-const DEEPSEEK: ReasoningEffort[] = ["none", "low", "high", "xhigh", "max"];
+// DeepSeek V4.1 Flash has three levels: it also accepts "medium" and "xhigh", but reads both as "high".
+const DEEPSEEK: ReasoningEffort[] = ["none", "low", "high", "max"];
 
 // GLM 5.3, GLM 5.3 Uncensored and GLM 5.3 Flash: the chat template reads "low" as about no thinking, "high"
 // as a short thought, and anything else as "max" (measured 2026-10-09). The picker names them by effect: Off,
@@ -38,7 +38,6 @@ export const REASONING_EFFORT_LABELS: Record<ReasoningEffort, string> = {
   low: "Low",
   medium: "Medium",
   high: "High",
-  xhigh: "X-High",
   max: "Max",
 };
 
@@ -57,7 +56,7 @@ export function getReasoningLevelsForModel(modelId: string): ReasoningEffort[] {
 
 const STORAGE_KEY = "karui_reasoning_effort";
 const DEFAULT_EFFORT: ReasoningEffort = "low";
-const ORDER: ReasoningEffort[] = ["none", "low", "medium", "high", "xhigh", "max"];
+const ORDER: ReasoningEffort[] = ["none", "low", "medium", "high", "max"];
 
 function isReasoningEffort(value: string): value is ReasoningEffort {
   return (ORDER as string[]).includes(value);
@@ -67,6 +66,8 @@ export function getReasoningEffort(): ReasoningEffort {
   if (typeof window === "undefined") return DEFAULT_EFFORT;
   try {
     const raw = window.localStorage.getItem(accountSettingKey(STORAGE_KEY));
+    // The picker once offered "xhigh", which the model reads as "high".
+    if (raw === "xhigh") return "high";
     if (raw && isReasoningEffort(raw)) return raw;
   } catch {}
   return DEFAULT_EFFORT;
