@@ -53,7 +53,7 @@ const spring = { type: "spring", bounce: 0, duration: 0.35 } as const;
 
 const addButtonClass = (open: boolean): string =>
   cx(
-    "grid size-11 cursor-pointer place-items-center rounded-full transition-[background-color,color,transform] duration-150 hover:bg-surface hover:text-fg active:scale-[0.94] sm:size-9",
+    "grid size-11 cursor-pointer place-items-center rounded-full transition-[background-color,color,transform] duration-150 hover:bg-surface hover:text-fg active:scale-[0.94] sm:size-9 pointer-fine:size-9",
     open ? "bg-surface text-fg" : "text-muted",
   );
 
@@ -84,7 +84,7 @@ function Chip({ icon, label, undo, onClick }: ChipProps) {
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.12 } }}
       transition={spring}
-      className="group/chip flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2 pl-3 pr-2.5 text-[13px] tracking-[-0.01em] text-fg ring-1 ring-inset ring-line-strong active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg sm:h-9"
+      className="group/chip flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-surface-2 pl-3 pr-2.5 text-[13px] tracking-[-0.01em] text-fg ring-1 ring-inset ring-line-strong active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg sm:h-9 pointer-fine:h-9"
     >
       {icon}
       <span className="max-w-[10rem] truncate">{label}</span>
@@ -696,7 +696,7 @@ export function Composer({
           </AnimatePresence>
         </div>
 
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+        <div className="ml-auto flex min-w-0 items-center gap-1">
           {model && <ModelPicker {...model} />}
           {/* Separate keys: a reused <button> turns type="submit" mid-click on Stop and sends the draft. */}
           {sending && onStop ? (
@@ -705,7 +705,7 @@ export function Composer({
               type="button"
               onClick={onStop}
               aria-label="Stop"
-              className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-inverse text-on-inverse transition-[background-color,color,transform] duration-200 active:scale-[0.92] sm:size-9"
+              className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-inverse text-on-inverse transition-[background-color,color,transform] duration-200 active:scale-[0.92] sm:size-9 pointer-fine:size-9"
             >
               <X className="size-4" />
             </button>
@@ -716,7 +716,7 @@ export function Composer({
               disabled={!canSend && !sending}
               aria-label={sending ? "Sending" : "Send message"}
               className={cx(
-                "grid size-11 shrink-0 cursor-pointer place-items-center rounded-full transition-[background-color,color,transform] duration-200 active:scale-[0.92] disabled:cursor-default sm:size-9",
+                "grid size-11 shrink-0 cursor-pointer place-items-center rounded-full transition-[background-color,color,transform] duration-200 active:scale-[0.92] disabled:cursor-default sm:size-9 pointer-fine:size-9",
                 canSend || sending ? "bg-inverse text-on-inverse" : "bg-surface-2 text-subtle",
               )}
             >

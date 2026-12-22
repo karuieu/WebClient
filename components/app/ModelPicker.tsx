@@ -323,11 +323,11 @@ export function ModelPicker({
 
   const label = (
     <>
-      <span className="text-fg">{current?.name}</span>
+      <span className="truncate text-fg">{current?.name}</span>
       {current?.tier && current.tier !== "more" && (
-        <span className="@max-[26rem]:hidden">· {current.tier === "light" ? "Light" : "Heavy"}</span>
+        <span className="@max-[36rem]:hidden">· {current.tier === "light" ? "Light" : "Heavy"}</span>
       )}
-      {effortLabel && <span className="@max-[26rem]:hidden">· {effortLabel}</span>}
+      {effortLabel && <span className="@max-[36rem]:hidden">· {effortLabel}</span>}
     </>
   );
 
@@ -335,7 +335,7 @@ export function ModelPicker({
     return (
       <span className="flex h-9 select-none items-center gap-1.5 px-3 font-mono text-[12px] tracking-[-0.01em] text-muted">
         <span className="text-fg">DeepSeek V4.1 Flash</span>
-        <span className="@max-[26rem]:hidden">· Light</span>
+        <span className="@max-[36rem]:hidden">· Light</span>
       </span>
     );
   }
@@ -349,7 +349,7 @@ export function ModelPicker({
   }
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className="relative min-w-0">
       <button
         ref={triggerRef}
         type="button"
@@ -364,13 +364,13 @@ export function ModelPicker({
           setOpen((o) => !o);
         }}
         className={cx(
-          "flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 font-mono text-[12px] tracking-[-0.01em] transition-[background-color,color,transform] duration-150 active:scale-[0.97]",
+          "flex h-9 max-w-full cursor-pointer items-center gap-1.5 rounded-full px-3 font-mono text-[12px] tracking-[-0.01em] transition-[background-color,color,transform] duration-150 active:scale-[0.97]",
           open ? "bg-surface text-fg" : "text-muted hover:bg-surface hover:text-fg",
         )}
       >
         {label}
         <ChevronDown
-          className={cx("size-3.5 transition-transform duration-300 ease-out-soft", open && "rotate-180")}
+          className={cx("size-3.5 shrink-0 transition-transform duration-300 ease-out-soft", open && "rotate-180")}
         />
       </button>
 
