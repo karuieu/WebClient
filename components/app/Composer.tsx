@@ -109,6 +109,13 @@ function SheetRow({ icon, label, children }: SheetRowProps) {
   );
 }
 
+export interface ComposerToggle {
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  on: boolean;
+  onToggle: () => void;
+}
+
 interface ComposerProps {
   value: string;
   onChange: (v: string) => void;
@@ -126,6 +133,7 @@ interface ComposerProps {
   onRemoveAttachment?: (id: string) => void;
   webSearch?: { on: boolean; onToggle: () => void };
   memory?: { on: boolean; onToggle: () => void };
+  toggles?: ComposerToggle[];
   project?: { name: string | null; onPick: () => void; onClear?: () => void };
   model?: React.ComponentProps<typeof ModelPicker>;
   quote?: string | null;
@@ -153,6 +161,7 @@ export function Composer({
   onRemoveAttachment,
   webSearch,
   memory,
+  toggles = [],
   project,
   model,
   quote,
@@ -305,9 +314,9 @@ export function Composer({
   if (project) adds.push({ label: projectLabel, icon: <FolderInput />, onSelect: project.onPick });
   if (skills) adds.push({ label: "Use a skill", icon: <BookOpen />, onSelect: openSkills });
 
-  const toggles: MenuItem[] = [];
+  const toggleItems: MenuItem[] = [];
   if (webSearch) {
-    toggles.push({
+    toggleItems.push({
       label: "Web search",
       icon: <Globe />,
       checked: webSearch.on,
@@ -315,13 +324,16 @@ export function Composer({
     });
   }
   if (memory) {
-    toggles.push({ label: "Use memory", icon: <Layers />, checked: memory.on, onSelect: memory.onToggle });
+    toggleItems.push({ label: "Use memory", icon: <Layers />, checked: memory.on, onSelect: memory.onToggle });
+  }
+  for (const { label, icon: Icon, on, onToggle } of toggles) {
+    toggleItems.push({ label, icon: <Icon />, checked: on, onSelect: onToggle });
   }
 
   const addItems: MenuItem[] = [
     ...adds,
-    ...(adds.length && toggles.length ? [{ type: "separator" as const }] : []),
-    ...toggles,
+    ...(adds.length && toggleItems.length ? [{ type: "separator" as const }] : []),
+    ...toggleItems,
   ];
   const attachActions = onAttach
     ? [
@@ -615,7 +627,7 @@ export function Composer({
           {onAttach && attachNote && (
             <p className="px-5 pt-3 text-center font-mono text-[11px] text-muted">{attachNote}</p>
           )}
-          {(webSearch || memory || project || skills) && (
+          {(toggleItems.length > 0 || project || skills) && (
             <div className="mx-4 mt-4 divide-y divide-line overflow-hidden rounded-2xl bg-surface">
               {skills && (
                 <button
@@ -642,6 +654,13 @@ export function Composer({
                   </SheetRow>
                 </label>
               )}
+              {toggles.map(({ label, icon: Icon, on, onToggle }) => (
+                <label key={label} className="flex h-14 cursor-pointer items-center gap-3 pl-4 pr-3">
+                  <SheetRow icon={<Icon className="size-5" />} label={label}>
+                    <Switch checked={on} onChange={onToggle} label={label} />
+                  </SheetRow>
+                </label>
+              ))}
               {project && (
                 <button
                   type="button"
