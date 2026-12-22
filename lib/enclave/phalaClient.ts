@@ -310,6 +310,8 @@ interface StreamPhalaOptions {
   signal?: AbortSignal;
   stopAt?: StopAt;
   tools?: PhalaFunctionTool[];
+  // The call being written and its arguments so far, which are not complete JSON yet.
+  onToolCall?: (name: string, args: string) => void;
 }
 
 function finishStreamText(
@@ -467,6 +469,7 @@ export async function streamPhalaChat(
             part.function.arguments,
           );
           call.function.arguments += argumentsPart;
+          opts.onToolCall?.(call.function.name, call.function.arguments);
         }
       }
 
