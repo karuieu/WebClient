@@ -9,7 +9,8 @@ import { Rise } from "@/components/kit/Rise";
 
 // What the backend lets the issued token do; a change to its allowed routes has to change this list.
 const PERMISSIONS = [
-  "Send messages to AI models, which count toward your plan’s usage",
+  "Use your plan’s allowance, and your credits once it runs out",
+  "Send messages to AI models",
   "Search the web and open pages through Karui’s enclave",
   "See your plan, usage limits and available models",
 ];
