@@ -325,9 +325,9 @@ export function ModelPicker({
     <>
       <span className="truncate text-fg">{current?.name}</span>
       {current?.tier && current.tier !== "more" && (
-        <span className="@max-[36rem]:hidden">· {current.tier === "light" ? "Light" : "Heavy"}</span>
+        <span className="@max-[26rem]:hidden">· {current.tier === "light" ? "Light" : "Heavy"}</span>
       )}
-      {effortLabel && <span className="@max-[36rem]:hidden">· {effortLabel}</span>}
+      {effortLabel && <span className="@max-[26rem]:hidden">· {effortLabel}</span>}
     </>
   );
 
@@ -335,7 +335,7 @@ export function ModelPicker({
     return (
       <span className="flex h-9 select-none items-center gap-1.5 px-3 font-mono text-[12px] tracking-[-0.01em] text-muted">
         <span className="text-fg">DeepSeek V4.1 Flash</span>
-        <span className="@max-[36rem]:hidden">· Light</span>
+        <span className="@max-[26rem]:hidden">· Light</span>
       </span>
     );
   }
