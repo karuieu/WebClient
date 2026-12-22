@@ -1,7 +1,7 @@
 import { decryptMessage, encryptMessage } from "@/lib/account/crypto";
 import { getUser, onSessionCleared, requireAesKey } from "@/lib/account/session";
 import { forgetServer, listTools, type McpServer, type McpTool } from "@/lib/connectors/mcpClient";
-import { isExpiring, type OAuthGrant, refreshGrant, signIn } from "@/lib/connectors/mcpOAuth";
+import { isExpiring, type OAuthGrant, refreshGrant, signIn, type SignInWindow } from "@/lib/connectors/mcpOAuth";
 import {
   CONNECTOR_CATALOG,
   type ConnectorApi,
@@ -203,7 +203,7 @@ export async function connectCatalogConnector(input: {
   route: ConnectorRoute;
   setup?: ConnectorSetup;
   signal: AbortSignal;
-  popup?: Window;
+  popup?: SignInWindow;
 }): Promise<UserConnector[]> {
   const { info, route, signal, setup, popup } = input;
   const serverSetup = setup && "address" in setup ? setup : undefined;

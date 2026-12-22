@@ -76,6 +76,16 @@ type TokenReply = {
   error_description?: string;
 };
 
+// The browser pop-up, or what stands for it in the mobile apps: they open the address in the system's sign-in
+// sheet, which gives control back only through a link of the app's own scheme.
+export type SignInWindow = {
+  readonly closed: boolean;
+  readonly location: { href: string };
+  readonly inApp?: true;
+};
+
+export const APP_STATE_PREFIX = "app.";
+
 type SignInRequest = {
   name: string;
   serverUrl: string;
@@ -86,7 +96,7 @@ type SignInRequest = {
   registration?: ConnectorInfo["registration"];
   credentials?: { clientId: string; clientSecret: string };
   previous?: OAuthGrant;
-  popup: Window;
+  popup: SignInWindow;
   signal: AbortSignal;
 };
 
@@ -372,7 +382,7 @@ export async function signIn(request: SignInRequest): Promise<OAuthGrant> {
   if (popup.closed) throw new Error("The sign-in window was closed. Try again.");
 
   const verifier = randomToken();
-  const state = randomToken();
+  const state = `${popup.inApp ? APP_STATE_PREFIX : ""}${randomToken()}`;
   const resourceUrl = resource?.resource ?? request.serverUrl;
   const authorize = new URL(metadata.authorization_endpoint);
   const params: Record<string, string> = {
