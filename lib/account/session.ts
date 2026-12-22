@@ -128,6 +128,11 @@ export async function restoreKey(): Promise<boolean> {
   return !!cachedKey;
 }
 
+// For the mobile apps, which keep the key in the phone's own key store and lend it to the page.
+export function holdKey(aesKey: CryptoKey): void {
+  cachedKey = aesKey;
+}
+
 export function getAesKey(): CryptoKey | null {
   return cachedKey;
 }

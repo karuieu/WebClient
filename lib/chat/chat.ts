@@ -108,6 +108,7 @@ export interface TurnListeners {
   onToken: (token: string) => void;
   onActivity?: (activity: AnswerActivity) => void;
   onTitle?: (title: string) => void;
+  onBrief?: (brief: string) => void;
   signal?: AbortSignal;
 }
 
@@ -176,14 +177,14 @@ function summarisableTurns(messages: HistoryMessage[]): { turns: ChatTurn[]; ids
   };
 }
 
-function summaryBoundary(chat: Chat | null): string | undefined {
+function summaryBoundary(chat: TurnChat | null): string | undefined {
   return chat?.summary ? chat.summary_up_to_message_id : undefined;
 }
 
 async function sinceSummary(
   key: CryptoKey,
   chatId: string,
-  chat: Chat | null,
+  chat: TurnChat | null,
   history: HistoryMessage[],
 ): Promise<{ history: HistoryMessage[]; summary: string }> {
   const cut = afterSummary(history, summaryBoundary(chat));
@@ -495,7 +496,10 @@ interface ProjectTurn {
   saveArtifacts: (content: string) => Promise<string>;
 }
 
-async function projectTurn(chat: Chat | null): Promise<ProjectTurn | null> {
+// What a turn reads of its chat, which a chat that isn't saved yet has too.
+type TurnChat = Pick<Chat, "memory_enabled" | "project_id" | "summary" | "summary_up_to_message_id">;
+
+async function projectTurn(chat: TurnChat | null): Promise<ProjectTurn | null> {
   const projectId = chat?.project_id;
   if (!projectId) return null;
   const saveArtifacts = (content: string): Promise<string> => saveArtifactsToLibrary(projectId, content);
@@ -550,7 +554,7 @@ async function projectTurn(chat: Chat | null): Promise<ProjectTurn | null> {
   }
 }
 
-function usesOwnMemory(chat: Chat | null): boolean {
+function usesOwnMemory(chat: TurnChat | null): boolean {
   return chat?.memory_enabled === true && !chat.project_id;
 }
 
@@ -613,12 +617,15 @@ async function loadSavedChatTurn(
   chatId: string,
   model: ModelType,
   history: HistoryMessage[],
-  skill?: SkillReference,
-  selectedArtifacts?: ArtifactReference[],
+  skill: SkillReference | undefined,
+  selectedArtifacts: ArtifactReference[] | undefined,
+  unsavedChat: TurnChat | undefined,
 ): Promise<SavedChatTurn> {
   const artifactsLoad = referencedArtifactsFor(history, selectedArtifacts);
   const instructionsLoad = getCustomInstructionsContext();
-  const chatLoad = skill ? getChat(chatId) : getChat(chatId).catch(() => null);
+  let chatLoad: Promise<TurnChat | null>;
+  if (unsavedChat) chatLoad = Promise.resolve(unsavedChat);
+  else chatLoad = skill ? getChat(chatId) : getChat(chatId).catch(() => null);
   const projectLoad = chatLoad.then(projectTurn);
   const ownMemoryLoad = chatLoad.then(usesOwnMemory, () => false);
   const [
@@ -662,10 +669,9 @@ async function loadSavedChatTurn(
 
 interface AnswerOptions extends TurnListeners {
   webSearch: boolean;
-  onBrief?: (brief: string) => void;
 }
 
-interface Answer {
+export interface Answer {
   content: string;
   provider: string;
   inputTokens: number;
@@ -721,16 +727,24 @@ async function streamAnswer(
   };
 }
 
-export async function sendMessage(
+export async function answerMessage(
   chatId: string,
   history: HistoryMessage[],
   request: TurnRequest,
   listeners: TurnListeners,
-  discard: string[] = [],
-): Promise<Message[]> {
+  unsavedChat?: TurnChat,
+): Promise<Answer> {
   requireImageSupport(request);
   const key = await requireAesKey();
-  const turn = await loadSavedChatTurn(key, chatId, request.model, history, request.skill, request.artifacts);
+  const turn = await loadSavedChatTurn(
+    key,
+    chatId,
+    request.model,
+    history,
+    request.skill,
+    request.artifacts,
+    unsavedChat,
+  );
   const { project } = turn;
   const context: TurnContext = {
     ...turn.context,
@@ -740,13 +754,7 @@ export async function sendMessage(
       : {}),
     connectors: true,
   };
-  const onBrief = project && history.length === 0
-    ? (brief: string) => {
-      void setChatBrief(chatId, brief)
-        .then(() => chatsChanged.emit())
-        .catch(() => {});
-    }
-    : undefined;
+  const onBrief = project && history.length === 0 ? listeners.onBrief : undefined;
 
   const { content, model, images, files, skill, artifacts } = request;
   const prompt = packMessageContent(content, images, files, skill, artifacts);
@@ -758,14 +766,28 @@ export async function sendMessage(
     { ...listeners, webSearch: request.webSearch, onBrief },
   );
 
-  let assistantContent: string;
-  if (!project) {
-    assistantContent = resolveChatArtifacts(answer.content, history);
-  } else if (isUnverifiedAnswer(answer.content)) {
-    assistantContent = answer.content;
-  } else {
-    assistantContent = await project.saveArtifacts(answer.content);
-  }
+  if (!project) return { ...answer, content: resolveChatArtifacts(answer.content, history) };
+  if (isUnverifiedAnswer(answer.content)) return answer;
+  return { ...answer, content: await project.saveArtifacts(answer.content) };
+}
+
+export async function sendMessage(
+  chatId: string,
+  history: HistoryMessage[],
+  request: TurnRequest,
+  listeners: Omit<TurnListeners, "onBrief">,
+  discard: string[] = [],
+): Promise<Message[]> {
+  const key = await requireAesKey();
+  const answer = await answerMessage(chatId, history, request, {
+    ...listeners,
+    onBrief: (brief) => {
+      void setChatBrief(chatId, brief)
+        .then(() => chatsChanged.emit())
+        .catch(() => {});
+    },
+  });
+  const { content, model, images, files, skill, artifacts } = request;
   const photos = images.map(({ name, mime, data }) => ({
     photo: { id: crypto.randomUUID(), name, mime },
     data,
@@ -783,7 +805,7 @@ export async function sendMessage(
       },
       {
         role: "assistant",
-        content: assistantContent,
+        content: answer.content,
         model,
         provider: answer.provider,
         tokens: answer.outputTokens,
@@ -807,7 +829,7 @@ const INCOGNITO_CONTEXT: TurnContext = {
 export async function sendIncognitoMessage(
   history: ChatTurn[],
   request: TurnRequest,
-  listeners: Omit<TurnListeners, "onTitle">,
+  listeners: Omit<TurnListeners, "onTitle" | "onBrief">,
 ): Promise<Message[]> {
   requireImageSupport(request);
   const { content, model, images, files, webSearch } = request;
@@ -841,16 +863,16 @@ export interface RetryTarget {
   history: HistoryMessage[];
 }
 
-export async function retryMessage(
-  { chatId, assistantId, variantGroup, model, history }: RetryTarget,
+export async function answerAgain(
+  { chatId, assistantId, model, history }: Omit<RetryTarget, "variantGroup">,
   listeners: Pick<TurnListeners, "onToken" | "signal">,
-): Promise<string> {
+): Promise<Answer> {
   const key = await requireAesKey();
   await invalidateSummaryIfCovered(key, chatId, assistantId);
 
   const userMessage = history.findLast((message) => message.role === "user");
   const { skill } = parseMessageContent(userMessage?.content ?? "");
-  const turn = await loadSavedChatTurn(key, chatId, model, history, skill);
+  const turn = await loadSavedChatTurn(key, chatId, model, history, skill, undefined, undefined);
   const answer = await streamAnswer(
     chatId,
     model,
@@ -858,7 +880,16 @@ export async function retryMessage(
     { ...turn.context, connectors: false },
     { ...listeners, webSearch: false },
   );
-  const saved = turn.project ? answer.content : resolveChatArtifacts(answer.content, history);
+  return turn.project ? answer : { ...answer, content: resolveChatArtifacts(answer.content, history) };
+}
+
+export async function retryMessage(
+  target: RetryTarget,
+  listeners: Pick<TurnListeners, "onToken" | "signal">,
+): Promise<string> {
+  const { chatId, assistantId, variantGroup, model } = target;
+  const key = await requireAesKey();
+  const answer = await answerAgain(target, listeners);
 
   const group = variantGroup || crypto.randomUUID();
   if (!variantGroup) {
@@ -873,13 +904,13 @@ export async function retryMessage(
   }
   await appendMessages(chatId, key, [{
     role: "assistant",
-    content: saved,
+    content: answer.content,
     model,
     provider: answer.provider,
     variant_group: group,
     tokens: answer.outputTokens,
   }]);
-  return saved;
+  return answer.content;
 }
 
 async function summaryCovers(chat: Chat, messageId: string): Promise<boolean> {
