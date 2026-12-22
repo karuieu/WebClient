@@ -102,7 +102,8 @@ export function parsePageCard(value: unknown): PageCard | undefined {
   const weatherCard = weather(value.weather);
   const exchangeCard = exchange(value.exchange);
   const source = text(value.source);
-  const asOf = text(value.as_of);
+  // The enclave says as_of; a saved message holds the card as this function returned it.
+  const asOf = text(value.as_of ?? value.asOf);
   if (description) card.description = description;
   if (image) card.image = image;
   if (pictures) card.photos = pictures;
