@@ -15,6 +15,7 @@ import {
 } from "@/lib/chat/memory";
 import { removeBlocks, STOPPED_NOTICE, stripReasoning, UI_STEP_TAGS } from "@/lib/messages/blocks";
 import {
+  extensionPageContext,
   isUnverifiedAnswer,
   lastToolCallFailure,
   parseMessageBlocks,
@@ -143,18 +144,20 @@ function isReadable(turn: ChatTurn): boolean {
 }
 
 function turnsForAI(chatId: string, turns: (ChatTurn & { id?: string })[], readsImages: boolean) {
-  return collapseOldVersions(turns.filter(isReadable)).map((turn) => {
+  return collapseOldVersions(turns.filter(isReadable)).map((turn, index, all) => {
     const { id } = turn;
     const { content, images } = turnContentForAI(
       stripHiddenBlocks(turn.content, turn.role),
       readsImages,
       id === undefined ? undefined : (photo) => openPhoto(chatId, id, photo),
     );
+    const answer = turn.role === "user" ? all[index + 1] : undefined;
+    const pageContext = answer?.role === "assistant" ? extensionPageContext(answer.content) : "";
     return {
       role: turn.role,
       content: turn.role === "assistant" && isUnverifiedAnswer(turn.content)
         ? unverifiedAnswerContext(content)
-        : content,
+        : content + pageContext,
       ...(images && images.length > 0 ? { images } : {}),
     };
   });

@@ -42,6 +42,11 @@ function SourceLink({ url, title }: { url: string; title: string }) {
   );
 }
 
+function pageLabel({ status, from }: Extract<MessageStep, { kind: "page" }>): string {
+  if (from === "extension") return "Read a page from the extension";
+  return status === "ok" ? "Read a page" : "Couldn't open a page";
+}
+
 interface StepProps {
   step: MessageStep;
   live: boolean;
@@ -79,7 +84,7 @@ function Step({ step, live }: StepProps) {
     case "page":
       return (
         <div>
-          <StepLabel live={live}>{step.status === "ok" ? "Read a page" : "Couldn't open a page"}</StepLabel>
+          <StepLabel live={live}>{pageLabel(step)}</StepLabel>
           <div className="pl-3.5">
             <SourceLink url={step.url} title={step.title || step.url.replace(/^https?:\/\//, "")} />
           </div>

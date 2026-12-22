@@ -21,7 +21,7 @@ export interface MemoryWrite {
 interface WrittenBlocks {
   notice: Notice;
   search: { query: string; results: { title: string; url: string }[] };
-  fetched_page: { url: string; title: string; status: "ok" | "error"; card?: PageCard };
+  fetched_page: { url: string; title: string; status: "ok" | "error"; card?: PageCard; from?: "extension" };
   tool: { connector: string; tool: string; status: "ok" | "error" | "declined" };
   library: { paths: string[] };
   skills_used: { names: string[] };
