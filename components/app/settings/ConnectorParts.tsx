@@ -4,18 +4,10 @@ import * as React from "react";
 import { ChevronRight } from "@/components/kit/icons";
 import { Segmented, type SegmentedOption } from "@/components/kit/Segmented";
 import { cx } from "@/lib/ui/cx";
-import { BrandLogo, isBrandLogoId } from "@/components/app/settings/BrandLogo";
-import type { ConnectorInfo, ConnectorRoute } from "@/lib/connectors/connectors";
-
-export type ConnectorStatus = "available" | "connected" | "expired";
-
-export type ConnectorItem = ConnectorInfo & {
-  status: ConnectorStatus;
-  route: ConnectorRoute;
-  account?: string;
-  custom?: boolean;
-  ready?: boolean;
-};
+import { BrandLogo } from "@/components/app/settings/BrandLogo";
+import { isBrandLogoId } from "@/lib/connectors/brandLogos";
+import type { ConnectorItem } from "@/lib/connectors/connectorItems";
+import type { ConnectorRoute } from "@/lib/connectors/connectors";
 
 export class ConnectError extends Error {
   constructor(message: string, readonly href?: string) {

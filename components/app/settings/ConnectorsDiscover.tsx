@@ -24,12 +24,12 @@ import {
   type ConnectorSetup,
   defaultRoute,
 } from "@/lib/connectors/connectors";
+import type { ConnectorItem } from "@/lib/connectors/connectorItems";
 import { redirectUri } from "@/lib/connectors/mcpOAuth";
 import { Group, Row } from "@/components/app/settings/Layout";
 import {
   ConnectError,
   ConnectionControls,
-  type ConnectorItem,
   ConnectorRow,
   host,
   routeLabel,

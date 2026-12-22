@@ -8,11 +8,12 @@ import { Field } from "@/components/kit/Field";
 import { Plus } from "@/components/kit/icons";
 import { Segmented, type SegmentedOption } from "@/components/kit/Segmented";
 import type { ConnectorRoute } from "@/lib/connectors/connectors";
-import { BrandLogo, type BrandLogoId } from "@/components/app/settings/BrandLogo";
+import type { BrandLogoId } from "@/lib/connectors/brandLogos";
+import type { ConnectorItem } from "@/lib/connectors/connectorItems";
+import { BrandLogo } from "@/components/app/settings/BrandLogo";
 import { PAGE_ACTION, PageActions } from "@/components/app/PageActions";
 import { LIST_FRAME } from "@/components/app/settings/Layout";
 import {
-  type ConnectorItem,
   ConnectorRow,
   host,
   routeLabel,
@@ -25,11 +26,8 @@ import {
   ConnectorsDiscover,
 } from "@/components/app/settings/ConnectorsDiscover";
 
-export {
-  ConnectError,
-  type ConnectorItem,
-  type ConnectorStatus,
-} from "@/components/app/settings/ConnectorParts";
+export { ConnectError } from "@/components/app/settings/ConnectorParts";
+export type { ConnectorItem } from "@/lib/connectors/connectorItems";
 export type { ConnectHandler } from "@/components/app/settings/ConnectorsDiscover";
 
 type NewConnector = { name: string; url: string; route: ConnectorRoute; token?: string };

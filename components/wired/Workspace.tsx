@@ -37,7 +37,8 @@ import {
   updateConnector,
   type UserConnector,
 } from "@/lib/connectors/userConnectors";
-import { CONNECTOR_CATALOG, defaultRoute } from "@/lib/connectors/connectors";
+import { connectorItems } from "@/lib/connectors/connectorItems";
+import { CONNECTOR_CATALOG } from "@/lib/connectors/connectors";
 import { openSignInWindow } from "@/lib/connectors/mcpOAuth";
 import {
   getToolApprovalMode,
@@ -60,7 +61,7 @@ import {
 import { offerDraft } from "@/lib/ui/draftRescue";
 import { WORKSPACE_TABS, type WorkspaceTab, WorkspaceView } from "@/components/app/WorkspaceView";
 import { MemoryFiles } from "@/components/app/settings/Memory";
-import { ConnectError, type ConnectorItem, ConnectorsSettings } from "@/components/app/settings/Connectors";
+import { ConnectError, ConnectorsSettings } from "@/components/app/settings/Connectors";
 import { SkillsSettings } from "@/components/app/settings/Skills";
 import { InstructionsSettings } from "@/components/app/settings/Instructions";
 
@@ -193,44 +194,6 @@ function SkillsSection({ onCreateWithKarui }: { onCreateWithKarui: () => void })
       onCreateWithKarui={onCreateWithKarui}
     />
   );
-}
-
-function abilitiesOf(connector: UserConnector): ConnectorItem["abilities"] {
-  return connector.tools.map((tool) => ({ label: tool.title || tool.name, changes: !tool.readOnly }));
-}
-
-function connectorStatus(connector: UserConnector | undefined): "available" | "expired" | "connected" {
-  if (!connector) return "available";
-  if (connector.signedOut) return "expired";
-  return "connected";
-}
-
-function connectorItems(connectors: UserConnector[], clientIds: Record<string, string>): ConnectorItem[] {
-  const catalog = CONNECTOR_CATALOG.map((info): ConnectorItem => {
-    const mine = connectors.find((connector) => connector.catalogId === info.id);
-    return {
-      ...info,
-      url: mine?.url ?? info.url,
-      status: connectorStatus(mine),
-      route: mine?.route ?? defaultRoute(info),
-      abilities: mine && info.api !== "docs" ? abilitiesOf(mine) : info.abilities,
-      ready: !info.app || !!clientIds[info.app],
-    };
-  });
-  const own = connectors
-    .filter((connector) => !connector.catalogId)
-    .map((connector): ConnectorItem => ({
-      id: connector.id,
-      name: connector.name,
-      description: "",
-      url: connector.url,
-      browser: true,
-      abilities: abilitiesOf(connector),
-      status: "connected",
-      route: connector.route,
-      custom: true,
-    }));
-  return [...catalog, ...own];
 }
 
 function ConnectorsSection({ onUpgrade }: { onUpgrade: () => void }) {
