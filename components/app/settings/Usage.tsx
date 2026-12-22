@@ -77,12 +77,12 @@ const exactUSD = new Intl.NumberFormat("en-US", {
 
 const NANOS_PER_CENT = 10_000_000;
 
-function formatUSD(nanos: number): string {
+export function formatUSD(nanos: number): string {
   return usd.format(nanos / 1_000_000_000);
 }
 
 /** Rounded down to the cent, so a balance never reads as more than it is. */
-function formatBalance(nanos: number): string {
+export function formatBalance(nanos: number): string {
   return formatUSD(Math.floor(nanos / NANOS_PER_CENT) * NANOS_PER_CENT);
 }
 
