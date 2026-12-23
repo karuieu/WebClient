@@ -15,7 +15,10 @@ const DEEPSEEK: ReasoningEffort[] = ["none", "low", "high", "max"];
 const GLM: ReasoningEffort[] = ["none", "low", "high"];
 const GLM_TEMPLATE: Partial<Record<ReasoningEffort, string>> = { none: "low", low: "high", high: "max" };
 
-const LEVELS: Record<ReasoningFamily, ReasoningEffort[]> = { deepseek: DEEPSEEK, glm: GLM };
+// Kimi K3.1 Pro can't stop thinking, so there is no Off.
+const KIMI: ReasoningEffort[] = ["low", "high", "max"];
+
+const LEVELS: Record<ReasoningFamily, ReasoningEffort[]> = { deepseek: DEEPSEEK, glm: GLM, kimi: KIMI };
 
 const TEMPLATE_EFFORT: Partial<Record<ReasoningFamily, Partial<Record<ReasoningEffort, string>>>> = {
   glm: GLM_TEMPLATE,

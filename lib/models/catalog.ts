@@ -5,7 +5,7 @@ import type { ProviderId } from "@/lib/models/providers";
 
 type ModelTier = "light" | "heavy" | "more";
 
-export type ReasoningFamily = "deepseek" | "glm";
+export type ReasoningFamily = "deepseek" | "glm" | "kimi";
 
 interface ModelFacts {
   provider: ProviderId;
@@ -41,6 +41,14 @@ export const MODEL_CATALOG = {
     images: true,
     reasoning: "glm",
   },
+  kimi: {
+    provider: "phala",
+    tier: "more",
+    name: "Kimi K3.1 Pro",
+    description: "For long, complex work, at a higher cost",
+    images: true,
+    reasoning: "kimi",
+  },
   "glm-uncensored": {
     provider: "phala",
     tier: "more",
@@ -56,6 +64,14 @@ export const MODEL_CATALOG = {
     description: "Light's model with fewer refusals",
     images: true,
     reasoning: "deepseek",
+  },
+  "kimi-uncensored": {
+    provider: "phala",
+    tier: "more",
+    name: "Kimi K3.1 Pro Uncensored",
+    description: "Kimi K3.1 Pro with fewer refusals",
+    images: true,
+    reasoning: "kimi",
   },
 } as const satisfies Record<string, ModelFacts>;
 
