@@ -8,6 +8,7 @@ import {
   block,
   blockJSON,
   noticeBlock,
+  reasoningOf,
   REPETITION_NOTICE,
   STOPPED_NOTICE,
   stripReasoning,
@@ -21,7 +22,6 @@ import {
   helperVerification,
   isExplicitMemoryRequest,
   type MemoryWriteRequest,
-  type ModelMessage,
   recoverMemoryWrite,
 } from "@/lib/chat/helperPhases";
 import {
@@ -30,7 +30,6 @@ import {
   type AnswerRound,
   answerStatusBlock,
   answerToolsBlock,
-  callTags,
   type ConnectorTool,
   contextAliases,
   type ContextIndex,
@@ -40,6 +39,7 @@ import {
   runAnswerCall,
   startAnswerRound,
 } from "@/lib/chat/answerTools";
+import { ANSWER_TOOLS } from "@/lib/chat/answerToolsPrompts";
 import { buildReasoningParams, type ReasoningEffort } from "@/lib/models/reasoning";
 import { HttpError, StoppedError, throwIfStopped } from "@/lib/core/errors";
 import {
@@ -48,7 +48,10 @@ import {
   estimateTurnTokens,
   type ModelImage,
   type TrimmableTurn,
+  trimReasoning,
   trimTurns,
+  turnTokens,
+  withoutReasoning,
 } from "@/lib/messages/context";
 import type { SkillReference } from "@/lib/messages/skillInvocation";
 import { libraryBlock, type LibraryIndexEntry } from "@/lib/projects/projectFiles";
@@ -60,13 +63,11 @@ import {
   prewarmPhala,
   streamPhalaChat,
 } from "@/lib/enclave/phalaClient";
+import type { PhalaMessage } from "@/lib/enclave/phalaE2ee";
 import { API_URL, apiFetch, SESSION_EXPIRED_MESSAGE } from "@/lib/core/api";
 import { fetchSystemPrompt } from "@/lib/enclave/systemPrompt";
 import { readTheme, type Theme } from "@/lib/ui/theme";
 import {
-  type AnswerCall,
-  callIndex,
-  createCallFilter,
   createTagFilter,
   MEMORY_NOTE_CLOSE,
   MEMORY_NOTE_OPEN,
@@ -181,7 +182,7 @@ const ARTIFACT_CHANGES =
 const PROJECT_ARTIFACTS = `<project_artifacts>
 In this project, artifacts are files in its Library: a note (type="markdown") is a .md file, a document (type="html") an .html file, slides (type="slides") a .slides.html file, and code (type="code") a source file such as .py or .ts. The .md, .html, .slides.html and source files in <library_index> are notes, documents, slides and code too, including ones the user added.
 - A new file: write the artifact. Add path="folder/name.md" to choose where; without it, the title names the file. Code always has a path with its extension, such as path="scripts/backup.py".
-- A change to a file that exists: load it with <read> first. Then ${ARTIFACT_CHANGES}
+- A change to a file that exists: load it with load_context first. Then ${ARTIFACT_CHANGES}
 - Every save keeps the version it replaces, and the last five stay, so a change can be undone in the Library.
 - When the user asks to keep or back up a file's current version, write <keep_version path="<its path>"/>. A kept version stays until the user deletes it.
 - A site with a script is one .html file holding its <file name="index.html">, "style.css" and "script.js"> blocks; a rewrite carries all three, and each <old> is exact text from one of them.
@@ -191,7 +192,7 @@ After a save, your earlier artifact tags show what happened: saved="created", "u
 const CHAT_ARTIFACTS = `<chat_artifacts>
 In this chat, every note, document, slide deck and code file you write is a file, named by the path="…" in its tag. Earlier versions in the conversation are replaced by a short note; the latest one is the file.
 - A new file: write the artifact without a path, or add path="name.md" to choose one. Code always has a path with its extension, such as path="backup.py".
-- A change to a file: ${ARTIFACT_CHANGES} It becomes the file's next version. When its latest version isn't in the conversation, load it from <chat_files_index> with <read> first.
+- A change to a file: ${ARTIFACT_CHANGES} It becomes the file's next version. When its latest version isn't in the conversation, load it from <chat_files_index> with load_context first.
 - A site with a script is one file holding its <file> blocks; a rewrite carries all three, and each <old> is exact text from one of them.
 After an edit, its tag shows what happened: changes="N", or reason="…" when nothing changed.
 </chat_artifacts>`;
@@ -331,15 +332,25 @@ interface ModelTurn {
   role: "user" | "assistant";
   content: string;
   images?: ModelImage[];
+  // What the model thought before this answer. Set it only when the same model answers now.
+  reasoning?: string;
 }
 
-async function toModelMessage(turn: TrimmableTurn): Promise<ModelMessage> {
-  if (!turn.images?.length) {
-    return { role: turn.role, content: turn.content };
-  }
+interface FollowUp extends TrimmableTurn {
+  toolCallId?: string;
+}
+
+async function toModelMessage(turn: FollowUp): Promise<PhalaMessage> {
+  const message = {
+    role: turn.role,
+    ...(turn.reasoning ? { reasoning_content: turn.reasoning } : {}),
+    ...(turn.toolCalls ? { tool_calls: turn.toolCalls } : {}),
+    ...(turn.toolCallId ? { tool_call_id: turn.toolCallId } : {}),
+  };
+  if (!turn.images?.length) return { ...message, content: turn.content };
   const urls = await Promise.all(turn.images.map(openImage));
   return {
-    role: turn.role,
+    ...message,
     content: [
       { type: "text", text: turn.content },
       ...urls.map((url) => ({ type: "image_url", image_url: { url } })),
@@ -454,8 +465,8 @@ interface AnswerTurn {
   buildMessages: (
     round: AnswerRound,
     emit: (block: string) => void,
-    followUpTokens: number,
-  ) => Promise<ModelMessage[]>;
+    followUps: FollowUp[],
+  ) => Promise<PhalaMessage[]>;
 }
 
 // No fallback to another provider: a failure, including a failed attestation, is shown as itself. A fallback
@@ -553,8 +564,8 @@ export async function streamE2EChat(
   const buildMessages = async (
     round: AnswerRound,
     emit: (block: string) => void,
-    followUpTokens: number,
-  ): Promise<ModelMessage[]> => {
+    followUps: FollowUp[],
+  ): Promise<PhalaMessage[]> => {
     throwIfStopped(opts.signal);
     if (!emittedArtifacts && readArtifacts.length > 0) {
       emittedArtifacts = true;
@@ -587,7 +598,8 @@ export async function streamE2EChat(
     if (round.selection.artifactVersionIds?.length) {
       const latest = opts.turns.at(-1);
       const systemTokens = estimateTurnTokens({ role: "system", content: systemPrompt });
-      const room = budget - systemTokens - followUpTokens - (latest ? estimateTurnTokens(latest) : 0);
+      const bareTokens = turnTokens([...(latest ? [latest] : []), ...followUps].map(withoutReasoning));
+      const room = budget - systemTokens - bareTokens;
       const limit = Math.max(0, Math.min(room, budget * LIBRARY_PROMPT_SHARE));
       const previous = await artifacts.readVersions(round.selection.artifactVersionIds, limit);
       const versionsPrompt = `\n\n<artifact_versions>\n${previous}\n</artifact_versions>`;
@@ -606,15 +618,12 @@ export async function streamE2EChat(
       }
     }
     throwIfStopped(opts.signal);
-    const history = trimTurns(
-      opts.turns,
-      contextBudget(tier, modelInfo.contextWindow, systemPrompt) - followUpTokens,
-    );
-    const tooLong = (): boolean => {
-      const systemTokens = estimateTurnTokens({ role: "system", content: systemPrompt });
-      const historyTokens = history.reduce((sum, turn) => sum + estimateTurnTokens(turn), followUpTokens);
-      return systemTokens + historyTokens > budget;
-    };
+    const turnBudget = contextBudget(tier, modelInfo.contextWindow, systemPrompt);
+    const turns: FollowUp[] = trimReasoning([...opts.turns, ...followUps], turnBudget);
+    const recent = turns.slice(opts.turns.length);
+    const history = trimTurns(turns.slice(0, opts.turns.length), turnBudget - turnTokens(recent));
+    const tooLong = (): boolean =>
+      turnTokens([{ role: "system", content: systemPrompt }, ...history, ...recent]) > budget;
     if ((forced || artifacts.current) && tooLong()) {
       throw new Error(
         artifacts.current
@@ -622,8 +631,8 @@ export async function streamE2EChat(
           : "The selected skill and message exceed the available context. Shorten the message or start a new chat.",
       );
     }
-    const turns = await Promise.all(history.map((turn) => toModelMessage(turn)));
-    return [{ role: "system", content: systemPrompt }, ...turns];
+    const messages = await Promise.all([...history, ...recent].map(toModelMessage));
+    return [{ role: "system", content: systemPrompt }, ...messages];
   };
 
   const reasoningParams = buildReasoningParams(opts.model, opts.reasoningEffort ?? null);
@@ -638,8 +647,8 @@ export async function streamE2EChat(
   );
 }
 
-// A call the model writes ends the round: it is cut from the stream, the app runs it, and the model continues
-// with the result. The memory note doesn't end the round; it is saved once the answer is complete.
+// The app runs the calls of a round once its answer is verified, and the model continues with the results. The
+// memory note is saved once the whole answer is complete.
 async function streamAnswer(
   opts: E2EStreamOptions,
   turn: AnswerTurn,
@@ -656,7 +665,7 @@ async function streamAnswer(
     opts.turns.some(
       (message) => message.role === "assistant" && message.content.includes(UNVERIFIED_ANSWER_CONTEXT),
     );
-  const followUps: TrimmableTurn[] = [];
+  const followUps: FollowUp[] = [];
   const total = { text: "", provider: opts.provider as string, inputTokens: 0, outputTokens: 0 };
   const memory: { note?: MemoryWriteRequest } = {};
   let answerComplete = false;
@@ -671,7 +680,7 @@ async function streamAnswer(
     for (let roundIndex = 0; roundIndex < MAX_ANSWER_ROUNDS; roundIndex++) {
       throwIfStopped(opts.signal);
       round.finalAnswer = roundIndex === MAX_ANSWER_ROUNDS - 1;
-      const found: { call?: AnswerCall; note?: MemoryWriteRequest } = {};
+      const found: { note?: MemoryWriteRequest } = {};
       pendingText = "";
       const forward = (token: string) => {
         pendingText += token;
@@ -681,15 +690,7 @@ async function streamAnswer(
       const noteFilter = createTagFilter(MEMORY_NOTE_OPEN, MEMORY_NOTE_CLOSE, forward, (value) => {
         if (opts.memoryWrites) found.note ??= parseMemoryNote(value, ctx.aliases) ?? undefined;
       }, MEMORY_NOTE_MAX_CHARS);
-      const tags = callTags(round, ctx);
-      const filteredTags = tags.includes("connector_call") ? tags : [...tags, "connector_call" as const];
-      const callFilter = createCallFilter(filteredTags, noteFilter.push, (call) => (found.call = call));
-      const followUpTokens = followUps.reduce(
-        (sum, message) => sum + estimateTurnTokens(message),
-        0,
-      );
-      const builtTurns = await turn.buildMessages(round, emit, followUpTokens);
-      const turns = [...builtTurns, ...followUps];
+      const turns = await turn.buildMessages(round, emit, followUps);
       throwIfStopped(opts.signal);
       const result = await streamPhalaChat(
         {
@@ -697,11 +698,10 @@ async function streamAnswer(
           turns,
           reasoningParams: turn.model.reasoningParams,
           signal: opts.signal,
-          stopAt: (text) => (found.call === undefined ? -1 : callIndex(text, filteredTags)),
+          tools: ANSWER_TOOLS,
         },
-        callFilter.push,
+        noteFilter.push,
       );
-      callFilter.flush(opts.signal?.aborted);
       noteFilter.flush();
       const text = pendingText;
       total.text += text;
@@ -717,20 +717,27 @@ async function streamAnswer(
       if (result.text.includes(REPETITION_NOTICE)) break;
       memory.note ??= found.note;
       throwIfStopped(opts.signal);
-      if (found.call === undefined) {
+      if (result.toolCalls.length === 0) {
         answerComplete = true;
         break;
       }
-      if (!tags.includes(found.call.tag)) {
+      if (round.finalAnswer) {
         emit(noticeBlock({ kind: "tool_call_failed", reason: "unavailable" }));
         break;
       }
 
       round.titleWritten ||= /<\/chat_(title|brief)>/.test(stripReasoning(total.text));
-      const partial = stripTitleBlock(stripReasoning(text)).trim();
-      if (partial) followUps.push({ role: "assistant", content: partial });
-      const callResult = await runAnswerCall(found.call, round, ctx);
-      followUps.push({ role: "user", content: `${callResult}\n\nContinue your reply.` });
+      followUps.push({
+        role: "assistant",
+        content: stripTitleBlock(stripReasoning(text)).trim(),
+        reasoning: reasoningOf(text),
+        toolCalls: result.toolCalls,
+      });
+      for (const call of result.toolCalls) {
+        throwIfStopped(opts.signal);
+        const content = await runAnswerCall(call, round, ctx);
+        followUps.push({ role: "tool", toolCallId: call.id, content });
+      }
     }
   } catch (error) {
     if (!(error instanceof StoppedError)) throw error;

@@ -17,7 +17,7 @@ import { StoppedError, throwIfStopped } from "@/lib/core/errors";
 import { stripReasoning } from "@/lib/messages/blocks";
 import { type Fields, isFields, parseFields, trimmed } from "@/lib/core/json";
 
-export interface ModelMessage {
+interface ModelMessage {
   role: string;
   content: unknown;
 }

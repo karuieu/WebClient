@@ -19,11 +19,8 @@ export function findLoopCut(text: string): number {
   return -1;
 }
 
-export type StopAt = (text: string) => number;
-
-// After a tool call or repetition cut, the stream is read to its end because only a complete answer has a
-// signature.
-export const CALL_DRAIN_LIMIT_MS = 30_000;
+// After a repetition cut, the stream is read to its end because only a complete answer has a signature.
+export const DRAIN_LIMIT_MS = 30_000;
 
 export function createLoopGuard(): (text: string) => number {
   let checkedAt = 0;

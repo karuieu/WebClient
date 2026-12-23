@@ -1,13 +1,57 @@
+import type { PhalaFunctionTool } from "@/lib/enclave/phalaClient";
+
 export const MAX_READS = 3;
 
 export const MAX_CONNECTOR_CALLS = 5;
 
 export const MAX_SKILLS_PER_TURN = 3;
 
+export const QUERY_MAX_CHARS = 200;
+
+export type AnswerToolName = "web_search" | "read_page" | "load_context" | "use_connector";
+
+function answerTool(
+  name: AnswerToolName,
+  description: string,
+  properties: Record<string, unknown>,
+): PhalaFunctionTool {
+  const parameters = { type: "object", properties, required: Object.keys(properties) };
+  return { type: "function", function: { name, description, parameters } };
+}
+
+// Our server can read these definitions, so every request carries the same four: a list that followed the turn
+// would show who has memory files or connectors. DeepSeek also drops all earlier reasoning from a request
+// without tools.
+export const ANSWER_TOOLS: PhalaFunctionTool[] = [
+  answerTool(
+    "web_search",
+    "Search the web. The results come back with titles, addresses and descriptions. Works only while <web_search_status> offers searches.",
+    { query: { type: "string", description: `A short search phrase, up to ${QUERY_MAX_CHARS} characters.` } },
+  ),
+  answerTool(
+    "read_page",
+    "Read the text of a web page. Works only while <web_search_status> offers pages.",
+    { url: { type: "string", description: "The page's full address, starting with http:// or https://." } },
+  ),
+  answerTool(
+    "load_context",
+    "Load entries listed in the indexes in <answer_tools>. Works only when there is an index.",
+    { ids: { type: "array", items: { type: "string" }, description: 'Ids from the indexes, for example ["m1","f2"].' } },
+  ),
+  answerTool(
+    "use_connector",
+    "Call a tool of an app the user connected. Works only for the tools in <connector_tools>.",
+    {
+      tool: { type: "string", description: "The tool's name, exactly as listed in <connector_tools>." },
+      arguments: { type: "object", description: "The tool's arguments; {} for a tool without inputs." },
+    },
+  ),
+];
+
 export const READ_RULES =
   "You can load context before you answer. The indexes below list what exists; their contents are not loaded until you ask. " +
-  "To load entries, write their ids between <read> and </read> on one line, for example <read>m1 f2</read>, and write nothing after it: " +
-  `the content arrives in the next message and you continue from there. Load what you need before you start writing the answer, up to ${MAX_READS} times per answer. ` +
+  "To load entries, call load_context with their ids: the content is added to this prompt and you continue from there. " +
+  `Load what you need before you start writing the answer, up to ${MAX_READS} times per answer. ` +
   "Load only what the latest message needs; most messages need nothing.";
 
 export const MEMORY_RULES =
@@ -29,13 +73,9 @@ export const CHAT_FILE_RULES =
 
 export const ARTIFACT_VERSION_RULES =
   "<artifact_version_index> lists older versions of artifacts the user referenced. The current versions are already in <referenced_artifacts>. " +
-  "Use <read> with a version entry's id when the user asks about an earlier version or wants to compare versions.";
-
-export const CALL_FORMAT = '<connector_call>{"name":"<tool name>","arguments":{...}}</connector_call>';
+  "Load a version entry when the user asks about an earlier version or wants to compare versions.";
 
 export const CONNECTOR_RULES =
-  `<connector_tools> lists tools from the user's connected apps. To call one, write ${CALL_FORMAT} and write nothing after it: the result arrives in the next message. ` +
-  'Between the tags goes one JSON object with "name", exactly as listed, and "arguments", an object ({} for a tool without inputs). ' +
-  "The app runs only this format: don't write <tool_call>, a tool name right after the tag, or <arg_key>/<arg_value> tags. " +
-  "When a tool description points to a resource by URI (for example notion://…), read it with that app's read_resource tool, not <fetch_url>. " +
+  "<connector_tools> lists tools from the user's connected apps. To call one, call use_connector with the tool's name exactly as listed and its arguments as an object. " +
+  "When a tool description points to a resource by URI (for example notion://…), read it with that app's read_resource tool, not read_page. " +
   `Call a tool only when the latest message needs data or an action from that app, up to ${MAX_CONNECTOR_CALLS} calls per answer.`;

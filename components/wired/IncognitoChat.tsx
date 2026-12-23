@@ -54,7 +54,7 @@ export function IncognitoChat({ first, halloween }: IncognitoChatProps): React.J
     setQuote(null);
     clearQuoted();
 
-    const history = messagesRef.current.map((m) => ({ role: m.role, content: m.content }));
+    const history = messagesRef.current.map(({ role, content, model }) => ({ role, content, model }));
     const pending: Message = {
       id: `pending-${Date.now()}`,
       chat_id: INCOGNITO_CHAT_ID,

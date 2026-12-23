@@ -1,4 +1,4 @@
-export type ChatTurn = { role: "user" | "assistant"; content: string };
+export type ChatTurn = { role: "user" | "assistant"; content: string; model?: string };
 
 export type HistoryMessage = ChatTurn & {
   id: string;

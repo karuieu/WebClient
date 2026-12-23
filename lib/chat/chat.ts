@@ -13,7 +13,13 @@ import {
   type LiveMemoryEdit,
   type MemoryFileForChat,
 } from "@/lib/chat/memory";
-import { removeBlocks, STOPPED_NOTICE, stripReasoning, UI_STEP_TAGS } from "@/lib/messages/blocks";
+import {
+  reasoningOf,
+  removeBlocks,
+  STOPPED_NOTICE,
+  stripReasoning,
+  UI_STEP_TAGS,
+} from "@/lib/messages/blocks";
 import {
   extensionPageContext,
   isUnverifiedAnswer,
@@ -143,22 +149,24 @@ function isReadable(turn: ChatTurn): boolean {
   return turn.content.trim() !== UNDECRYPTABLE_PLACEHOLDER;
 }
 
-function turnsForAI(chatId: string, turns: (ChatTurn & { id?: string })[], readsImages: boolean) {
+function turnsForAI(chatId: string, turns: (ChatTurn & { id?: string })[], model: ModelType) {
   return collapseOldVersions(turns.filter(isReadable)).map((turn, index, all) => {
     const { id } = turn;
     const { content, images } = turnContentForAI(
       stripHiddenBlocks(turn.content, turn.role),
-      readsImages,
+      modelSupportsImages(model),
       id === undefined ? undefined : (photo) => openPhoto(chatId, id, photo),
     );
     const answer = turn.role === "user" ? all[index + 1] : undefined;
     const pageContext = answer?.role === "assistant" ? extensionPageContext(answer.content) : "";
+    const unverified = turn.role === "assistant" && isUnverifiedAnswer(turn.content);
+    const ownAnswer = turn.role === "assistant" && turn.model === model && !unverified;
+    const reasoning = ownAnswer ? reasoningOf(turn.content) : "";
     return {
       role: turn.role,
-      content: turn.role === "assistant" && isUnverifiedAnswer(turn.content)
-        ? unverifiedAnswerContext(content)
-        : content + pageContext,
+      content: unverified ? unverifiedAnswerContext(content) : content + pageContext,
       ...(images && images.length > 0 ? { images } : {}),
+      ...(reasoning ? { reasoning } : {}),
     };
   });
 }
@@ -702,7 +710,7 @@ async function streamAnswer(
     {
       provider: requireProvider(model),
       model,
-      turns: turnsForAI(chatId, turns, modelSupportsImages(model)),
+      turns: turnsForAI(chatId, turns, model),
       ...context,
       generateTitle: Boolean(onTitle),
       generateBrief: Boolean(onBrief),

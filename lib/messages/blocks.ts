@@ -96,8 +96,15 @@ export function splitThought(inner: string): { thought: string; leak: string | n
   };
 }
 
+const REASONING_BLOCK = /<reasoning>([\s\S]*?)(?:<\/reasoning>|$)/g;
+
 export function stripReasoning(content: string): string {
-  return content.replace(/<reasoning>([\s\S]*?)(?:<\/reasoning>|$)/g, (_, inner: string) => {
-    return splitThought(inner).leak ?? "";
-  });
+  return content.replace(REASONING_BLOCK, (_, inner: string) => splitThought(inner).leak ?? "");
+}
+
+export function reasoningOf(content: string): string {
+  return [...content.matchAll(REASONING_BLOCK)]
+    .map((match) => splitThought(match[1]).thought)
+    .filter(Boolean)
+    .join("\n\n");
 }

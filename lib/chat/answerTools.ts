@@ -18,11 +18,11 @@ import { block, type Notice, noticeBlock, type ToolCallFailure } from "@/lib/mes
 import { enclaveCall, EnclaveRefused } from "@/lib/enclave/karuiEnclave";
 import { type PageCard, parsePageCard } from "@/lib/messages/pageCard";
 import { throwIfStopped } from "@/lib/core/errors";
-import { parseFields, trimmed } from "@/lib/core/json";
-import type { AnswerCall, CallProblem, CallTag } from "@/lib/messages/streamTags";
+import { type Fields, isFields, parseFields, strings, trimmed } from "@/lib/core/json";
+import type { PhalaToolCall } from "@/lib/enclave/phalaE2ee";
 import {
+  type AnswerToolName,
   ARTIFACT_VERSION_RULES,
-  CALL_FORMAT,
   CHAT_FILE_RULES,
   CONNECTOR_RULES,
   LIBRARY_RULES,
@@ -30,6 +30,7 @@ import {
   MAX_READS,
   MAX_SKILLS_PER_TURN,
   MEMORY_RULES,
+  QUERY_MAX_CHARS,
   READ_RULES,
   SKILL_RULES,
 } from "@/lib/chat/answerToolsPrompts";
@@ -38,6 +39,8 @@ const MAX_ANSWER_SEARCHES = 3;
 const MAX_ANSWER_FETCHES = 3;
 const MAX_CONNECTOR_TOOLS = 40;
 const MAX_TOOL_RESULT_CHARS = 12000;
+const PAGE_ADDRESS = /^https?:\/\/\S{1,2048}$/;
+
 interface SkillIndexEntry {
   id: string;
   name: string;
@@ -97,7 +100,7 @@ export interface ContextSelection {
 }
 
 export function readContext(
-  value: string,
+  requested: string[],
   aliases: ContextAliases,
   selection: ContextSelection,
 ): { selection: ContextSelection; loaded: string[] } {
@@ -109,7 +112,7 @@ export function readContext(
     artifactVersion: [...(selection.artifactVersionIds ?? [])],
   };
   const loaded: string[] = [];
-  for (const alias of new Set(value.split(/[\s,]+/))) {
+  for (const alias of new Set(requested)) {
     const entry = aliases.get(alias);
     if (!entry || ids[entry.kind].includes(entry.id)) continue;
     if (entry.kind === "skill" && ids.skill.length >= MAX_SKILLS_PER_TURN) continue;
@@ -351,17 +354,17 @@ const canCallTools = (
   ctx: Pick<AnswerCallContext, "connectorTools">,
 ): boolean => ctx.connectorTools.size > 0 && round.toolCalls < MAX_CONNECTOR_CALLS;
 
-export function callTags(
+export function offeredTools(
   round: AnswerRound,
   ctx: Pick<AnswerCallContext, "aliases" | "connectorTools">,
-): CallTag[] {
+): AnswerToolName[] {
   if (round.finalAnswer) return [];
-  const tags: CallTag[] = [];
-  if (round.searchesLeft > 0) tags.push("search_query");
-  if (round.fetchesLeft > 0) tags.push("fetch_url");
-  if (canRead(round, ctx)) tags.push("read");
-  if (canCallTools(round, ctx)) tags.push("connector_call");
-  return tags;
+  const tools: AnswerToolName[] = [];
+  if (round.searchesLeft > 0) tools.push("web_search");
+  if (round.fetchesLeft > 0) tools.push("read_page");
+  if (canRead(round, ctx)) tools.push("load_context");
+  if (canCallTools(round, ctx)) tools.push("use_connector");
+  return tools;
 }
 
 function searchRules(round: AnswerRound): string {
@@ -369,27 +372,27 @@ function searchRules(round: AnswerRound): string {
     ? ` Already searched for this message: ${round.searched.map((q) => JSON.stringify(q)).join(", ")}; the results are in the conversation.`
     : "";
   if (round.searchesLeft === 0) {
-    return `Web search for this message is finished.${searched} Don't write <search_query> again.`;
+    return `Web search for this message is finished.${searched} Don't call web_search again.`;
   }
   return (
-    `You can search the web while answering. When you need current or specific information you don't have, put a short query between <search_query> and </search_query> on one line, for example <search_query>Kraków weather tomorrow</search_query>, and write nothing after it: the results arrive in the next message and you continue from there. When you already know you need it, search before you start writing; if a doubt comes up while you write, you can still search and correct yourself. Up to ${round.searchesLeft} more ${round.searchesLeft === 1 ? "search" : "searches"}.${searched}`
+    `You can search the web while answering. When you need current or specific information you don't have, call web_search with a short query, for example "Kraków weather tomorrow", and continue from the results. When you already know you need it, search before you start writing; if a doubt comes up while you write, you can still search and correct yourself. Up to ${round.searchesLeft} more ${round.searchesLeft === 1 ? "search" : "searches"}.${searched}`
   );
 }
 
 function fetchRules(round: AnswerRound): string {
   if (round.fetchesLeft === 0) {
-    return "Reading web pages for this message is finished. Don't write <fetch_url> again.";
+    return "Reading web pages for this message is finished. Don't call read_page again.";
   }
   return (
-    `You can also read a web page: put its full address between <fetch_url> and </fetch_url> on one line, for example <fetch_url>https://example.com/page</fetch_url>, and write nothing after it: the page's text arrives in the next message. Read a page when the user gives you a link, or when a search result looks like it holds the answer and its description isn't enough. The address leaves in readable form, so never put private details from the conversation into it. Up to ${round.fetchesLeft} more ${round.fetchesLeft === 1 ? "page" : "pages"}.`
+    `You can also read a web page: call read_page with its full address. Read a page when the user gives you a link, or when a search result looks like it holds the answer and its description isn't enough. The address leaves in readable form, so never put private details from the conversation into it. Up to ${round.fetchesLeft} more ${round.fetchesLeft === 1 ? "page" : "pages"}.`
   );
 }
 
 function webStatus(round: AnswerRound): string {
   const ending = round.searchesLeft === 0 && round.fetchesLeft === 0
-    ? "Answer from the results and what you know, and say plainly what you couldn't verify."
-    : "Write these tags exactly as in the examples, with nothing around them.";
-  return `\n\n<web_search_status>${searchRules(round)} ${fetchRules(round)} ${ending}</web_search_status>`;
+    ? " Answer from the results and what you know, and say plainly what you couldn't verify."
+    : "";
+  return `\n\n<web_search_status>${searchRules(round)} ${fetchRules(round)}${ending}</web_search_status>`;
 }
 
 function contextStatus(
@@ -415,39 +418,57 @@ export function answerStatusBlock(
 ): string {
   if (round.finalAnswer) {
     return contextStatus(round, ctx) +
-      "\n\n<final_answer>This is the final response round for this user message. No further searches, page reads, context reads or connector calls are available, regardless of the earlier tool instructions. Write the final answer now using the context and results already available. Do not write <search_query>, <fetch_url>, <read> or <connector_call> calls. If information is missing or the task is incomplete, state that plainly; do not invent results or claim actions you did not perform.</final_answer>";
+      "\n\n<final_answer>This is the final response round for this user message. No further searches, page reads, context reads or connector calls are available, regardless of the earlier tool instructions. Write the final answer now using the context and results already available. Do not call any tool. If information is missing or the task is incomplete, state that plainly; do not invent results or claim actions you did not perform.</final_answer>";
   }
   return (webSearch ? webStatus(round) : "") + contextStatus(round, ctx);
 }
 
 export async function runAnswerCall(
-  call: AnswerCall,
+  call: PhalaToolCall,
   round: AnswerRound,
   ctx: AnswerCallContext,
 ): Promise<string> {
-  if (call.tag === "search_query") {
-    round.searchesLeft--;
-    return runSearchCall(call.value, round, ctx);
+  const name = offeredTools(round, ctx).find((offered) => offered === call.function.name);
+  const args = parseFields(call.function.arguments);
+  switch (name) {
+    case "web_search": {
+      const query = trimmed(args?.query);
+      if (!query || query.length > QUERY_MAX_CHARS) {
+        return `Nothing was searched: web_search needs "query", a phrase of up to ${QUERY_MAX_CHARS} characters.`;
+      }
+      round.searchesLeft--;
+      return runSearchCall(query, round, ctx);
+    }
+    case "read_page": {
+      const url = trimmed(args?.url);
+      if (!url || !PAGE_ADDRESS.test(url)) {
+        return 'No page was read: read_page needs "url", a full address starting with http:// or https://.';
+      }
+      round.fetchesLeft--;
+      return runFetchCall(url, round, ctx);
+    }
+    case "load_context":
+      round.reads++;
+      return runReadCall(strings(args?.ids), round, ctx);
+    case "use_connector":
+      round.toolCalls++;
+      return runToolCall(args, round, ctx);
+    case undefined:
+      return `${call.function.name} isn't available for this message now, so nothing ran. Continue without it.`;
   }
-  if (call.tag === "fetch_url") {
-    round.fetchesLeft--;
-    return runFetchCall(call.value, round, ctx);
-  }
-  if (call.tag === "read") {
-    round.reads++;
-    const read = readContext(call.value, ctx.aliases, round.selection);
-    round.selection = read.selection;
-    round.loaded.push(...read.loaded);
-    const files = read.loaded
-      .filter((alias) => ctx.aliases.get(alias)?.kind === "memory")
-      .map((alias) => ctx.aliases.get(alias)!.label || "Memory");
-    if (files.length > 0) ctx.emit(block("memory_read", { files }));
-    return read.loaded.length > 0
-      ? `Loaded ${read.loaded.join(", ")}; the content is now in the system prompt.`
-      : "Nothing new was loaded: those ids aren't in the indexes, or they are already loaded.";
-  }
-  round.toolCalls++;
-  return runToolCall(call, round, ctx);
+}
+
+function runReadCall(ids: string[], round: AnswerRound, ctx: AnswerCallContext): string {
+  const read = readContext(ids, ctx.aliases, round.selection);
+  round.selection = read.selection;
+  round.loaded.push(...read.loaded);
+  const files = read.loaded
+    .filter((alias) => ctx.aliases.get(alias)?.kind === "memory")
+    .map((alias) => ctx.aliases.get(alias)!.label || "Memory");
+  if (files.length > 0) ctx.emit(block("memory_read", { files }));
+  return read.loaded.length > 0
+    ? `Loaded ${read.loaded.join(", ")}; the content is now in the system prompt.`
+    : "Nothing new was loaded: those ids aren't in the indexes, or they are already loaded.";
 }
 
 interface SearchResult {
@@ -578,38 +599,11 @@ type ToolCallCheck =
   | { entry: ConnectorTool; args: Record<string, unknown> }
   | { failure: ToolCallFailure; problem: string };
 
-const CALL_PROBLEMS: Record<CallProblem, { failure: ToolCallFailure; problem: string }> = {
-  not_json: {
-    failure: "format",
-    problem: "Between the call tags you wrote something other than one JSON object, such as a tool name, XML argument tags or a list.",
-  },
-  unfinished: {
-    failure: "unfinished",
-    problem: "Your connector call ended before its JSON object and closing tag were complete.",
-  },
-  too_long: {
-    failure: "unfinished",
-    problem: "Your connector call is longer than the app accepts. Send shorter arguments, and split long content across several calls if the tool allows it.",
-  },
-};
-
-function checkToolCall(call: AnswerCall, tools: Map<string, ConnectorTool>): ToolCallCheck {
-  if (call.problem) return CALL_PROBLEMS[call.problem];
-  let data: unknown;
-  try {
-    data = JSON.parse(call.value);
-  } catch (error) {
-    return {
-      failure: "format",
-      problem: `The call isn't valid JSON (${error instanceof Error ? error.message : "it can't be parsed"}).`,
-    };
-  }
-  if (!data || typeof data !== "object" || Array.isArray(data)) {
-    return { failure: "format", problem: "The call isn't one JSON object." };
-  }
-  const { name, arguments: args } = data as { name?: unknown; arguments?: unknown };
-  if (typeof name !== "string") return { failure: "format", problem: 'The call has no "name" string.' };
-  if (!args || typeof args !== "object" || Array.isArray(args)) {
+function checkToolCall(call: Fields | null, tools: Map<string, ConnectorTool>): ToolCallCheck {
+  if (!call) return { failure: "format", problem: "The call isn't one complete JSON object." };
+  const { tool: name, arguments: args } = call;
+  if (typeof name !== "string") return { failure: "format", problem: 'The call has no "tool" string.' };
+  if (!isFields(args)) {
     return {
       failure: "format",
       problem: 'The call has no "arguments" object; use {} for a tool without inputs.',
@@ -622,10 +616,10 @@ function checkToolCall(call: AnswerCall, tools: Map<string, ConnectorTool>): Too
       problem: `There is no tool named ${JSON.stringify(name)} in <connector_tools>; use a name exactly as listed.`,
     };
   }
-  if (entry.readsResource && typeof (args as { uri?: unknown }).uri !== "string") {
+  if (entry.readsResource && typeof args.uri !== "string") {
     return { failure: "format", problem: `${name} needs "uri", the resource address as a string.` };
   }
-  return { entry, args: args as Record<string, unknown> };
+  return { entry, args };
 }
 
 function escapeAttr(value: string): string {
@@ -687,11 +681,11 @@ async function approveAndCall(
   }
 }
 
-async function runToolCall(call: AnswerCall, round: AnswerRound, ctx: AnswerCallContext): Promise<string> {
+async function runToolCall(call: Fields | null, round: AnswerRound, ctx: AnswerCallContext): Promise<string> {
   const checked = checkToolCall(call, ctx.connectorTools);
   if ("failure" in checked) {
     ctx.emit(noticeBlock({ kind: "tool_call_failed", reason: checked.failure }));
-    return `${checked.problem} No tool was executed. Write the call again as ${CALL_FORMAT}, or answer without it. Use only known arguments; do not guess missing inputs or claim the action succeeded.`;
+    return `${checked.problem} No tool was executed. Call use_connector again with "tool" and "arguments", or answer without it. Use only known arguments; do not guess missing inputs or claim the action succeeded.`;
   }
   const { entry, args } = checked;
   throwIfStopped(ctx.signal);

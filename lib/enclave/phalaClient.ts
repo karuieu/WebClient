@@ -1,7 +1,7 @@
 import type { AttestationReport, ReceiptEnvelope, WorkloadKeyset } from "@phala/aci-verifier";
 import { onSessionCleared } from "@/lib/account/session";
 import { API_URL, apiFetch, assertProxiedAPIURL } from "@/lib/core/api";
-import { CALL_DRAIN_LIMIT_MS, createLoopGuard, type StopAt } from "@/lib/messages/repetition";
+import { createLoopGuard, DRAIN_LIMIT_MS } from "@/lib/messages/repetition";
 import { HttpError, StoppedError, UnverifiedAnswerError } from "@/lib/core/errors";
 import {
   REASONING_CLOSE,
@@ -308,7 +308,6 @@ interface StreamPhalaOptions {
   turns: PhalaTurn[];
   reasoningParams?: Record<string, unknown>;
   signal?: AbortSignal;
-  stopAt?: StopAt;
   tools?: PhalaFunctionTool[];
   // The call being written and its arguments so far, which are not complete JSON yet.
   onToolCall?: (name: string, args: string) => void;
@@ -477,13 +476,7 @@ export async function streamPhalaChat(
       if (cut !== -1) {
         text = text.slice(0, cut);
         loopStopped = true;
-        drainUntil = Date.now() + CALL_DRAIN_LIMIT_MS;
-        continue;
-      }
-      const call = opts.stopAt?.(text) ?? -1;
-      if (call !== -1) {
-        text = text.slice(0, call);
-        drainUntil = Date.now() + CALL_DRAIN_LIMIT_MS;
+        drainUntil = Date.now() + DRAIN_LIMIT_MS;
       }
     }
   }
