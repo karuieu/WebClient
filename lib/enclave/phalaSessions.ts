@@ -1,5 +1,6 @@
 import { onSessionCleared } from "@/lib/account/session";
 import { API_URL, apiFetch, apiJSON } from "@/lib/core/api";
+import { HttpError } from "@/lib/core/errors";
 import { tinfoilFingerprint } from "@/lib/enclave/tinfoilVerifier";
 
 const TINFOIL_VERIFIER = "private-ai-verifier/tinfoil/v1";
@@ -43,7 +44,7 @@ onSessionCleared(() => {
 // swapped.
 async function sessionRecord(id: string): Promise<SessionRecord | null> {
   const response = await apiFetch(`${API_URL}/api/phala/sessions/${id}`);
-  if (!response.ok) throw new Error("Could not fetch Phala's verified hosts");
+  if (!response.ok) throw new HttpError("Could not fetch Phala's verified hosts", response.status);
 
   const record = (await response.json()) as SessionRecord;
   const { computeSessionId, checkSessionApiVersion } = await import("@phala/aci-verifier");

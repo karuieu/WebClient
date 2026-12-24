@@ -274,6 +274,8 @@ interface PhalaStreamResult {
   inputTokens: number;
   outputTokens: number;
   verified: boolean;
+  // The model reached its output limit in the middle of the answer.
+  cutOff: boolean;
   toolCalls: PhalaToolCall[];
 }
 
@@ -293,6 +295,7 @@ interface StreamChunk {
   id?: string;
   choices?: Array<{
     index?: number;
+    finish_reason?: string | null;
     delta?: {
       content?: string;
       reasoning?: string;
@@ -378,6 +381,7 @@ export async function streamPhalaChat(
   let inReasoning = false;
   let loopStopped = false;
   let drainUntil: number | null = null;
+  let cutOff = false;
   let drainTimedOut = false;
   let stopped = false;
   const loopCut = createLoopGuard();
@@ -422,6 +426,7 @@ export async function streamPhalaChat(
       }
 
       const choice = chunk.choices?.[0];
+      if (choice?.finish_reason === "length") cutOff = true;
       const delta = choice?.delta;
       if (!choice || !delta) continue;
       const index = choice.index ?? 0;
@@ -492,6 +497,7 @@ export async function streamPhalaChat(
     inputTokens,
     outputTokens,
     verified,
+    cutOff,
     toolCalls: toolCalls.filter(Boolean),
   };
 }

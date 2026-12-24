@@ -1,4 +1,5 @@
 import { API_URL, apiFetch } from "@/lib/core/api";
+import { HttpError } from "@/lib/core/errors";
 import { toHex } from "@/lib/enclave/hex";
 import { REVIEWED_GATEWAY_RELEASES } from "@/lib/enclave/reviewedGateway";
 
@@ -21,7 +22,7 @@ async function sha256Hex(text: string): Promise<string> {
 async function isOnMain(commit: string): Promise<boolean> {
   if (commitsOnMain.has(commit)) return true;
   const response = await apiFetch(`${API_URL}/api/phala-gateway/commits/${commit}`);
-  if (!response.ok) throw new Error("Couldn't check Phala's gateway release. Try again in a moment.");
+  if (!response.ok) throw new HttpError("Couldn't check Phala's gateway release. Try again in a moment.", response.status);
   const onMain = ((await response.json()) as { on_main?: unknown }).on_main === true;
   if (onMain) commitsOnMain.add(commit);
   return onMain;
