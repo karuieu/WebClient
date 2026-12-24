@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { StatusView } from "@/components/auth/StatusView";
-import { APP_STATE_PREFIX, SIGN_IN_CHANNEL } from "@/lib/connectors/mcpOAuth";
+import { APP_STATE_PREFIX, SIGN_IN_CHANNEL, desktopCallback } from "@/lib/connectors/mcpOAuth";
 
 type Status = "working" | "success" | "error";
 
@@ -13,6 +13,11 @@ export default function ConnectorCallbackPage(): React.JSX.Element {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const desktop = desktopCallback(params);
+    if (desktop) {
+      window.location.replace(desktop);
+      return;
+    }
     if (params.get("state")?.startsWith(APP_STATE_PREFIX)) {
       window.location.replace(`karui://connectors/callback?${params}`);
       return;

@@ -86,6 +86,13 @@ export type SignInWindow = {
 
 export const APP_STATE_PREFIX = "app.";
 
+// The desktop app waits for its sign-in on a port of the user's computer and names it in the state. PKCE keeps the
+// code useless to any other program that listens there.
+export function desktopCallback(params: URLSearchParams): string | null {
+  const port = Number(/^desktop\.(\d{4,5})\./.exec(params.get("state") ?? "")?.[1]);
+  return port >= 1024 && port <= 65535 ? `http://127.0.0.1:${port}/?${params}` : null;
+}
+
 type SignInRequest = {
   name: string;
   serverUrl: string;
