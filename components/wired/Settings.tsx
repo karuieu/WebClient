@@ -48,6 +48,7 @@ import {
   getMemorySettings,
   isMemoryRefreshRunning,
   type MemorySettings as MemoryPrefsState,
+  onMemoryRefreshRunning,
   refreshMemory,
   setMemorySettings,
 } from "@/lib/chat/memory";
@@ -85,7 +86,7 @@ const BUILD_COMMIT = COMMIT
   : undefined;
 
 function GeneralSection({ onOpenInstructions }: { onOpenInstructions: () => void }) {
-  const { user } = useSession();
+  const { user, refreshUser } = useSession();
   const { showSuccess, showError } = useToast();
   const [titleMode, setTitleMode] = React.useState<ChatTitleMode>("ai");
   const [artifacts, setArtifacts] = React.useState(true);
@@ -108,6 +109,7 @@ function GeneralSection({ onOpenInstructions }: { onOpenInstructions: () => void
         setBusy("profile");
         try {
           updateUser(await updateProfile(displayName, fullName));
+          await refreshUser().catch(() => {});
           showSuccess("Profile updated");
         } catch {
           showError("Failed to update profile");
@@ -245,7 +247,8 @@ function MemorySection({ onOpenFiles }: { onOpenFiles: () => void }) {
   const { showSuccess, showError } = useToast();
   const [prefs, setPrefs] = React.useState<MemoryPrefsState>(() => getMemorySettings());
   const [pending, setPending] = React.useState<number | undefined>(undefined);
-  const [refreshing, setRefreshing] = React.useState<{ batch: number; total: number } | null>(null);
+  const running = React.useSyncExternalStore(onMemoryRefreshRunning, isMemoryRefreshRunning, () => false);
+  const [progress, setProgress] = React.useState({ batch: 0, total: 0 });
 
   const loadPending = React.useCallback(
     () =>
@@ -256,18 +259,10 @@ function MemorySection({ onOpenFiles }: { onOpenFiles: () => void }) {
   );
 
   React.useEffect(() => {
-    if (isMemoryRefreshRunning()) setRefreshing({ batch: 0, total: 0 });
     loadPending();
-  }, [loadPending]);
+  }, [loadPending, running]);
 
-  React.useEffect(
-    () =>
-      memoryChanged.listen(() => {
-        loadPending();
-        if (!isMemoryRefreshRunning()) setRefreshing(null);
-      }),
-    [loadPending],
-  );
+  React.useEffect(() => memoryChanged.listen(loadPending), [loadPending]);
 
   return (
     <MemorySettings
@@ -277,20 +272,18 @@ function MemorySection({ onOpenFiles }: { onOpenFiles: () => void }) {
       }}
       onOpenFiles={onOpenFiles}
       pending={pending}
-      refreshing={refreshing}
+      refreshing={running ? progress : null}
       onRefresh={async () => {
-        if (refreshing || isMemoryRefreshRunning()) return;
-        setRefreshing({ batch: 0, total: 0 });
+        if (isMemoryRefreshRunning()) return;
         try {
           const result = await refreshMemory(({ batch, totalBatches }) =>
-            setRefreshing({ batch, total: totalBatches })
+            setProgress({ batch, total: totalBatches })
           );
           showSuccess(result ? "Memory updated" : "Nothing new to remember");
         } catch (error) {
           showError(error instanceof Error ? error.message : "Memory refresh failed");
         } finally {
-          setRefreshing(null);
-          loadPending();
+          setProgress({ batch: 0, total: 0 });
         }
       }}
     />
@@ -531,8 +524,9 @@ function SecuritySection() {
         loading={busy}
         onPassword={(password) =>
           run(async () => {
-            const words = await createRecoveryPhrase(password, !!phrase?.replacing);
-            setPhrase((p) => p && { ...p, words });
+            const replacing = !!phrase?.replacing;
+            // Shown even if the dialog was closed meanwhile: the server already took the new phrase.
+            setPhrase({ replacing, words: await createRecoveryPhrase(password, replacing) });
             load();
           }, "Couldn't make a recovery phrase")}
         onClose={() => {

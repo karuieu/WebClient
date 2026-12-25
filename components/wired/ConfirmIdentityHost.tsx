@@ -32,6 +32,7 @@ export function ConfirmIdentityHost(): React.JSX.Element {
     pending?.resolve(confirmed);
     open.current = null;
     setPending(null);
+    setBusy(false);
     setError(null);
   };
 
@@ -46,9 +47,10 @@ export function ConfirmIdentityHost(): React.JSX.Element {
         if (!pending) return;
         setBusy(true);
         const result = await confirmIdentity(pending.check, secret, source);
+        if (open.current !== pending) return;
+        if (!result.error) return finish(true);
         setBusy(false);
-        if (result.error) setError(result.error);
-        else finish(true);
+        setError(result.error);
       }}
       onClose={() => finish(false)}
     />
