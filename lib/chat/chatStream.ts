@@ -63,6 +63,19 @@ function notify(chatId: string) {
   listeners.get(chatId)?.forEach((fn) => fn());
 }
 
+// Every redraw parses the whole answer again, which for a long one takes longer than the next token.
+const REDRAW_EVERY_MS = 50;
+const redraws = new Set<string>();
+
+function notifySoon(chatId: string) {
+  if (redraws.has(chatId)) return;
+  redraws.add(chatId);
+  setTimeout(() => {
+    redraws.delete(chatId);
+    notify(chatId);
+  }, REDRAW_EVERY_MS);
+}
+
 export function getChatStream(chatId: string): ChatStreamState | null {
   return streams.get(chatId) ?? null;
 }
@@ -167,7 +180,7 @@ export function startSendStream(options: StartSendStreamOptions): boolean {
             state.activity = null;
             state.content += token;
             state.thinkingSince = thinkingSince(state.content, state.thinkingSince);
-            notify(chatId);
+            notifySoon(chatId);
           },
           onActivity: (activity) => {
             state.activity = activity;
@@ -229,7 +242,7 @@ export function startRetryStream(target: RetryTarget): boolean {
         onToken: (token) => {
           state.content += token;
           state.thinkingSince = thinkingSince(state.content, state.thinkingSince);
-          notify(chatId);
+          notifySoon(chatId);
         },
         signal,
       });
