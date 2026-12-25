@@ -78,4 +78,6 @@ export const ACCEPTED_MEASUREMENTS: string[] = [
   "c796842acbb269eae776cd39b79441407cccec489d620be316ba3fced985caf4b13bcbd9b85c1c2c7f77ff858ba07bb6",
   // Enclave repo commit 8d29966 on a Milan processor.
   "aa6a2e9a5cd42337ddd990fd602af0bd83f9dd510ce03f66c85666a59334a2e02c3cf03b7e4432f92233798344b49020",
+  // Enclave repo commit 077cb10 on a Milan processor.
+  "efa8917d5aa3f007ddfa75707e8987dcbc01dda6ca14bb75547371bbe025db454bbb45778ac7e621502aa662daba0569",
 ];
