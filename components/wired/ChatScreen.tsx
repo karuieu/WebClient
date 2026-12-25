@@ -127,6 +127,7 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
 
   const messagesRef = React.useRef(messages);
   messagesRef.current = messages;
+  const beforeRetry = React.useRef<Message[] | null>(null);
   const selectionRef = React.useRef(selection);
   selectionRef.current = selection;
   const textRef = React.useRef("");
@@ -207,6 +208,10 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
     const lastModel = running?.kind === "send" ? running.request.model : lastModelOf(messagesRef.current);
     if (lastModel) setComposerModel(lastModel);
     if (running?.request.webSearch) setComposerWebSearch(true);
+    const restoreRetried = () => {
+      const before = beforeRetry.current;
+      if (before) setMessages(before);
+    };
     const sync = () => {
       const st = getChatStream(chatId);
       if (!st) return;
@@ -254,11 +259,16 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
                 }));
               }
             })
-            .catch(() => {});
+            .catch((error: unknown) => {
+              restoreRetried();
+              setCopy("failed");
+              showError(errorText(error, "Failed to load messages"));
+            });
         }
         return;
       }
 
+      if (st.kind === "retry") restoreRetried();
       const um = st.userMessage;
       if (um) {
         setMessages((prev) => prev.filter((m) => m.id !== um.id));
@@ -388,6 +398,7 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
     });
     if (!started) return;
 
+    beforeRetry.current = messagesRef.current;
     setStream({ content: "", activity: null });
     setMessages((prev) =>
       target.variant_group
