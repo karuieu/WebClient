@@ -623,7 +623,7 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
             ...prev,
             [group]: Math.min(total - 1, Math.max(0, (prev[group] ?? total - 1) + dir)),
           }));
-          void invalidateSummaryForMessage(chatId, id)
+          void invalidateSummaryForMessage(chatId, id, messages)
             .catch(() => {})
             .then(refreshGate);
         }}

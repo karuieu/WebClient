@@ -29,6 +29,7 @@ import {
 } from "@/lib/messages/messageBlocks";
 import { getCustomInstructionsContext } from "@/lib/chat/customInstructions";
 import { chatChanged, type OpenedChat, refreshChat } from "@/lib/chat/openedChats";
+import { type RawMessage, readMessageRows } from "@/lib/chat/messageRows";
 import { forgetPhotos, openPhoto, sealPhoto } from "@/lib/chat/photos";
 import { getSkillsForChat } from "@/lib/chat/skills";
 import {
@@ -216,19 +217,6 @@ interface RawChat {
   updated_at: string;
 }
 
-interface RawMessage {
-  id: string;
-  chat_id: string;
-  role: "user" | "assistant";
-  encrypted_content: string;
-  model?: string;
-  provider?: string;
-  variant_group?: string;
-  pinned: boolean;
-  tokens?: number;
-  created_at: string;
-}
-
 async function decryptOptional(key: CryptoKey, envelope: string | undefined, aad: string): Promise<string> {
   return envelope ? decryptField(key, envelope, aad).catch(() => "") : "";
 }
@@ -366,35 +354,12 @@ export async function getMessages(chatId: string): Promise<Message[]> {
 
 export async function readChatMessages(chatIds: string[]): Promise<Map<string, Message[]>> {
   const key = await requireAesKey();
-  const out = new Map<string, Message[]>();
-  let pending = chatIds;
-  while (pending.length) {
-    const res = await apiJSON<{
-      chats: { chat_id: string; messages: RawMessage[] }[];
-      skipped: string[];
-    }>("/api/chats/messages/read", {
-      method: "POST",
-      body: JSON.stringify({ chat_ids: pending }),
-    });
-    for (const c of res.chats) {
-      out.set(c.chat_id, await Promise.all(c.messages.map((m) => decryptMessageRow(key, m))));
-    }
-    if (!res.chats.length) break;
-    pending = res.skipped;
-  }
-  return out;
-}
-
-async function getMessagePositions(chatId: string): Promise<Map<string, number>> {
-  const raw = await apiJSON<RawMessage[]>(`/api/chats/${chatId}/messages`, { method: "GET" });
-  const groupStart = new Map<string, number>();
-  const positions = new Map<string, number>();
-  raw.forEach((message, i) => {
-    const group = message.variant_group;
-    if (group && !groupStart.has(group)) groupStart.set(group, i);
-    positions.set(message.id, group ? (groupStart.get(group) ?? i) : i);
-  });
-  return positions;
+  const rows = await readMessageRows(chatIds);
+  const decrypted = [...rows].map(async ([id, messages]): Promise<[string, Message[]]> => [
+    id,
+    await Promise.all(messages.map((message) => decryptMessageRow(key, message))),
+  ]);
+  return new Map(await Promise.all(decrypted));
 }
 
 interface NewMessage {
@@ -875,12 +840,10 @@ export interface RetryTarget {
 }
 
 export async function answerAgain(
-  { chatId, assistantId, model, history }: Omit<RetryTarget, "variantGroup">,
+  { chatId, model, history }: Omit<RetryTarget, "variantGroup">,
   listeners: Pick<TurnListeners, "onToken" | "signal">,
 ): Promise<Answer> {
   const key = await requireAesKey();
-  await invalidateSummaryIfCovered(key, chatId, assistantId);
-
   const userMessage = history.findLast((message) => message.role === "user");
   const { skill } = parseMessageContent(userMessage?.content ?? "");
   const turn = await loadSavedChatTurn(key, chatId, model, history, skill, undefined, undefined);
@@ -924,27 +887,24 @@ export async function retryMessage(
   return answer.content;
 }
 
-async function summaryCovers(chat: Chat, messageId: string): Promise<boolean> {
-  const boundaryId = chat.summary_up_to_message_id;
-  if (!boundaryId) return true;
-  const positions = await getMessagePositions(chat.id).catch(() => null);
-  const boundary = positions?.get(boundaryId);
-  const changed = positions?.get(messageId);
-  return boundary === undefined || changed === undefined || changed <= boundary;
+/** Versions of one answer share the place of the first; -1 when the message isn't there. */
+function placeOf(messages: Message[], id: string | undefined): number {
+  const group = messages.find((message) => message.id === id)?.variant_group;
+  return messages.findIndex((message) => (group ? message.variant_group === group : message.id === id));
 }
 
-async function invalidateSummaryIfCovered(
-  key: CryptoKey,
+export async function invalidateSummaryForMessage(
   chatId: string,
-  changedMessageId: string,
+  messageId: string,
+  messages: Message[],
 ): Promise<void> {
+  const key = await requireAesKey();
   const chat = await getChat(chatId).catch(() => null);
   if (!chat?.summary) return;
-  if (await summaryCovers(chat, changedMessageId)) await clearChatSummary(key, chatId).catch(() => {});
-}
-
-export async function invalidateSummaryForMessage(chatId: string, messageId: string): Promise<void> {
-  await invalidateSummaryIfCovered(await requireAesKey(), chatId, messageId);
+  const boundary = placeOf(messages, chat.summary_up_to_message_id);
+  const changed = placeOf(messages, messageId);
+  const outside = boundary !== -1 && changed > boundary;
+  if (!outside) await clearChatSummary(key, chatId).catch(() => {});
 }
 
 export async function compressChatNow(

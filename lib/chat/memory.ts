@@ -9,6 +9,7 @@ import {
   organizeProjectMemoryE2E,
   rewriteMemoryE2E,
 } from "@/lib/chat/helperPhases";
+import { readMessageRows } from "@/lib/chat/messageRows";
 import { annotateMemoryWrites, memoryWriteBlocks } from "@/lib/messages/memoryWrite";
 import { isUnverifiedAnswer } from "@/lib/messages/messageBlocks";
 import { removeBlocks, stripReasoning, UI_STEP_TAGS } from "@/lib/messages/blocks";
@@ -361,13 +362,6 @@ interface RawChatRow {
   encrypted_title: string;
 }
 
-interface RawMessageRow {
-  id: string;
-  role: "user" | "assistant";
-  encrypted_content: string;
-  created_at: string;
-}
-
 interface Turn {
   role: "user" | "assistant";
   content: string;
@@ -584,11 +578,10 @@ interface ReadChat {
 
 // Answers keep their blocks. An answer that couldn't be verified is left out, and so are its flags.
 async function readFreshTurns(key: CryptoKey, pending: PendingMemoryChat[]): Promise<ReadChat[]> {
+  const messages = await readMessageRows(pending.map((chat) => chat.chat_id));
   const chats: ReadChat[] = [];
   for (const pendingChat of pending) {
-    const rawMessages = await apiJSON<RawMessageRow[]>(`/api/chats/${pendingChat.chat_id}/messages`, {
-      method: "GET",
-    });
+    const rawMessages = messages.get(pendingChat.chat_id) ?? [];
     const cursor = pendingChat.processed_at ? new Date(pendingChat.processed_at).getTime() : 0;
     const fresh = rawMessages.filter((m) => new Date(m.created_at).getTime() > cursor);
     if (fresh.length === 0) continue;
