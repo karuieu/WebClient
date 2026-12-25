@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import { cx } from "@/lib/ui/cx";
 import { remarkRunOnList } from "@/lib/ui/remarkRunOnList";
 import { remarkSubSup } from "@/lib/ui/remarkSubSup";
+import { AppLink, appPlace } from "@/components/app/chat/AppLink";
 import { CodeBlock } from "@/components/app/chat/CodeBlock";
 
 function ScrollableTable({ children }: { children: React.ReactNode }) {
@@ -86,7 +87,10 @@ const components: Components = {
     </ol>
   ),
   li: ({ children }) => <li className="pl-1">{children}</li>,
-  a: MessageLink,
+  a: ({ href, children }) => {
+    const place = appPlace(href);
+    return place ? <AppLink place={place} /> : <MessageLink href={href}>{children}</MessageLink>;
+  },
   strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
   blockquote: ({ children }) => (
     <blockquote className="my-4 border-l-2 border-line-strong pl-4 text-muted">{children}</blockquote>

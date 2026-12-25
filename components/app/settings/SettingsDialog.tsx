@@ -6,7 +6,7 @@ import { SettingsFrame, type FrameTab } from "@/components/app/settings/Settings
 
 export type SettingsTab = "general" | "usage" | "memory" | "providers" | "billing" | "security" | "danger";
 
-const TABS: FrameTab<SettingsTab>[] = [
+export const SETTINGS_TABS: readonly FrameTab<SettingsTab>[] = [
   { id: "general", label: "General", icon: <Sliders className="size-4" /> },
   { id: "usage", label: "Usage", icon: <Gauge className="size-4" /> },
   { id: "memory", label: "Memory", icon: <Layers className="size-4" /> },
@@ -24,5 +24,5 @@ export function SettingsDialog(props: {
   sections: Record<SettingsTab, React.ReactNode>;
   badges?: Partial<Record<SettingsTab, string>>;
 }): React.JSX.Element {
-  return <SettingsFrame title="Settings" tabs={TABS} {...props} />;
+  return <SettingsFrame title="Settings" tabs={SETTINGS_TABS} {...props} />;
 }

@@ -21,6 +21,10 @@ export function setSettingsUrl(href: string, mode: "push" | "replace"): void {
   else window.history.replaceState(null, "", href);
 }
 
+export function openSettings(pathname: string, tab: SettingsTab, current?: URLSearchParams): void {
+  setSettingsUrl(settingsHref(pathname, tab, current), "push");
+}
+
 export function closedSettingsHref(pathname: string, current?: URLSearchParams): string {
   const params = new URLSearchParams(current?.toString() ?? "");
   params.delete(SETTINGS_PARAM);
