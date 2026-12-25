@@ -34,6 +34,13 @@ export interface GatewayRelease {
   reviewed: boolean;
 }
 
+let reviewedSinceBuild: ((composeHash: string) => Promise<boolean>) | null = null;
+
+// The list of an installed app is as old as its build, so such an app also looks at the current one.
+export function setLaterReviews(check: (composeHash: string) => Promise<boolean>): void {
+  reviewedSinceBuild = check;
+}
+
 // Takes the app_compose whose measurement the attestation already verified. A release that wasn't reviewed is
 // for the user to decide about; one that doesn't name a commit on the public repo's main is refused outright.
 export async function gatewayRelease(appCompose: string | undefined): Promise<GatewayRelease> {
@@ -41,7 +48,7 @@ export async function gatewayRelease(appCompose: string | undefined): Promise<Ga
   if (!appCompose || commits.length !== 1) throw new Error(NOT_PUBLIC);
   const commit = commits[0][1];
   const composeHash = await sha256Hex(appCompose);
-  const reviewed = REVIEWED_GATEWAY_RELEASES.includes(composeHash);
+  const reviewed = REVIEWED_GATEWAY_RELEASES.includes(composeHash) || (await reviewedSinceBuild?.(composeHash)) === true;
   if (!reviewed && !(await isOnMain(commit))) throw new Error(NOT_PUBLIC);
   return { commit, composeHash, reviewed };
 }
