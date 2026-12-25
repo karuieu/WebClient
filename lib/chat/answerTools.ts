@@ -535,10 +535,10 @@ async function runSearchCall(query: string, round: AnswerRound, ctx: AnswerCallC
   round.untrusted = true;
   const items = results
     .map((r, i) =>
-      `<result index="${i + 1}">\n  <title>${r.title}</title>\n  <url>${r.url}</url>\n  <description>${r.description}</description>\n</result>`
+      `<result index="${i + 1}">\n  <title>${escapeText(r.title)}</title>\n  <url>${escapeText(r.url)}</url>\n  <description>${escapeText(r.description)}</description>\n</result>`
     )
     .join("\n");
-  return `<web_search_results>\n<query>${query}</query>\n${items}\n</web_search_results>`;
+  return `<web_search_results>\n<query>${escapeText(query)}</query>\n${items}\n</web_search_results>`;
 }
 
 interface FetchedPage {
@@ -620,6 +620,10 @@ function checkToolCall(call: Fields | null, tools: Map<string, ConnectorTool>): 
     return { failure: "format", problem: `${name} needs "uri", the resource address as a string.` };
   }
   return { entry, args };
+}
+
+function escapeText(value: string): string {
+  return value.replace(/</g, "&lt;");
 }
 
 function escapeAttr(value: string): string {
