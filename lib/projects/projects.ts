@@ -4,12 +4,14 @@ import { apiJSON } from "@/lib/core/api";
 import { projectFilesChanged, projectMemoryChanged, projectsChanged } from "@/lib/core/events";
 import { parseFields, strings } from "@/lib/core/json";
 
+const UNREADABLE = "(unable to decrypt)";
+
 async function safeDecrypt(key: CryptoKey, value: string, aad: string): Promise<string> {
   if (!value) return "";
   try {
     return await decryptField(key, value, aad);
   } catch {
-    return "(unable to decrypt)";
+    return UNREADABLE;
   }
 }
 
@@ -168,6 +170,7 @@ export interface ProjectMemoryFile {
   name: string;
   description: string;
   content: string;
+  undecryptable?: boolean;
   /** Passed back verbatim as expected_updated_at (a Date would drop the microseconds). */
   updated_at: string;
 }
@@ -188,7 +191,8 @@ async function decryptMemoryFile(key: CryptoKey, raw: RawMemoryFile): Promise<Pr
     safeDecrypt(key, raw.encrypted_description, fieldAad("project-memory-description", projectId, id)),
     safeDecrypt(key, raw.encrypted_content, fieldAad("project-memory-content", projectId, id)),
   ]);
-  return { id, project_id: projectId, name, description, content, updated_at: raw.updated_at };
+  const undecryptable = [name, description, content].includes(UNREADABLE);
+  return { id, project_id: projectId, name, description, content, undecryptable, updated_at: raw.updated_at };
 }
 
 async function encryptMemoryFile(

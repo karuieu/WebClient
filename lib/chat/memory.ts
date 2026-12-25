@@ -830,7 +830,8 @@ export async function refreshProjectMemory(
       const blocks = await chatBlocks(key, pending);
       if (blocks.length === 0) return;
 
-      const files = await listProjectMemory(projectId);
+      // The model must not rewrite a file it can't read, as in treeForModel.
+      const files = (await listProjectMemory(projectId)).filter((file) => !file.undecryptable);
       for (const batch of buildBatches(blocks)) {
         const { operations, briefs } = await organizeProjectMemoryE2E(
           HELPER_PROVIDER,
