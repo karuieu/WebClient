@@ -296,7 +296,7 @@ export function useLibrary(): Omit<LibraryValue, "actions"> & {
         await deleteProject(project.id);
         setProjects((all) => all.filter((x) => x.id !== project.id));
         showSuccess(`Project "${project.name}" deleted`);
-        projectsChanged.emit();
+        projectsChanged.emit({ id: project.id, deleted: true });
         setProjectSettings(null);
         if (activeProjectId === project.id) router.push("/projects");
       } catch (error) {

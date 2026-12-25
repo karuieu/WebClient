@@ -124,6 +124,7 @@ export function ProjectScreen({ projectId, children }: ProjectScreenProps): Reac
   const [deleting, setDeleting] = React.useState<Deletion | null>(null);
   const [versionList, setVersionList] = React.useState<FileVersionItem[] | null>(null);
   const [versionsFailed, setVersionsFailed] = React.useState(false);
+  const versionsOf = React.useRef<string | null>(null);
   const [viewing, setViewing] = React.useState<FileVersionsProps["viewing"]>(null);
   const [restoring, setRestoring] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
@@ -133,6 +134,7 @@ export function ProjectScreen({ projectId, children }: ProjectScreenProps): Reac
     nextView.delete(projectId);
   }, [projectId]);
 
+  const onPage = React.useRef(false);
   const loadProject = React.useCallback(() => {
     getProject(projectId)
       .then((p) => {
@@ -140,6 +142,7 @@ export function ProjectScreen({ projectId, children }: ProjectScreenProps): Reac
         setLoadFailed(false);
       })
       .catch((error) => {
+        if (!onPage.current) return;
         if (statusOf(error) === 404) {
           showError("This project doesn't exist anymore");
           router.replace("/projects");
@@ -154,17 +157,21 @@ export function ProjectScreen({ projectId, children }: ProjectScreenProps): Reac
   }, [projectId]);
 
   React.useEffect(() => {
+    onPage.current = true;
     loadProject();
     loadFiles();
     loadMemory();
     const stops = [
       projectsChanged.listen((changed) => {
-        if (!changed || changed.id === projectId) loadProject();
+        if (!changed || (changed.id === projectId && !changed.deleted)) loadProject();
       }),
       projectFilesChanged.listen((changed) => changed.projectId === projectId && loadFiles()),
       projectMemoryChanged.listen((changed) => changed.projectId === projectId && loadMemory()),
     ];
-    return () => stops.forEach((stop) => stop());
+    return () => {
+      onPage.current = false;
+      stops.forEach((stop) => stop());
+    };
   }, [loadProject, loadFiles, loadMemory, projectId]);
 
   const segments = pathname.split("/").filter(Boolean);
@@ -242,6 +249,7 @@ export function ProjectScreen({ projectId, children }: ProjectScreenProps): Reac
     const meta = listing?.files.find((f) => f.id === id);
     if (!meta) return;
     setView("library");
+    versionsOf.current = null;
     setVersionList(null);
     setViewing(null);
     setOpen({ kind: "file", file: asLibraryFile(meta), content: null });
@@ -298,8 +306,10 @@ export function ProjectScreen({ projectId, children }: ProjectScreenProps): Reac
     restoring,
     onLoad: () => {
       setVersionsFailed(false);
+      versionsOf.current = openMeta.id;
       listFileVersions(projectId, openMeta.id).then(
-        (list) =>
+        (list) => {
+          if (versionsOf.current !== openMeta.id) return;
           setVersionList(
             list.map((v) => ({
               id: v.id,
@@ -308,8 +318,11 @@ export function ProjectScreen({ projectId, children }: ProjectScreenProps): Reac
               size: v.size,
               kept: v.kept,
             })),
-          ),
-        () => setVersionsFailed(true),
+          );
+        },
+        () => {
+          if (versionsOf.current === openMeta.id) setVersionsFailed(true);
+        },
       );
     },
     onView: (v) => {

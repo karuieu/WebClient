@@ -63,6 +63,7 @@ export function ProjectSettingsHost({
         if (live) setProject(project);
       })
       .catch(() => {
+        if (!live) return;
         showError("Failed to load project settings");
         onClose();
       });
@@ -89,15 +90,20 @@ export function ProjectSettingsHost({
     };
   }, [projectId, onClose, showError]);
 
-  const saveSettings = async (patch: Partial<Settings>) => {
-    if (!project) return;
-    const settings = { ...project.settings, ...patch };
-    setProject({ ...project, settings });
+  // The dialog may show another project by the time a save ends.
+  const showSaved = (saved: Project) => setProject((shown) => (shown?.id === saved.id ? saved : shown));
+
+  const saveSettings = async (patch: Partial<Settings>, current = project): Promise<boolean> => {
+    if (!current) return false;
+    const settings = { ...current.settings, ...patch };
+    showSaved({ ...current, settings });
     try {
-      setProject(await updateProject(project.id, { settings }));
+      showSaved(await updateProject(current.id, { settings }));
+      return true;
     } catch {
-      setProject(project);
+      showSaved(current);
       showError("Couldn't save project settings");
+      return false;
     }
   };
 
@@ -105,7 +111,7 @@ export function ProjectSettingsHost({
     if (!project) return;
     setSaving(true);
     try {
-      setProject(await updateProject(project.id, { name, goal }));
+      showSaved(await updateProject(project.id, { name, goal }));
       showSuccess("Project saved");
     } catch {
       showError("Couldn't save the project");
@@ -119,8 +125,9 @@ export function ProjectSettingsHost({
     setCopying(true);
     try {
       const copy = await copyYouIntoProject(project.id, project.settings);
-      await saveSettings({ you: "copy", ...copy });
-      showSuccess("Copied into the project's memory");
+      // Read again, because other settings may have changed while the files were copied.
+      const saved = await saveSettings({ you: "copy", ...copy }, await getProject(project.id));
+      if (saved) showSuccess("Copied into the project's memory");
     } catch (error) {
       showError(error instanceof Error ? error.message : "Couldn't copy your memory");
     } finally {
