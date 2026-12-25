@@ -10,17 +10,19 @@ export function ThemeToggle({ className }: { className?: string }): React.JSX.El
   const { theme, setTheme } = useTheme();
   const reduce = useReducedMotion();
 
-  const toggle = async () => {
+  const toggle = () => {
     const next: Theme = theme === "dark" ? "light" : "dark";
     if (reduce || !document.startViewTransition) {
       setTheme(next);
       return;
     }
-    await document.startViewTransition(() => flushSync(() => setTheme(next))).ready;
-    document.documentElement.animate(
-      { clipPath: ["inset(0 0 100% 0)", "inset(0 0 0 0)"] },
-      { duration: 700, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" },
-    );
+    const reveal = () =>
+      document.documentElement.animate(
+        { clipPath: ["inset(0 0 100% 0)", "inset(0 0 0 0)"] },
+        { duration: 700, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" },
+      );
+    // `ready` rejects when the browser skips the transition, e.g. on a second click; the theme still changes.
+    document.startViewTransition(() => flushSync(() => setTheme(next))).ready.then(reveal, () => {});
   };
 
   return (
