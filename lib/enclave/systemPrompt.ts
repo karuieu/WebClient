@@ -20,13 +20,3 @@ export async function fetchSystemPrompt(): Promise<string> {
   if (startedIn === session) cached = data.prompt;
   return data.prompt;
 }
-
-export function lacksBasePrompt(messages: ReadonlyArray<{ role: string; content: unknown }>): boolean {
-  if (!cached) return false;
-  const first = messages[0];
-  return !(
-    first?.role === "system" &&
-    typeof first.content === "string" &&
-    first.content.startsWith(cached)
-  );
-}

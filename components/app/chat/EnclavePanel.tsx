@@ -108,7 +108,7 @@ function searchSection(karui: EnclaveVerification["karui"]): Section {
 }
 
 function sectionsOf({ phala, karui, memory }: EnclaveVerification): Section[] {
-  const { checkedAt, measurement, encryptionKey, release, router } = phala;
+  const { checkedAt, measurement, keyFingerprint, release, router } = phala;
   return [
     {
       title: "Hardware",
@@ -128,8 +128,8 @@ function sectionsOf({ phala, karui, memory }: EnclaveVerification): Section[] {
       text:
         "Your browser encrypts each message to a key held in Phala's enclave. Karui's servers pass it on without being able to read it.",
       facts: [
-        { label: "Gateway's key", value: encryptionKey },
-        { label: "Cipher", value: "X25519, AES-256-GCM" },
+        { label: "SHA-256 of the gateway's key", value: keyFingerprint },
+        { label: "Cipher", value: "ML-KEM-768 with X25519, AES-256-GCM" },
       ],
     },
     {

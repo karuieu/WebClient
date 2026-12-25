@@ -1,8 +1,14 @@
-import type { AttestationReport, ReceiptEnvelope, WorkloadKeyset } from "@phala/aci-verifier";
+import type { AttestationReport } from "@phala/aci-verifier";
 import { onSessionCleared } from "@/lib/account/session";
 import { API_URL, apiFetch, assertProxiedAPIURL } from "@/lib/core/api";
 import { createLoopGuard, DRAIN_LIMIT_MS } from "@/lib/messages/repetition";
-import { HttpError, StoppedError, UnverifiedAnswerError } from "@/lib/core/errors";
+import {
+  HttpError,
+  statusOf,
+  StoppedError,
+  throwIfStopped,
+  UnverifiedAnswerError,
+} from "@/lib/core/errors";
 import {
   REASONING_CLOSE,
   REASONING_OPEN,
@@ -10,7 +16,7 @@ import {
   STOPPED_NOTICE,
   stripReasoning,
 } from "@/lib/messages/blocks";
-import { toHex } from "@/lib/enclave/hex";
+import { fromHex, toHex } from "@/lib/enclave/hex";
 import {
   type JsonTool,
   parseToolResponse,
@@ -18,20 +24,13 @@ import {
   withToolInstructions,
 } from "@/lib/enclave/jsonTools";
 import { confirmUnreviewedGateway } from "@/lib/enclave/gatewayConsent";
-import {
-  concatBytes,
-  PHALA_E2EE_ALGO,
-  type PhalaMessage,
-  type PhalaToolCall,
-  type SealedExchange,
-  sealExchange,
-} from "@/lib/enclave/phalaE2ee";
+import type { PhalaMessage, PhalaToolCall, SealedRequest } from "@/lib/enclave/phalaE2ee";
 import { type GatewayRelease, gatewayRelease } from "@/lib/enclave/phalaGateway";
 import { enclaveMeasurement, isPhalaGateway } from "@/lib/enclave/phalaIdentity";
 import { forgetRoute, modelRoute } from "@/lib/enclave/phalaSessions";
 import { type TinfoilRouter, verifiedTinfoilRouter } from "@/lib/enclave/tinfoilVerifier";
 
-const STREAM_END = "data: [DONE]";
+const STREAM_END = "[DONE]";
 
 function nowSeconds(): number {
   return Math.floor(Date.now() / 1000);
@@ -39,19 +38,25 @@ function nowSeconds(): number {
 
 interface GatewayKey {
   encryptionKey: string;
-  keyset: WorkloadKeyset;
-  keysetDigest: string;
+  // The key is over a kilobyte long, so people compare its SHA-256.
+  keyFingerprint: string;
   measurement: string;
   release: GatewayRelease;
   checkedAt: Date;
 }
 
+const newCacheSalt = (): string => toHex(crypto.getRandomValues(new Uint8Array(16)));
+
 let gatewayKey: (GatewayKey & { staleAfter: number }) | null = null;
 let pendingGatewayKey: Promise<GatewayKey> | null = null;
+// Phala sees every user of Karui as one customer. The salt gives each session a prompt cache of its own, so nobody
+// can tell from a cache hit what another user sent.
+let cacheSalt = newCacheSalt();
 
 onSessionCleared(() => {
   gatewayKey = null;
   pendingGatewayKey = null;
+  cacheSalt = newCacheSalt();
 });
 
 export function isPhalaVerified(): boolean {
@@ -81,7 +86,10 @@ const REQUIRED_CHECKS = ["id-1", "id-2", "id-3", "id-4"];
 // Intel's quote collateral comes through /api/pccs, the only host the CSP allows. Intel signs it, so the
 // relay cannot forge it.
 async function verifyGateway(report: AttestationReport & ReportExtras, nonce: string): Promise<GatewayKey> {
-  const { reportTranscript } = await import("@phala/aci-verifier");
+  const [{ reportTranscript }, { PHALA_E2EE_ALGO }] = await Promise.all([
+    import("@phala/aci-verifier"),
+    import("@/lib/enclave/phalaE2ee"),
+  ]);
   const transcript = await reportTranscript(report, nonce, {
     pccsUrl: `${API_URL}/api/pccs`,
     online: true,
@@ -93,8 +101,8 @@ async function verifyGateway(report: AttestationReport & ReportExtras, nonce: st
       throw new Error(UNVERIFIED);
     }
   }
-  const { ok, keyset, workloadKeysetDigest } = transcript.verification;
-  if (!ok || !keyset || !workloadKeysetDigest) throw new Error(UNVERIFIED);
+  const { ok, keyset } = transcript.verification;
+  if (!ok || !keyset) throw new Error(UNVERIFIED);
   const evidence = report.attestation?.evidence;
   if (!evidence || !(await isPhalaGateway(evidence))) {
     console.warn("[karui] Phala attestation: not Phala's gateway on a reviewed system");
@@ -106,8 +114,7 @@ async function verifyGateway(report: AttestationReport & ReportExtras, nonce: st
   if (!encryptionKey) throw new Error("Phala no longer offers the encryption Karui uses");
   return {
     encryptionKey,
-    keyset,
-    keysetDigest: workloadKeysetDigest,
+    keyFingerprint: toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", fromHex(encryptionKey)))),
     measurement: enclaveMeasurement(String(evidence.quote)),
     release: await gatewayRelease(evidence.app_compose),
     checkedAt: new Date(),
@@ -149,7 +156,7 @@ async function fetchGatewayKey(): Promise<GatewayKey> {
 export interface PhalaVerification {
   checkedAt: Date;
   measurement: string;
-  encryptionKey: string;
+  keyFingerprint: string;
   release: GatewayRelease;
   router: TinfoilRouter | null;
 }
@@ -159,113 +166,95 @@ export async function phalaVerification(model: string): Promise<PhalaVerificatio
   return {
     checkedAt: gateway.checkedAt,
     measurement: gateway.measurement,
-    encryptionKey: gateway.encryptionKey,
+    keyFingerprint: gateway.keyFingerprint,
     release: gateway.release,
     router: route.tinfoil ? verifiedTinfoilRouter() : null,
   };
 }
 
-// The encryption shows who wrote each object of the answer, but objects can still be dropped, repeated or
-// reordered on the way. The receipt ties these exact bytes to the attested gateway and names the host that
-// answered.
-async function verifyReceipt(response: Response, body: Uint8Array, sealed: SealedRequest): Promise<void> {
-  try {
-    const id = response.headers.get("X-Receipt-Id");
-    if (!id) throw new Error("no X-Receipt-Id");
-    const fetched = await apiFetch(`${API_URL}/api/phala/receipts/${encodeURIComponent(id)}`);
-    if (!fetched.ok) throw new Error(`receipt HTTP ${fetched.status}`);
-    const { verifyReceipt: verify, checkResponseBodyHash, findEvent } = await import("@phala/aci-verifier");
-    const result = await verify(
-      (await fetched.json()) as ReceiptEnvelope,
-      sealed.gateway.keyset,
-      sealed.gateway.keysetDigest,
-    );
-    if (!result.ok || !result.payload) throw new Error(JSON.stringify(result.checks));
-    if (!(await checkResponseBodyHash(result.payload, body))) {
-      throw new Error("response bytes don't match the receipt");
-    }
-    const served = findEvent(result.payload, "upstream.verified");
-    if (served?.result !== "verified" || !sealed.sessionIds.includes(String(served.session_id))) {
-      throw new Error("the answer came from a host other than the pinned ones");
-    }
-  } catch (error) {
-    console.warn("[karui] Phala receipt:", error);
-    throw new UnverifiedAnswerError();
-  }
-}
+// The relay's code for a request the gateway couldn't open, because its key changed after it was attested.
+const KEY_CHANGED = "ohttp_key";
 
-type PhalaTurn = PhalaMessage;
-
-interface SealedRequest extends SealedExchange {
-  gateway: GatewayKey;
-  model: string;
-  sessionIds: string[];
-}
-
-async function sealRequest(
+async function postToRelay(
   model: string,
-  turns: PhalaTurn[],
-  extra: Record<string, unknown>,
-  phase?: "compression",
-): Promise<SealedRequest> {
-  const [gateway, { sessionIds }] = await Promise.all([getGatewayKey(), modelRoute(model)]);
-  if (!gateway.release.reviewed) await confirmUnreviewedGateway(gateway.release.composeHash);
-  const exchange = await sealExchange(gateway.encryptionKey, {
-    ...extra,
-    model,
-    messages: turns,
-    // aci_verified: only an upstream the gateway attested may get the prompt; without it a model can be
-    // routed to a host that sees plaintext.
-    provider: { aci_verified: true, aci_session_ids: sessionIds },
+  sealed: SealedRequest,
+  signal?: AbortSignal,
+): Promise<ReadableStream<Uint8Array>> {
+  const response = await fetch(`${API_URL}/api/phala/ohttp`, {
+    method: "POST",
+    headers: { "Content-Type": "message/ohttp-chunked-req", "E2EE-Model": model },
+    body: sealed,
+    signal,
   });
-
-  return {
-    ...exchange,
-    headers: {
-      "Content-Type": "application/json",
-      ...exchange.headers,
-      ...(phase ? { "X-Karui-Phase": phase } : {}),
-    },
-    gateway,
-    model,
-    sessionIds,
-  };
+  if (!response.ok) {
+    const refusal = (await response.json().catch(() => ({}))) as {
+      error?: string;
+      code?: string;
+      reset_at?: string;
+    };
+    const message = refusal.error || `HTTP error ${response.status}`;
+    throw new HttpError(message, response.status, { code: refusal.code, resetAt: refusal.reset_at });
+  }
+  if (!response.body || !response.headers.get("Content-Type")?.startsWith("text/event-stream")) {
+    throw new Error("Phala answered without end-to-end encryption, so Karui refused the answer.");
+  }
+  return response.body;
 }
 
-async function throwForStatus(response: Response, sealed: SealedRequest): Promise<void> {
-  if (response.status === 412 || response.status >= 500) forgetRoute(sealed.model);
-  if (response.ok) {
-    if (response.headers.get("X-E2EE-Applied") !== "true") {
-      throw new Error("Phala answered without end-to-end encryption, so Karui refused the answer.");
+// The gateway's own words about a failure name its hosts and hashes, so those get ours.
+async function gatewayError(answer: Response): Promise<HttpError> {
+  const refusal = (await answer.json().catch(() => ({}))) as { error?: { message?: string } };
+  if (answer.status === 412) return new HttpError("The verified host changed. Try again.", 412);
+  if (answer.status === 503) {
+    return new HttpError("No verified host is running this model right now. Try again in a moment.", 503);
+  }
+  if (answer.status >= 500) return new HttpError("provider unavailable", 502);
+  return new HttpError(refusal.error?.message || `HTTP error ${answer.status}`, answer.status);
+}
+
+// Turns can carry members of our own, which are nobody else's business.
+function wireMessage(turn: PhalaMessage): PhalaMessage {
+  const { role, content, reasoning_content, tool_calls, tool_call_id } = turn;
+  return { role, content, reasoning_content, tool_calls, tool_call_id };
+}
+
+async function askModel(
+  model: string,
+  turns: PhalaMessage[],
+  params: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<Response> {
+  const { exchangeSealed } = await import("@/lib/enclave/phalaE2ee");
+  for (let repinned = false; ; repinned = true) {
+    const [gateway, { sessionIds }] = await Promise.all([getGatewayKey(), modelRoute(model)]);
+    if (!gateway.release.reviewed) await confirmUnreviewedGateway(gateway.release.composeHash);
+    const request = {
+      ...params,
+      model,
+      messages: turns.map(wireMessage),
+      // aci_verified: only an upstream the gateway attested may get the prompt; without it a model can be
+      // routed to a host that sees plaintext. The gateway answers 412 rather than leave the pinned hosts.
+      provider: { aci_verified: true, aci_session_ids: sessionIds },
+      cache_salt: cacheSalt,
+    };
+    try {
+      const answer = await exchangeSealed(gateway.encryptionKey, request, (sealed) =>
+        postToRelay(model, sealed, signal),
+      );
+      if (answer.ok) return answer;
+      const failure = await gatewayError(answer);
+      if (answer.status !== 412 || repinned) throw failure;
+    } catch (error) {
+      throwIfStopped(signal);
+      const status = statusOf(error) ?? 0;
+      if (status === 412 || status >= 500) forgetRoute(model);
+      if (error instanceof HttpError && error.code === KEY_CHANGED) gatewayKey = null;
+      throw error;
     }
-    return;
+    // Phala re-verifies a host before its old session expires, so a pin can go stale between two sends. Nothing
+    // was generated yet, so the request goes out again on a fresh route, once.
+    forgetRoute(model);
   }
-  const data = (await response.json().catch(() => ({}))) as {
-    error?: string | { message?: string };
-    code?: string;
-    reset_at?: string;
-  };
-  const serverMessage = typeof data.error === "string" ? data.error : data.error?.message;
-  const message = serverMessage || `HTTP error ${response.status}`;
-  throw new HttpError(message, response.status, { code: data.code, resetAt: data.reset_at });
-}
-
-// Phala re-verifies a host before its old session expires, so a pin can go stale between two sends. Nothing
-// was generated yet, so the request is sealed again (new nonce) on a fresh route, once.
-async function postSealed(
-  seal: () => Promise<SealedRequest>,
-  post: (sealed: SealedRequest) => Promise<Response>,
-): Promise<{ response: Response; sealed: SealedRequest }> {
-  let sealed = await seal();
-  let response = await post(sealed);
-  if (response.status === 412) {
-    forgetRoute(sealed.model);
-    await response.body?.cancel().catch(() => {});
-    sealed = await seal();
-    response = await post(sealed);
-  }
-  await throwForStatus(response, sealed);
-  return { response, sealed };
 }
 
 interface PhalaStreamResult {
@@ -279,7 +268,6 @@ interface PhalaStreamResult {
   toolCalls: PhalaToolCall[];
 }
 
-/** E2EE leaves tool definitions and call names readable (spec §10.8), so definitions must be generic. */
 export interface PhalaFunctionTool {
   type: "function";
   function: { name: string; description: string; parameters: Record<string, unknown> };
@@ -292,9 +280,7 @@ interface ToolCallDelta {
 }
 
 interface StreamChunk {
-  id?: string;
   choices?: Array<{
-    index?: number;
     finish_reason?: string | null;
     delta?: {
       content?: string;
@@ -308,7 +294,7 @@ interface StreamChunk {
 
 interface StreamPhalaOptions {
   providerModelID: string;
-  turns: PhalaTurn[];
+  turns: PhalaMessage[];
   reasoningParams?: Record<string, unknown>;
   signal?: AbortSignal;
   tools?: PhalaFunctionTool[];
@@ -341,38 +327,21 @@ export async function streamPhalaChat(
   opts: StreamPhalaOptions,
   onToken: (token: string) => void,
 ): Promise<PhalaStreamResult> {
-  const model = opts.providerModelID;
-  const { response, sealed } = await postSealed(
-    () =>
-      sealRequest(model, opts.turns, {
-        stream: true,
-        stream_options: { include_usage: true, continuous_usage_stats: true },
-        ...(opts.tools?.length ? { tools: opts.tools } : {}),
-        ...(opts.reasoningParams ?? {}),
-      }),
-    (sealed) =>
-      fetch(`${API_URL}/api/phala/v1/chat/completions`, {
-        method: "POST",
-        headers: sealed.headers,
-        body: sealed.body,
-        signal: opts.signal,
-      }).catch((error: unknown) => {
-        if (opts.signal?.aborted) throw new StoppedError();
-        throw error;
-      }),
+  const answer = await askModel(
+    opts.providerModelID,
+    opts.turns,
+    {
+      stream: true,
+      stream_options: { include_usage: true, continuous_usage_stats: true },
+      ...(opts.tools?.length ? { tools: opts.tools } : {}),
+      ...(opts.reasoningParams ?? {}),
+    },
+    opts.signal,
   );
-  if (!response.body) throw new Error("Empty response body");
+  if (!answer.body) throw new Error("Empty response body");
 
-  const reader = response.body.getReader();
-  const refuse = async (): Promise<never> => {
-    await reader.cancel();
-    throw new UnverifiedAnswerError();
-  };
-  const open = async (chunk: StreamChunk, index: number, name: string, value: string): Promise<string> =>
-    (await sealed.openField(chunk.id, `choices.${index}.delta.${name}`, value)) ?? refuse();
-
+  const reader = answer.body.getReader();
   const streamDecoder = new TextDecoder();
-  const received: Uint8Array[] = [];
   let buffer = "";
   let text = "";
   const toolCalls: PhalaToolCall[] = [];
@@ -382,11 +351,10 @@ export async function streamPhalaChat(
   let loopStopped = false;
   let drainUntil: number | null = null;
   let cutOff = false;
-  let drainTimedOut = false;
   let stopped = false;
   const loopCut = createLoopGuard();
 
-  while (!drainTimedOut) {
+  for (;;) {
     let read: ReadableStreamReadResult<Uint8Array>;
     try {
       read = await reader.read();
@@ -395,32 +363,26 @@ export async function streamPhalaChat(
       stopped = true;
       break;
     }
-    if (read.done) {
-      if (buffer.trim() && buffer.trim() !== STREAM_END) return refuse();
-      break;
-    }
-    received.push(read.value);
+    if (read.done) break;
 
     buffer += streamDecoder.decode(read.value, { stream: true });
     const lines = buffer.split("\n");
     buffer = lines.pop() ?? "";
 
     for (const line of lines) {
-      const event = line.trim();
-      if (!event || event.startsWith(":") || event === STREAM_END) continue;
-      const chunk = event.startsWith("data:")
-        ? await sealed.readObject<StreamChunk>(event.slice("data:".length))
-        : null;
-      if (!chunk) return refuse();
+      if (!line.startsWith("data:")) continue;
+      const event = line.slice("data:".length).trim();
+      if (event === STREAM_END) continue;
+      const chunk = JSON.parse(event) as StreamChunk;
       if (chunk.usage) {
         inputTokens = chunk.usage.prompt_tokens ?? inputTokens;
         outputTokens = chunk.usage.completion_tokens ?? outputTokens;
       }
       if (drainUntil !== null) {
+        // Only an answer read to its end is known to be whole.
         if (Date.now() > drainUntil) {
-          drainTimedOut = true;
           await reader.cancel();
-          break;
+          throw new UnverifiedAnswerError();
         }
         continue;
       }
@@ -428,36 +390,27 @@ export async function streamPhalaChat(
       const choice = chunk.choices?.[0];
       if (choice?.finish_reason === "length") cutOff = true;
       const delta = choice?.delta;
-      if (!choice || !delta) continue;
-      const index = choice.index ?? 0;
+      if (!delta) continue;
 
-      let reasoningName: "reasoning_content" | "reasoning" | null = null;
-      if (delta.reasoning_content) reasoningName = "reasoning_content";
-      else if (delta.reasoning) reasoningName = "reasoning";
-      if (reasoningName) {
-        const reasoning = await open(chunk, index, reasoningName, delta[reasoningName] as string);
-        if (reasoning) {
-          if (!inReasoning) {
-            inReasoning = true;
-            text += REASONING_OPEN;
-            onToken(REASONING_OPEN);
-          }
-          text += reasoning;
-          onToken(reasoning);
+      const reasoning = delta.reasoning_content || delta.reasoning;
+      if (reasoning) {
+        if (!inReasoning) {
+          inReasoning = true;
+          text += REASONING_OPEN;
+          onToken(REASONING_OPEN);
         }
+        text += reasoning;
+        onToken(reasoning);
       }
 
       if (delta.content) {
-        const content = await open(chunk, index, "content", delta.content);
-        if (content) {
-          if (inReasoning) {
-            inReasoning = false;
-            text += REASONING_CLOSE;
-            onToken(REASONING_CLOSE);
-          }
-          text += content;
-          onToken(content);
+        if (inReasoning) {
+          inReasoning = false;
+          text += REASONING_CLOSE;
+          onToken(REASONING_CLOSE);
         }
+        text += delta.content;
+        onToken(delta.content);
       }
 
       for (const [position, part] of (delta.tool_calls ?? []).entries()) {
@@ -466,13 +419,7 @@ export async function streamPhalaChat(
         if (part.id) call.id = part.id;
         if (part.function?.name) call.function.name += part.function.name;
         if (part.function?.arguments) {
-          const argumentsPart = await open(
-            chunk,
-            index,
-            `tool_calls.${t}.function.arguments`,
-            part.function.arguments,
-          );
-          call.function.arguments += argumentsPart;
+          call.function.arguments += part.function.arguments;
           opts.onToolCall?.(call.function.name, call.function.arguments);
         }
       }
@@ -485,9 +432,6 @@ export async function streamPhalaChat(
       }
     }
   }
-  if (drainTimedOut) throw new UnverifiedAnswerError();
-  const verified = !stopped;
-  if (verified) await verifyReceipt(response, concatBytes(received), sealed);
 
   text = finishStreamText(text, { inReasoning, loopStopped, stopped }, onToken);
 
@@ -496,7 +440,7 @@ export async function streamPhalaChat(
     provider: "phala",
     inputTokens,
     outputTokens,
-    verified,
+    verified: !stopped,
     cutOff,
     toolCalls: toolCalls.filter(Boolean),
   };
@@ -504,48 +448,21 @@ export async function streamPhalaChat(
 
 export async function phalaCompletion(opts: {
   providerModelID: string;
-  turns: PhalaTurn[];
+  turns: PhalaMessage[];
   tools?: JsonTool[];
   reasoningParams?: Record<string, unknown>;
-  phase?: "compression";
-  withoutBasePrompt?: boolean;
 }): Promise<ToolResponse> {
-  const model = opts.providerModelID;
   const tools = opts.tools ?? [];
-  const { response, sealed } = await postSealed(
-    () =>
-      sealRequest(
-        model,
-        tools.length > 0 ? withToolInstructions(opts.turns, tools) : opts.turns,
-        {
-          ...(opts.reasoningParams ?? {}),
-          ...(tools.length > 0 ? { response_format: { type: "json_object" } } : {}),
-        },
-        opts.phase,
-      ),
-    (sealed) =>
-      fetch(`${API_URL}/api/phala/v1/chat/completions`, {
-        method: "POST",
-        headers: opts.withoutBasePrompt
-          ? { ...sealed.headers, "X-Karui-Base-Prompt": "none" }
-          : sealed.headers,
-        body: sealed.body,
-      }),
+  const answer = await askModel(
+    opts.providerModelID,
+    tools.length > 0 ? withToolInstructions(opts.turns, tools) : opts.turns,
+    {
+      ...(opts.reasoningParams ?? {}),
+      ...(tools.length > 0 ? { response_format: { type: "json_object" } } : {}),
+    },
   );
-  const body = new Uint8Array(await response.arrayBuffer());
-  await verifyReceipt(response, body, sealed);
-
-  const data = await sealed.readObject<{
-    id?: string;
-    choices?: Array<{ index?: number; message?: { content?: string | null } }>;
-  }>(new TextDecoder().decode(body));
-  if (!data) throw new UnverifiedAnswerError();
-  const choice = data.choices?.[0];
-  const sealedContent = choice?.message?.content;
-  const content = sealedContent
-    ? await sealed.openField(data.id, `choices.${choice?.index ?? 0}.message.content`, sealedContent)
-    : "";
-  if (content === null) throw new UnverifiedAnswerError();
+  const data = (await answer.json()) as { choices?: Array<{ message?: { content?: string | null } }> };
+  const content = data.choices?.[0]?.message?.content ?? "";
 
   if (tools.length === 0) return { content, toolCalls: [] };
   return parseToolResponse(content, tools);

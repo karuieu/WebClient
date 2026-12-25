@@ -1,128 +1,34 @@
-import { fromHex, toHex } from "@/lib/enclave/hex";
+import { KEM_MLKEM768_X25519 } from "@panva/hpke-noble";
+import { BHttpDecoder, BHttpRequestStreamEncoder } from "bhttp-ts";
+import { AEAD_AES_256_GCM, CipherSuite, KDF_HKDF_SHA256 } from "hpke";
+import {
+  ChunkedOHTTPClient,
+  type ChunkedRequestContext,
+  type ChunkedResponseContext,
+  frameChunk,
+  KeyConfig,
+  Limits,
+  parseFramedChunk,
+} from "ohttp-ts";
+import { base64ToUint8Array } from "@/lib/account/crypto";
+import { UnverifiedAnswerError } from "@/lib/core/errors";
+import { fromHex } from "@/lib/enclave/hex";
 
-// Phala's E2EE v2.1, X25519 suite:
-// https://github.com/Dstack-TEE/private-ai-gateway/blob/main/spec/e2ee-v2.md#10-version-21. A secret made for
-// each request is sealed to the gateway's key with a hash of the body; without it nobody on the way can read
-// the answer, change the request or write an answer of their own.
+// Phala's E2EE v3, Oblivious HTTP behind a relay that holds the API key:
+// https://github.com/Dstack-TEE/private-ai-gateway/blob/main/spec/ohttp-e2ee.md. The whole request and the whole
+// answer are sealed, and the last sealed chunk marks the end, so nothing on the way can be read, changed or cut.
 
-export const PHALA_E2EE_ALGO = "x25519-aes-256-gcm-hkdf-sha256-v2.1";
+export const PHALA_E2EE_ALGO = "ohttp-mlkem768-x25519-hkdf-sha256-aes-256-gcm";
 
-const FIELD_INFO = "aci.e2ee.v2.1.x25519";
-const REQUEST_KEY_INFO = "aci.e2ee.v2.1.x25519.request-key";
-const MAC_INFO = "aci.e2ee.v2.1.response-mac";
-const NO_SALT = new Uint8Array(0);
-const KEY_BYTES = 32;
-const IV_BYTES = 12;
-const TAG_BYTES = 16;
+const SUITE = new CipherSuite(KEM_MLKEM768_X25519, KDF_HKDF_SHA256, AEAD_AES_256_GCM);
+const GATEWAY_HOST = "inference.phala.com";
+const CHAT_PATH = "/v1/chat/completions";
+const RESPONSE_NONCE_BYTES = 32;
+const DATE_PROBLEM = "https://iana.org/assignments/http-problem-types#date";
+// The gateway's window of 300 seconds and one for rounding (spec §7).
+const CLOCK_BEHIND_MS = 301_000;
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder("utf-8", { fatal: true });
-
-const randomBytes = (length: number): Uint8Array<ArrayBuffer> =>
-  crypto.getRandomValues(new Uint8Array(length));
-
-export function concatBytes(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
-  const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
-  let offset = 0;
-  for (const part of parts) {
-    out.set(part, offset);
-    offset += part.length;
-  }
-  return out;
-}
-
-// RFC 8785. Members are written out one by one, because an object rebuilt in sorted order still lists
-// integer-like names first.
-export function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  const members = Object.entries(value)
-    .filter(([, member]) => member !== undefined)
-    .sort(([a], [b]) => (a < b ? -1 : 1));
-  return `{${members.map(([name, member]) => `${JSON.stringify(name)}:${canonicalJson(member)}`).join(",")}}`;
-}
-
-const canonicalBytes = (value: unknown): Uint8Array<ArrayBuffer> => encoder.encode(canonicalJson(value));
-
-const newKeyPair = (): Promise<CryptoKeyPair> =>
-  crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"]) as Promise<CryptoKeyPair>;
-
-const importPublicKey = (raw: Uint8Array<ArrayBuffer>): Promise<CryptoKey> =>
-  crypto.subtle.importKey("raw", raw, { name: "X25519" }, true, []);
-
-const exportPublicKey = async (key: CryptoKey): Promise<Uint8Array> =>
-  new Uint8Array(await crypto.subtle.exportKey("raw", key));
-
-async function hkdf(
-  secret: BufferSource,
-  salt: Uint8Array<ArrayBuffer>,
-  info: string,
-  key: AesKeyGenParams | HmacKeyGenParams,
-  usage: KeyUsage,
-): Promise<CryptoKey> {
-  const material = await crypto.subtle.importKey("raw", secret, "HKDF", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt: salt, info: encoder.encode(info) },
-    material,
-    key,
-    false,
-    [usage],
-  );
-}
-
-// deriveBits fails on a low-order public key, whose shared secret everyone knows.
-async function sharedKey(
-  own: CryptoKey,
-  other: CryptoKey,
-  salt: Uint8Array<ArrayBuffer>,
-  info: string,
-  usage: "encrypt" | "decrypt",
-): Promise<CryptoKey> {
-  const shared = await crypto.subtle.deriveBits({ name: "X25519", public: other }, own, 256);
-  return hkdf(shared, salt, info, { name: "AES-GCM", length: 256 }, usage);
-}
-
-async function seal(
-  recipient: CryptoKey,
-  plaintext: Uint8Array<ArrayBuffer>,
-  aad: Uint8Array<ArrayBuffer>,
-  salt: Uint8Array<ArrayBuffer>,
-  info: string,
-): Promise<string> {
-  const ephemeral = await newKeyPair();
-  const key = await sharedKey(ephemeral.privateKey, recipient, salt, info, "encrypt");
-  const iv = randomBytes(IV_BYTES);
-  const sealed = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv: iv, additionalData: aad },
-    key,
-    plaintext,
-  );
-  return toHex(concatBytes([await exportPublicKey(ephemeral.publicKey), iv, new Uint8Array(sealed)]));
-}
-
-async function openSealed(
-  recipient: CryptoKey,
-  hex: string,
-  aad: Uint8Array<ArrayBuffer>,
-  salt: Uint8Array<ArrayBuffer>,
-): Promise<string> {
-  const wire = fromHex(hex);
-  if (wire.length < KEY_BYTES + IV_BYTES + TAG_BYTES) throw new Error("Ciphertext too short");
-  const key = await sharedKey(
-    recipient,
-    await importPublicKey(wire.subarray(0, KEY_BYTES)),
-    salt,
-    FIELD_INFO,
-    "decrypt",
-  );
-  const iv = wire.subarray(KEY_BYTES, KEY_BYTES + IV_BYTES);
-  const opened = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: iv, additionalData: aad },
-    key,
-    wire.subarray(KEY_BYTES + IV_BYTES),
-  );
-  return decoder.decode(opened);
-}
 
 export interface PhalaToolCall {
   id: string;
@@ -138,120 +44,127 @@ export interface PhalaMessage {
   reasoning_content?: string;
 }
 
-interface PhalaRequest {
-  model: string;
-  messages: PhalaMessage[];
-  [parameter: string]: unknown;
+export type SealedRequest = Uint8Array<ArrayBuffer>;
+
+function concatBytes(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.length;
+  }
+  return out;
 }
 
-export interface SealedExchange {
-  headers: Record<string, string>;
-  body: string;
-  readObject: <T extends { id?: string }>(text: string) => Promise<T | null>;
-  openField: (id: string | undefined, field: string, value: string) => Promise<string | null>;
+function gatewayClient(keyConfig: string): ChunkedOHTTPClient {
+  const config = KeyConfig.select(SUITE, [KeyConfig.parse(fromHex(keyConfig))]);
+  return new ChunkedOHTTPClient(SUITE, config);
 }
 
-// A call's name and id stay readable (spec §10.8); its arguments are sealed as the string itself, under the
-// call's position. The gateway opens reasoning_content the same way (measured 2026-12-11; the spec does not
-// list the field).
-async function sealMessage(
-  message: PhalaMessage,
-  index: number,
-  sealField: (plaintext: string, field: string) => Promise<string>,
-): Promise<Record<string, unknown>> {
-  const { role, content, tool_calls, tool_call_id, reasoning_content } = message;
-  const sealed: Record<string, unknown> = {
-    role,
-    content: await sealField(JSON.stringify(content), `messages.${index}.content`),
+async function seal(
+  client: ChunkedOHTTPClient,
+  date: string,
+  body: Uint8Array,
+): Promise<{ sealed: SealedRequest; context: ChunkedRequestContext }> {
+  const message = new BHttpRequestStreamEncoder();
+  const headers = new Headers({ "content-type": "application/json", date });
+  const plain = concatBytes([
+    message.encodePreamble("POST", "https", GATEWAY_HOST, CHAT_PATH, headers),
+    message.encodeContentChunk(body),
+    message.encodeEnd(),
+  ]);
+  const context = await client.createRequestContext();
+  const parts = [context.header];
+  for (let start = 0; start < plain.length; start += Limits.MAX_CHUNK_SIZE) {
+    const chunk = plain.subarray(start, start + Limits.MAX_CHUNK_SIZE);
+    const last = start + Limits.MAX_CHUNK_SIZE >= plain.length;
+    parts.push(frameChunk(await (last ? context.sealFinalChunk(chunk) : context.sealChunk(chunk)), last));
+  }
+  return { sealed: concatBytes(parts), context };
+}
+
+// The relay's event stream (spec §5.2). Each event carries one sealed chunk, the first one behind the nonce. What
+// else an event says is for the relay, which could have written it.
+function openEvents(context: ChunkedRequestContext): TransformStream<Uint8Array, Uint8Array> {
+  const decoder = new TextDecoder();
+  let text = "";
+  let answer: ChunkedResponseContext | null = null;
+  let complete = false;
+
+  const openEvent = async (data: string): Promise<Uint8Array> => {
+    let sealed = base64ToUint8Array((JSON.parse(data) as { chunk: string }).chunk);
+    if (!answer) {
+      answer = await context.createResponseContext(sealed.slice(0, RESPONSE_NONCE_BYTES));
+      sealed = sealed.subarray(RESPONSE_NONCE_BYTES);
+    }
+    const chunk = parseFramedChunk(sealed, { endOfStream: true });
+    if (!chunk || chunk.bytesConsumed !== sealed.length) throw new Error("not one whole chunk");
+    if (!chunk.isFinal) return answer.openChunk(chunk.ciphertext);
+    const opened = await answer.openFinalChunk(chunk.ciphertext);
+    complete = true;
+    return opened;
   };
-  if (reasoning_content !== undefined) {
-    sealed.reasoning_content = await sealField(reasoning_content, `messages.${index}.reasoning_content`);
-  }
-  if (tool_calls) {
-    sealed.tool_calls = await Promise.all(
-      tool_calls.map(async (call, callIndex) => ({
-        ...call,
-        function: {
-          ...call.function,
-          arguments: await sealField(
-            call.function.arguments,
-            `messages.${index}.tool_calls.${callIndex}.function.arguments`,
-          ),
-        },
-      })),
-    );
-  }
-  if (tool_call_id !== undefined) sealed.tool_call_id = tool_call_id;
-  return sealed;
-}
 
-/** The body must go out unchanged: its hash is sealed in the headers. */
-export async function sealExchange(gatewayKey: string, request: PhalaRequest): Promise<SealedExchange> {
-  const { model } = request;
-  const gateway = await importPublicKey(fromHex(gatewayKey));
-  const client = await newKeyPair();
-  const clientKey = toHex(await exportPublicKey(client.publicKey));
-  const secret = randomBytes(KEY_BYTES);
-  const nonce = toHex(randomBytes(32));
-  const ts = Math.floor(Date.now() / 1000);
-  const aad = (purpose: string, bound: Record<string, string>): Uint8Array<ArrayBuffer> =>
-    canonicalBytes({
-      purpose: `aci.e2ee.${purpose}.v2.1`,
-      algo: PHALA_E2EE_ALGO,
-      model,
-      nonce,
-      ts,
-      ...bound,
-    });
-
-  const sealField = (plaintext: string, field: string): Promise<string> =>
-    seal(gateway, encoder.encode(plaintext), aad("request", { field }), secret, FIELD_INFO);
-  const messages = await Promise.all(
-    request.messages.map((message, index) => sealMessage(message, index, sealField)),
-  );
-  const body = { ...request, messages };
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", canonicalBytes(body)));
-  const requestKey = await seal(
-    gateway,
-    concatBytes([secret, digest]),
-    aad("request-key", { client_pub_key: clientKey }),
-    NO_SALT,
-    REQUEST_KEY_INFO,
-  );
-  const macKey = await hkdf(
-    secret,
-    NO_SALT,
-    MAC_INFO,
-    { name: "HMAC", hash: "SHA-256", length: 256 },
-    "verify",
-  );
-
-  let answerId: { value: unknown } | null = null;
-  return {
-    headers: {
-      "X-E2EE-Version": "2.1",
-      "X-Client-Pub-Key": clientKey,
-      "X-Model-Pub-Key": gatewayKey,
-      "X-E2EE-Nonce": nonce,
-      "X-E2EE-Timestamp": String(ts),
-      "X-E2EE-Request-Key": requestKey,
-    },
-    body: JSON.stringify(body),
-    readObject: async <T extends { id?: string }>(text: string): Promise<T | null> => {
-      try {
-        const { e2ee_mac: mac, ...object } = JSON.parse(text) as Record<string, unknown>;
-        if (!(await crypto.subtle.verify("HMAC", macKey, fromHex(String(mac)), canonicalBytes(object)))) {
-          return null;
+  return new TransformStream({
+    async transform(bytes, controller) {
+      text += decoder.decode(bytes, { stream: true });
+      const lines = text.split("\n");
+      text = lines.pop() ?? "";
+      for (const line of lines) {
+        if (complete || !line.startsWith("data:")) continue;
+        try {
+          controller.enqueue(await openEvent(line.slice("data:".length)));
+        } catch (error) {
+          console.warn("[karui] Phala answer:", error);
+          throw new UnverifiedAnswerError();
         }
-        answerId ??= { value: object.id };
-        return answerId.value === object.id ? (object as T) : null;
-      } catch {
-        return null;
       }
     },
-    openField: (id, field, value) => {
-      const fieldAad = aad("response", { id: id ?? "", field });
-      return openSealed(client.privateKey, value, fieldAad, secret).catch(() => null);
+    flush() {
+      if (!complete) throw new UnverifiedAnswerError();
     },
-  };
+  });
+}
+
+/** The gateway's clock when it refused the request's date, otherwise null. */
+async function refusedAt(response: Response): Promise<number | null> {
+  if (response.status !== 400 || !response.headers.get("content-type")?.startsWith("application/problem+json")) {
+    return null;
+  }
+  const problem = (await response.clone().json()) as { type?: unknown };
+  return problem.type === DATE_PROBLEM ? Date.parse(response.headers.get("date") ?? "") : null;
+}
+
+// The gateway's clock minus this device's, learned only from sealed answers.
+let clockOffsetMs = 0;
+
+/**
+ * Seals a chat request to the attested key and opens the gateway's answer. Reading its body fails with
+ * UnverifiedAnswerError unless the gateway wrote every byte and the end arrived. `post` takes the sealed request to
+ * the relay and returns its event stream.
+ */
+export async function exchangeSealed(
+  keyConfig: string,
+  request: object,
+  post: (sealed: SealedRequest) => Promise<ReadableStream<Uint8Array>>,
+): Promise<Response> {
+  const client = gatewayClient(keyConfig);
+  const body = encoder.encode(JSON.stringify(request));
+  for (let resealed = false; ; resealed = true) {
+    const dateMs = Math.floor((Date.now() + clockOffsetMs) / 1000) * 1000;
+    const started = performance.now();
+    const { sealed, context } = await seal(client, new Date(dateMs).toUTCString(), body);
+    const events = await post(sealed);
+    const answer = await new BHttpDecoder().decodeResponseStream(events.pipeThrough(openEvents(context)));
+    const gatewayMs = await refusedAt(answer);
+    if (gatewayMs === null) return answer;
+
+    // Only a request that was too old when it was sent can never run. Any other could have been held back on the way
+    // and run later, so sending it again could run it twice.
+    const neverRuns = gatewayMs - (dateMs + performance.now() - started) > CLOCK_BEHIND_MS;
+    if (!Number.isNaN(gatewayMs)) clockOffsetMs = gatewayMs - Date.now();
+    if (resealed || !neverRuns) {
+      throw new Error("Phala refused the message because this device's clock doesn't match its own. Send it again.");
+    }
+  }
 }

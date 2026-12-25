@@ -11,7 +11,6 @@ import {
   PROJECT_MEMORY_ORGANIZE_PROMPT,
 } from "@/lib/chat/helperPhasesPrompts";
 import { API_URL, apiFetch } from "@/lib/core/api";
-import { lacksBasePrompt } from "@/lib/enclave/systemPrompt";
 import type { ToolResponse } from "@/lib/enclave/jsonTools";
 import { StoppedError, throwIfStopped } from "@/lib/core/errors";
 import { stripReasoning } from "@/lib/messages/blocks";
@@ -57,17 +56,14 @@ async function complete(
   model: HelperModel,
   messages: ModelMessage[],
   tools?: ToolDefinition[],
-  phase?: "compression",
 ): Promise<ToolResponse> {
-  const call = { ...model, turns: messages, tools, phase, withoutBasePrompt: lacksBasePrompt(messages) };
-  return phalaCompletion(call);
+  return phalaCompletion({ ...model, turns: messages, tools });
 }
 
 async function decide(
   target: HelperTarget,
   messages: ModelMessage[],
   tools?: ToolDefinition[],
-  phase?: "compression",
 ): Promise<ToolResponse> {
   const turn = typeof target === "string" ? { provider: target } : target;
   throwIfStopped(turn.signal);
@@ -78,7 +74,7 @@ async function decide(
 
   if (helper) {
     try {
-      const result = await complete(helper, messages, tools, phase);
+      const result = await complete(helper, messages, tools);
       throwIfStopped(turn.signal);
       return result;
     } catch (error) {
@@ -87,7 +83,7 @@ async function decide(
     }
   }
   if (!main) throw new Error("No model for this helper phase");
-  const result = await complete(main, messages, tools, phase);
+  const result = await complete(main, messages, tools);
   throwIfStopped(turn.signal);
   return result;
 }
@@ -711,15 +707,10 @@ export async function compressHistoryE2E(
   if (turns.length === 0) return "";
   if (!(await canRun(target))) return "";
 
-  const { content } = await decide(
-    target,
-    [
-      { role: "system", content: COMPRESSION_PROMPT },
-      { role: "user", content: buildCompressionInput(turns, previousSummary) },
-    ],
-    undefined,
-    "compression",
-  );
+  const { content } = await decide(target, [
+    { role: "system", content: COMPRESSION_PROMPT },
+    { role: "user", content: buildCompressionInput(turns, previousSummary) },
+  ]);
 
   return stripReasoning(content).trim();
 }
