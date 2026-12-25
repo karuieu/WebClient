@@ -533,6 +533,7 @@ async function runSearchCall(query: string, round: AnswerRound, ctx: AnswerCallC
   ctx.emit(block("search", { query, results: results.map((r) => ({ title: r.title, url: r.url })) }));
   if (results.length === 0) return `No web results for ${JSON.stringify(query)}.`;
   round.untrusted = true;
+  // A result that closes a tag itself could pass off the rest as our text.
   const items = results
     .map((r, i) =>
       `<result index="${i + 1}">\n  <title>${escapeText(r.title)}</title>\n  <url>${escapeText(r.url)}</url>\n  <description>${escapeText(r.description)}</description>\n</result>`
@@ -643,12 +644,14 @@ async function approveAndCall(
   const { connector, tool } = entry;
   const needsApproval = getToolApprovalMode() === "always" || round.untrusted || !tool.readOnly;
   if (needsApproval) {
-    const allowed = await requestToolApproval({
+    const request = {
       connector: connector.name,
       tool: tool.title || tool.name,
       description: tool.description,
       args,
-    });
+    };
+    const allowed = await requestToolApproval(request, signal);
+    throwIfStopped(signal);
     if (!allowed) {
       return {
         status: "declined",
@@ -656,7 +659,6 @@ async function approveAndCall(
       };
     }
   }
-  throwIfStopped(signal);
   try {
     const server = await serverFor(connector);
     throwIfStopped(signal);

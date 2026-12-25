@@ -10,17 +10,34 @@ type Pending = ToolApprovalRequest & { resolve: (ok: boolean) => void };
 export function ToolApprovalHost(): React.JSX.Element {
   const [queue, setQueue] = React.useState<Pending[]>([]);
   const current = queue[0];
+  // Leaving the app with the dialog open must still answer, or the send would wait forever.
+  const unanswered = React.useRef(new Set<Pending>());
 
-  React.useEffect(() => {
-    setToolApprovalHandler((request) =>
-      new Promise<boolean>((resolve) => setQueue((q) => [...q, { ...request, resolve }]))
-    );
-    return () => setToolApprovalHandler(null);
+  const settle = React.useCallback((pending: Pending, ok: boolean) => {
+    pending.resolve(ok);
+    unanswered.current.delete(pending);
+    setQueue((q) => q.filter((p) => p !== pending));
   }, []);
 
+  React.useEffect(() => {
+    const waiting = unanswered.current;
+    setToolApprovalHandler((request, signal) =>
+      new Promise<boolean>((resolve) => {
+        const pending = { ...request, resolve };
+        waiting.add(pending);
+        setQueue((q) => [...q, pending]);
+        signal?.addEventListener("abort", () => settle(pending, false), { once: true });
+      })
+    );
+    return () => {
+      setToolApprovalHandler(null);
+      waiting.forEach((pending) => pending.resolve(false));
+      waiting.clear();
+    };
+  }, [settle]);
+
   const answer = (ok: boolean) => {
-    current?.resolve(ok);
-    setQueue((q) => q.slice(1));
+    if (current) settle(current, ok);
   };
 
   const args = current ? JSON.stringify(current.args, null, 2) : "";

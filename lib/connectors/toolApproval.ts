@@ -7,7 +7,7 @@ export type ToolApprovalRequest = {
   args: Record<string, unknown>;
 };
 
-type Handler = (request: ToolApprovalRequest) => Promise<boolean>;
+type Handler = (request: ToolApprovalRequest, signal?: AbortSignal) => Promise<boolean>;
 
 let handler: Handler | null = null;
 
@@ -15,8 +15,15 @@ export function setToolApprovalHandler(next: Handler | null): void {
   handler = next;
 }
 
-export function requestToolApproval(request: ToolApprovalRequest): Promise<boolean> {
-  return handler ? handler(request) : Promise.resolve(false);
+export async function requestToolApproval(
+  request: ToolApprovalRequest,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (!handler || signal?.aborted) return false;
+  const stopped = new Promise<boolean>((resolve) => {
+    signal?.addEventListener("abort", () => resolve(false), { once: true });
+  });
+  return Promise.race([handler(request, signal), stopped]);
 }
 
 const SUMMARY_MAX_CHARS = 160;
