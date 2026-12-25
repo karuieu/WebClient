@@ -21,8 +21,8 @@ export function statusOf(error: unknown): number | undefined {
   return typeof status === "number" ? status : undefined;
 }
 
-// The answer's signature didn't check out against the attested model, so whoever relayed it may have written
-// it.
+// A part of the answer didn't open with the attested gateway's key, or its end never came, so whoever relayed it may
+// have changed it or cut it short.
 export class UnverifiedAnswerError extends Error {
   constructor() {
     super(

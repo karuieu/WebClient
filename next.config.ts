@@ -57,7 +57,7 @@ function git(...args: string[]): string {
 
 const nextConfig: NextConfig = {
   env: {
-    // Only a release tag sitting on HEAD (scripts/release.sh, docs/status/wydania.md); beta and local builds show just the commit.
+    // Only a release tag sitting on HEAD; beta and local builds show just the commit.
     NEXT_PUBLIC_APP_VERSION: git("describe", "--tags", "--exact-match", "--match", "v[0-9]*"),
     NEXT_PUBLIC_COMMIT: git("rev-parse", "HEAD"),
   },

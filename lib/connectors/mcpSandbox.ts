@@ -25,8 +25,9 @@ type RelayReply = (RelayResponse & { id: string }) | { id: string; error: string
 const pending = new Map<string, (reply: RelayReply) => void>();
 let portPromise: Promise<MessagePort> | null = null;
 
-// Connector traffic goes through a hidden frame on a separate origin, so the app's strict CSP still blocks an
-// injected script from sending decrypted chats out.
+// Connectors can be on any server, so their traffic goes through a hidden frame on a separate origin and the app's
+// own connect-src stays closed. That doesn't contain a script injected into the app: the relay forwards whatever the
+// app's window asks for, so such a script could send data out through it.
 function openRelay(): Promise<MessagePort> {
   return new Promise((resolve, reject) => {
     const frame = document.createElement("iframe");
