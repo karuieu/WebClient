@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Button, ButtonLink } from "@/components/kit/Button";
 import { Field } from "@/components/kit/Field";
 import { Rise } from "@/components/kit/Rise";
+import { cx } from "@/lib/ui/cx";
 import { FormAlert } from "@/components/auth/FormAlert";
 
 export function ForgotPasswordView({
@@ -45,13 +46,16 @@ export function ForgotPasswordView({
           </p>
         </Rise>
         <Rise delay={0.2}>
-          <div className="mt-10 flex flex-wrap items-center gap-3">
-            <Button variant="secondary" size="lg" loading={resending} disabled={resent} onClick={onResend}>
-              {resent ? "Link sent again" : "Didn't get it? Resend"}
-            </Button>
-            <ButtonLink href={loginHref} variant="ghost" size="lg">
-              Back to sign in
-            </ButtonLink>
+          <div className="mt-10">
+            <FormAlert message={error} />
+            <div className={cx("flex flex-wrap items-center gap-3", error && "mt-4")}>
+              <Button variant="secondary" size="lg" loading={resending} disabled={resent} onClick={onResend}>
+                {resent ? "Link sent again" : "Didn't get it? Resend"}
+              </Button>
+              <ButtonLink href={loginHref} variant="ghost" size="lg">
+                Back to sign in
+              </ButtonLink>
+            </div>
           </div>
         </Rise>
       </div>

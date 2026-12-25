@@ -24,9 +24,11 @@ export default function ForgotPasswordPage(): React.JSX.Element {
 
   const handleResend = async () => {
     if (resendState === "sending") return;
+    setError(null);
     setResendState("sending");
-    await forgotPassword(email.trim());
-    setResendState("sent");
+    const result = await forgotPassword(email.trim());
+    if (!result.success) setError(result.error || "Couldn't send the link");
+    setResendState(result.success ? "sent" : "idle");
   };
 
   return (
