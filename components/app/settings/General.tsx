@@ -20,6 +20,8 @@ type GeneralSettingsProps = {
   onTitleMode: (m: "ai" | "first-message") => void;
   artifacts: boolean;
   onArtifacts: (v: boolean) => void;
+  openPages: boolean;
+  onOpenPages: (v: boolean) => void;
   tabNames: boolean;
   onTabNames: (v: boolean) => void;
   version?: string;
@@ -134,6 +136,11 @@ export function GeneralSettings(p: GeneralSettingsProps): React.JSX.Element {
           label="Documents"
           description="Standalone documents you can open, print and download."
           control={<Switch checked={p.artifacts} onChange={p.onArtifacts} label="Documents in answers" />}
+        />
+        <Row
+          label="Open pages without asking"
+          description="When off, Karui asks before it opens an address that didn't come from you, a search or a page it read."
+          control={<Switch checked={p.openPages} onChange={p.onOpenPages} label="Open pages without asking" />}
         />
         <Row
           label="Names in the tab"

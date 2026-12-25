@@ -36,6 +36,7 @@ const browserStorageFiles = [
   // Per-account settings: mode switches and choices, no content.
   "lib/artifacts/artifacts.ts",
   "lib/chat/chatTitle.ts",
+  "lib/chat/pageReading.ts",
   "lib/connectors/toolApproval.ts",
   "lib/models/providers.ts",
   "lib/models/reasoning.ts",

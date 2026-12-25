@@ -5,6 +5,8 @@ export type ToolApprovalRequest = {
   tool: string;
   description?: string;
   args: Record<string, unknown>;
+  /** Set when the question is about opening this web page. */
+  page?: string;
 };
 
 type Handler = (request: ToolApprovalRequest, signal?: AbortSignal) => Promise<boolean>;

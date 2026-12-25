@@ -655,6 +655,7 @@ async function streamAnswer(
   onToken: (token: string) => void,
 ): Promise<E2EStreamResult> {
   const round = startAnswerRound(opts.webSearch);
+  round.addressSources = opts.turns.filter((message) => message.role === "user").map((message) => message.content).join("\n");
   if (opts.forcedSkill) {
     round.selection.skillIds.push(opts.forcedSkill.id);
     const alias = [...turn.call.aliases]

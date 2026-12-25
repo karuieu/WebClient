@@ -52,6 +52,7 @@ import {
   refreshMemory,
   setMemorySettings,
 } from "@/lib/chat/memory";
+import { getPagesAskFirst, setPagesAskFirst } from "@/lib/chat/pageReading";
 import { chatsChanged, memoryChanged } from "@/lib/core/events";
 import {
   closedSettingsHref,
@@ -90,12 +91,14 @@ function GeneralSection({ onOpenInstructions }: { onOpenInstructions: () => void
   const { showSuccess, showError } = useToast();
   const [titleMode, setTitleMode] = React.useState<ChatTitleMode>("ai");
   const [artifacts, setArtifacts] = React.useState(true);
+  const [openPages, setOpenPages] = React.useState(true);
   const [tabNames, setTabNames] = React.useState(false);
   const [busy, setBusy] = React.useState<"profile" | null>(null);
 
   React.useEffect(() => {
     setTitleMode(getChatTitleMode());
     setArtifacts(getArtifactsEnabled());
+    setOpenPages(!getPagesAskFirst());
     setTabNames(getTabNamesEnabled());
   }, []);
 
@@ -127,6 +130,11 @@ function GeneralSection({ onOpenInstructions }: { onOpenInstructions: () => void
       onArtifacts={(enabled) => {
         setArtifacts(enabled);
         setArtifactsEnabled(enabled);
+      }}
+      openPages={openPages}
+      onOpenPages={(enabled) => {
+        setOpenPages(enabled);
+        setPagesAskFirst(!enabled);
       }}
       tabNames={tabNames}
       onTabNames={(enabled) => {

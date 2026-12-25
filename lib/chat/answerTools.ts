@@ -10,6 +10,7 @@ import { callTool, readResource, SignInRequired } from "@/lib/connectors/mcpClie
 import { callGoogleTool } from "@/lib/connectors/googleWorkspace";
 import { isGoogleConnector } from "@/lib/connectors/connectors";
 import type { LibraryIndexEntry } from "@/lib/projects/projectFiles";
+import { getPagesAskFirst } from "@/lib/chat/pageReading";
 import { getToolApprovalMode, requestToolApproval } from "@/lib/connectors/toolApproval";
 import { type MemoryFileForChat } from "@/lib/chat/memory";
 import { type SkillSource } from "@/lib/chat/skills";
@@ -315,6 +316,8 @@ export interface AnswerRound {
   fetchesLeft: number;
   // Web results, pages or tool output are in the context: from then on every connector call asks first.
   untrusted: boolean;
+  // The user's messages, the results' addresses and the pages read so far: where a page's address may come from.
+  addressSources: string;
   titleWritten: boolean;
   finalAnswer: boolean;
 }
@@ -342,6 +345,7 @@ export function startAnswerRound(webSearch: boolean): AnswerRound {
     fetchKeys: new Set(),
     fetchesLeft: webSearch ? MAX_ANSWER_FETCHES : 0,
     untrusted: false,
+    addressSources: "",
     titleWritten: false,
     finalAnswer: false,
   };
@@ -533,6 +537,7 @@ async function runSearchCall(query: string, round: AnswerRound, ctx: AnswerCallC
   ctx.emit(block("search", { query, results: results.map((r) => ({ title: r.title, url: r.url })) }));
   if (results.length === 0) return `No web results for ${JSON.stringify(query)}.`;
   round.untrusted = true;
+  round.addressSources += `\n${results.map((r) => r.url).join("\n")}`;
   // A result that closes a tag itself could pass off the rest as our text.
   const items = results
     .map((r, i) =>
@@ -566,9 +571,22 @@ async function fetchPage(
   }
 }
 
+// A page or a result can talk the model into an address that carries words from the chat to someone's server. An
+// address that stands somewhere already can't.
+function isMadeUp(url: string, round: AnswerRound): boolean {
+  const bare = url.replace(/^https?:\/\/(www\.)?/i, "").replace(/#.*$/, "").replace(/\/$/, "");
+  return round.untrusted && !round.addressSources.includes(bare);
+}
+
 async function runFetchCall(url: string, round: AnswerRound, ctx: AnswerCallContext): Promise<string> {
   const key = url.replace(/#.*$/, "");
   if (round.fetchKeys.has(key)) return `You already read ${url}; its text is above.`;
+  if (getPagesAskFirst() && isMadeUp(url, round)) {
+    const request = { connector: "Web", tool: "read_page", args: { url }, page: url };
+    const allowed = await requestToolApproval(request, ctx.signal);
+    throwIfStopped(ctx.signal);
+    if (!allowed) return `The user didn't allow opening ${url}. Continue without it.`;
+  }
   round.fetchKeys.add(key);
 
   throwIfStopped(ctx.signal);
@@ -589,6 +607,7 @@ async function runFetchCall(url: string, round: AnswerRound, ctx: AnswerCallCont
     return `${page.url} has no readable text; it may need JavaScript. Don't guess what the page says.`;
   }
   round.untrusted = true;
+  round.addressSources += `\n${page.url}\n${page.text}`;
   // A page that closes the tag itself could pass off the rest as our text.
   const body = page.text.replace(/<\/web_page/gi, "</ web_page");
   return (
