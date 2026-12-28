@@ -290,9 +290,6 @@ export function SearchPalette({
               >
                 Cancel
               </button>
-              <kbd className="hidden rounded-md border border-line px-1.5 py-0.5 font-mono text-[11px] text-muted sm:block">
-                esc
-              </kbd>
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pb-2">
