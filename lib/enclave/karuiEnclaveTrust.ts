@@ -70,8 +70,12 @@ export const AMD_ROOTS: Record<string, AmdRoots> = {
 
 // Launch measurements (hex) of the enclave builds the app accepts, from measurements.json of a reproducible
 // build of the enclave repo. A new image or new firmware has a new measurement: release with both old and new
-// before the image changes, and drop the old one after. While empty the app refuses every enclave.
-export const ACCEPTED_MEASUREMENTS: string[] = [
+// before the image changes, and drop the old one after. While both lists are empty the app refuses every enclave.
+export const ACCEPTED_MEASUREMENTS: string[] = [];
+
+// Builds from before the key exchange with ML-KEM-768. Only they may attest a key for X25519 alone: a newer build
+// holds such a key too, for older apps, and our server could ask it for that one.
+export const X25519_MEASUREMENTS: string[] = [
   // Enclave repo commit 46718d6 on a Milan processor.
   "cdb185d5e8fd79c9d2e62c71719c504e8e48bba0b33f27a58e08d160a69d874ee90f56ff91bc09c116048bcdf667180c",
   // Enclave repo commit f163c06 on a Milan processor.

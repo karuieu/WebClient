@@ -101,7 +101,7 @@ function searchSection(karui: EnclaveVerification["karui"]): Section {
     text: "Karui searches the web and opens pages through our own enclave. Your browser checked AMD's signature on it and that it runs a build this app accepts, and encrypts each request to it. The search provider gets the query, but not your IP address or account.",
     facts: [
       { label: "Enclave measurement", value: karui.measurement },
-      { label: "Enclave's key", value: karui.encryptionKey },
+      { label: "SHA-256 of the enclave's key", value: karui.keyFingerprint },
       { label: "Checked", value: karui.checkedAt.toLocaleString() },
     ],
   };

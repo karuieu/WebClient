@@ -1,146 +1,61 @@
+import { KEM_MLKEM768_X25519 } from "@panva/hpke-noble";
+import {
+  AEAD_AES_256_GCM,
+  CipherSuite,
+  KDF_HKDF_SHA256,
+  KEM_DHKEM_X25519_HKDF_SHA256,
+} from "hpke";
 import { base64ToUint8Array, bytesToBase64 } from "@/lib/account/crypto";
 
 // Nothing on the way, our own server included, can read the request or the reply. The enclave's side is
-// internal/channel in its repo, and both test the same fixed vector.
+// internal/channel in its repo, and both test the same fixed vectors.
 
-const INFO = "karui-enclave-channel-v1";
-const REPLY_LABEL = "karui-enclave-channel-v1 reply";
-
-const KEM_SUITE = concatBytes("KEM", [0x00, 0x20]);
-const HPKE_SUITE = concatBytes("HPKE", [0x00, 0x20, 0x00, 0x01, 0x00, 0x02]);
-const KEY_SIZE = 32;
-const NONCE_SIZE = 12;
-const MODE_BASE = 0;
+const HYBRID = {
+  suite: new CipherSuite(KEM_MLKEM768_X25519, KDF_HKDF_SHA256, AEAD_AES_256_GCM),
+  info: "karui-enclave-channel-v2",
+};
+// The enclave builds in X25519_MEASUREMENTS know only this one.
+const X25519 = {
+  suite: new CipherSuite(KEM_DHKEM_X25519_HKDF_SHA256, KDF_HKDF_SHA256, AEAD_AES_256_GCM),
+  info: "karui-enclave-channel-v1",
+};
+const X25519_KEY_SIZE = 32;
+const REPLY_KEY_SIZE = 32;
 
 export type SealedRequest = { encapsulation: string; ciphertext: string };
 export type SealedReply = { nonce: string; ciphertext: string };
-type ReplyKey = { key: CryptoKey; encapsulation: Uint8Array<ArrayBuffer> };
-
-function concatBytes(...parts: (string | ArrayLike<number>)[]): Uint8Array<ArrayBuffer> {
-  const chunks = parts.map((part) => {
-    return typeof part === "string" ? new TextEncoder().encode(part) : Uint8Array.from(part);
-  });
-  const out = new Uint8Array(chunks.reduce((length, chunk) => length + chunk.length, 0));
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.length;
-  }
-  return out;
-}
-
-async function hmac(
-  key: Uint8Array<ArrayBuffer>,
-  data: Uint8Array<ArrayBuffer>,
-): Promise<Uint8Array<ArrayBuffer>> {
-  const imported = await crypto.subtle.importKey(
-    "raw",
-    key,
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  return new Uint8Array(await crypto.subtle.sign("HMAC", imported, data));
-}
-
-// An empty salt is a block of zeros (RFC 5869).
-function labeledExtract(
-  suite: Uint8Array,
-  salt: Uint8Array<ArrayBuffer>,
-  label: string,
-  material: Uint8Array,
-): Promise<Uint8Array<ArrayBuffer>> {
-  return hmac(salt.length ? salt : new Uint8Array(KEY_SIZE), concatBytes("HPKE-v1", suite, label, material));
-}
-
-async function labeledExpand(
-  suite: Uint8Array,
-  key: Uint8Array<ArrayBuffer>,
-  label: string,
-  info: Uint8Array,
-  length: number,
-): Promise<Uint8Array<ArrayBuffer>> {
-  const labeled = concatBytes([length >> 8, length & 0xff], "HPKE-v1", suite, label, info);
-  let block: Uint8Array = new Uint8Array(0);
-  let out: Uint8Array = new Uint8Array(0);
-  for (let counter = 1; out.length < length; counter++) {
-    block = await hmac(key, concatBytes(block, labeled, [counter]));
-    out = concatBytes(out, block);
-  }
-  return out.slice(0, length);
-}
-
-async function sharedSecret(
-  ephemeral: CryptoKeyPair,
-  encapsulation: Uint8Array,
-  enclaveKey: Uint8Array,
-): Promise<Uint8Array<ArrayBuffer>> {
-  const recipient = await crypto.subtle.importKey(
-    "raw",
-    enclaveKey as BufferSource,
-    { name: "X25519" },
-    false,
-    [],
-  );
-  const exchanged = new Uint8Array(
-    await crypto.subtle.deriveBits({ name: "X25519", public: recipient }, ephemeral.privateKey, 256),
-  );
-  const extracted = await labeledExtract(KEM_SUITE, new Uint8Array(0), "eae_prk", exchanged);
-  return labeledExpand(KEM_SUITE, extracted, "shared_secret", concatBytes(encapsulation, enclaveKey), KEY_SIZE);
-}
-
-async function aesKey(raw: Uint8Array<ArrayBuffer>, usage: KeyUsage): Promise<CryptoKey> {
-  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, [usage]);
-}
-
-export async function sealWith(
-  ephemeral: CryptoKeyPair,
-  enclaveKey: Uint8Array,
-  plaintext: Uint8Array,
-): Promise<{ request: SealedRequest; replyKey: ReplyKey }> {
-  const encapsulation = new Uint8Array(await crypto.subtle.exportKey("raw", ephemeral.publicKey));
-  const shared = await sharedSecret(ephemeral, encapsulation, enclaveKey);
-
-  const none = new Uint8Array(0);
-  const context = concatBytes(
-    [MODE_BASE],
-    await labeledExtract(HPKE_SUITE, none, "psk_id_hash", none),
-    await labeledExtract(HPKE_SUITE, none, "info_hash", concatBytes(INFO)),
-  );
-  const secret = await labeledExtract(HPKE_SUITE, shared, "secret", none);
-  const key = await labeledExpand(HPKE_SUITE, secret, "key", context, KEY_SIZE);
-  // One message per key exchange, so the base nonce is the nonce.
-  const nonce = await labeledExpand(HPKE_SUITE, secret, "base_nonce", context, NONCE_SIZE);
-  const exporter = await labeledExpand(HPKE_SUITE, secret, "exp", context, KEY_SIZE);
-  const replySecret = await labeledExpand(HPKE_SUITE, exporter, "sec", concatBytes(REPLY_LABEL), KEY_SIZE);
-
-  const ciphertext = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv: nonce },
-    await aesKey(key, "encrypt"),
-    plaintext as BufferSource,
-  );
-  return {
-    request: {
-      encapsulation: bytesToBase64(encapsulation),
-      ciphertext: bytesToBase64(new Uint8Array(ciphertext)),
-    },
-    replyKey: { key: await aesKey(replySecret, "decrypt"), encapsulation },
-  };
-}
+export type ReplyKey = { key: CryptoKey; encapsulation: Uint8Array };
 
 export async function seal(
   enclaveKey: Uint8Array,
   plaintext: Uint8Array,
 ): Promise<{ request: SealedRequest; replyKey: ReplyKey }> {
-  const ephemeral =
-    (await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"])) as CryptoKeyPair;
-  return sealWith(ephemeral, enclaveKey, plaintext);
+  const { suite, info } = enclaveKey.length === X25519_KEY_SIZE ? X25519 : HYBRID;
+  const encoder = new TextEncoder();
+  const recipient = await suite.DeserializePublicKey(enclaveKey);
+  const { encapsulatedSecret, ctx } = await suite.SetupSender(recipient, { info: encoder.encode(info) });
+  const ciphertext = await ctx.Seal(plaintext);
+  const replySecret = await ctx.Export(encoder.encode(`${info} reply`), REPLY_KEY_SIZE);
+  return {
+    request: {
+      encapsulation: bytesToBase64(encapsulatedSecret),
+      ciphertext: bytesToBase64(ciphertext),
+    },
+    replyKey: {
+      key: await crypto.subtle.importKey("raw", replySecret as BufferSource, "AES-GCM", false, ["decrypt"]),
+      encapsulation: encapsulatedSecret,
+    },
+  };
 }
 
-// The reply is bound to its request: it opens only with that request's key and one-time public key.
+// The reply is bound to its request: it opens only with that request's key and encapsulation.
 export async function openReply(replyKey: ReplyKey, reply: SealedReply): Promise<Uint8Array> {
   const plaintext = await crypto.subtle.decrypt(
-    { name: "AES-GCM", iv: base64ToUint8Array(reply.nonce), additionalData: replyKey.encapsulation },
+    {
+      name: "AES-GCM",
+      iv: base64ToUint8Array(reply.nonce),
+      additionalData: replyKey.encapsulation as BufferSource,
+    },
     replyKey.key,
     base64ToUint8Array(reply.ciphertext),
   );

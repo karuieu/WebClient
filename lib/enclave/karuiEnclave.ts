@@ -2,13 +2,15 @@ import { onSessionCleared } from "@/lib/account/session";
 import { API_URL, apiFetch, apiJSON, IS_PRODUCTION_BUILD, JSON_HEADERS } from "@/lib/core/api";
 import { fromHex, toHex } from "@/lib/enclave/hex";
 import { type Evidence, verifyEvidence } from "@/lib/enclave/karuiAttestation";
-import { openReply, seal, type SealedReply } from "@/lib/enclave/karuiChannel";
-import { ACCEPTED_MEASUREMENTS, AMD_ROOTS } from "@/lib/enclave/karuiEnclaveTrust";
+import type { SealedReply } from "@/lib/enclave/karuiChannel";
+import { ACCEPTED_MEASUREMENTS, AMD_ROOTS, X25519_MEASUREMENTS } from "@/lib/enclave/karuiEnclaveTrust";
 
 // The browser verifies the enclave's attestation before anything is sent, and encrypts every call to the
 // attested key. Our server passes the calls on and signs which account is asking and what kind of call it
 // allowed; it cannot read a call or its answer.
 const NONCE_SIZE = 32;
+// An ML-KEM-768 public key and an X25519 one.
+const HYBRID_KEY_SIZE = 1184 + 32;
 const VERIFIED_FOR_MS = 60 * 60 * 1000;
 // The enclave ends a session after an hour or 4096 calls and says so with this.
 const SESSION_EXPIRED = "session expired";
@@ -67,19 +69,24 @@ async function revocationList(generation: string): Promise<Uint8Array<ArrayBuffe
 
 async function verify(): Promise<Enclave> {
   const nonce = crypto.getRandomValues(new Uint8Array(NONCE_SIZE));
-  const evidence = await apiJSON<Evidence>(`/api/enclave/attestation?nonce=${toHex(nonce)}`);
+  const evidence = await apiJSON<Evidence>(`/api/enclave/attestation?channel=2&nonce=${toHex(nonce)}`);
   try {
     const verified = await verifyEvidence(evidence, {
       nonce,
-      measurements: ACCEPTED_MEASUREMENTS.map(fromHex),
+      measurements: [...ACCEPTED_MEASUREMENTS, ...X25519_MEASUREMENTS].map(fromHex),
       roots: AMD_ROOTS,
       revocationList,
       now: new Date(),
       allowDev: !IS_PRODUCTION_BUILD,
     });
+    const { publicKey, measurement } = verified;
+    const isX25519Build = measurement !== null && X25519_MEASUREMENTS.includes(toHex(measurement));
+    if (publicKey.length !== HYBRID_KEY_SIZE && !isX25519Build) {
+      throw new Error("the enclave attested a key without ML-KEM-768");
+    }
     return {
-      key: verified.publicKey,
-      measurement: verified.measurement,
+      key: publicKey,
+      measurement,
       checkedAt: new Date(),
       staleAfter: Date.now() + VERIFIED_FOR_MS,
       session: null,
@@ -106,16 +113,18 @@ function verifiedEnclave(): Promise<Enclave> {
 export interface KaruiEnclaveVerification {
   checkedAt: Date;
   measurement: string;
-  encryptionKey: string;
+  keyFingerprint: string;
 }
 
 export async function karuiEnclaveVerification(): Promise<KaruiEnclaveVerification> {
   const { key, measurement, checkedAt } = await verifiedEnclave();
   if (!measurement) throw new Error("A development enclave has no attestation.");
-  return { checkedAt, measurement: toHex(measurement), encryptionKey: toHex(key) };
+  const fingerprint = new Uint8Array(await crypto.subtle.digest("SHA-256", key));
+  return { checkedAt, measurement: toHex(measurement), keyFingerprint: toHex(fingerprint) };
 }
 
 async function send(target: Enclave, call: Call): Promise<Result> {
+  const { openReply, seal } = await import("@/lib/enclave/karuiChannel");
   const { request, replyKey } = await seal(target.key, new TextEncoder().encode(JSON.stringify(call)));
   const response = await apiFetch(`${API_URL}/api/enclave/${ROUTES[call.method]}`, {
     method: "POST",
