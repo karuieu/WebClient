@@ -4,7 +4,9 @@ import * as React from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cx } from "@/lib/ui/cx";
+import { domainOf } from "@/lib/ui/domainOf";
 import { remarkRunOnList } from "@/lib/ui/remarkRunOnList";
+import { remarkSourceLinks, type Source } from "@/lib/ui/remarkSourceLinks";
 import { remarkSubSup } from "@/lib/ui/remarkSubSup";
 import { AppLink, appPlace } from "@/components/app/chat/AppLink";
 import { CodeBlock } from "@/components/app/chat/CodeBlock";
@@ -67,6 +69,20 @@ export function MessageLink({ href, children }: MessageLinkProps): React.JSX.Ele
   );
 }
 
+function SourceChip({ href, title, children }: MessageLinkProps & { title: string }): React.JSX.Element {
+  return (
+    <a
+      href={href}
+      title={href ? `${title} (${domainOf(href)})` : title}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="mx-0.5 rounded-full bg-surface-2 box-decoration-clone px-2 py-0.5 text-[12px] text-muted transition-colors duration-150 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+    >
+      {children}
+    </a>
+  );
+}
+
 const components: Components = {
   h1: ({ children }) => (
     <h1 className="mb-3 mt-8 text-[1.5rem] font-medium leading-tight tracking-[-0.025em] first:mt-0">
@@ -90,7 +106,9 @@ const components: Components = {
     </ol>
   ),
   li: ({ children }) => <li className="pl-1">{children}</li>,
-  a: ({ href, children }) => {
+  a: ({ href, children, node }) => {
+    const source = node?.properties.dataSource;
+    if (typeof source === "string") return <SourceChip href={href} title={source}>{children}</SourceChip>;
     const place = appPlace(href);
     return place ? <AppLink place={place} /> : <MessageLink href={href}>{children}</MessageLink>;
   },
@@ -120,9 +138,19 @@ const components: Components = {
   },
 };
 
-export const Markdown = React.memo(function Markdown({ children }: { children: string }) {
+const NO_SOURCES: Source[] = [];
+
+interface MarkdownProps {
+  sources?: Source[];
+  children: string;
+}
+
+export const Markdown = React.memo(function Markdown({ sources = NO_SOURCES, children }: MarkdownProps) {
   return (
-    <ReactMarkdown remarkPlugins={[remarkGfm, remarkRunOnList, remarkSubSup]} components={components}>
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm, remarkRunOnList, remarkSubSup, [remarkSourceLinks, sources]]}
+      components={components}
+    >
       {children}
     </ReactMarkdown>
   );

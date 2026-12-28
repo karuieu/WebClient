@@ -20,6 +20,7 @@ import { type ArtifactType, codeLanguageOf } from "@/lib/artifacts/artifacts";
 import { cx } from "@/lib/ui/cx";
 import { composerCodeBlocks } from "@/lib/ui/composerCode";
 import { composerListItems } from "@/lib/ui/composerLists";
+import { withoutUnfinishedLink } from "@/lib/ui/unfinishedLink";
 import { webLinks } from "@/lib/ui/webLinks";
 import { AttachmentViewer, FileTile, type ViewerAttachment } from "@/components/app/chat/AttachmentViewer";
 import { Markdown, MessageLink } from "@/components/app/chat/Markdown";
@@ -28,7 +29,7 @@ import { PageCard, type PageCardData } from "@/components/app/chat/PageCard";
 import { type PhotoSource, PhotoTile } from "@/components/app/chat/Photo";
 import { Processing } from "@/components/app/chat/Processing";
 import { Preparation } from "@/components/app/chat/Preparation";
-import type { MessageStep, PreparationSegment } from "@/lib/messages/messageBlocks";
+import { type MessageStep, type PreparationSegment, sourcesOf } from "@/lib/messages/messageBlocks";
 import type { QuestionData } from "@/components/app/chat/Questions";
 
 type UserMessageData = {
@@ -642,6 +643,8 @@ export function AssistantMessage({
 }): React.JSX.Element {
   const reduce = useReducedMotion();
   const busy = message.streaming;
+  const text = busy ? withoutUnfinishedLink(message.text) : message.text;
+  const sources = React.useMemo(() => sourcesOf(message.steps ?? []), [message.steps]);
   const variant = message.variant;
   const pages = message.pages ?? [];
 
@@ -656,7 +659,7 @@ export function AssistantMessage({
 
       <div className="min-w-0 flex-1">
         {message.preparation ? (
-          <Preparation segments={message.preparation} status={busy ? message.status : null} />
+          <Preparation segments={message.preparation} sources={sources} status={busy ? message.status : null} />
         ) : (
           <Processing steps={message.steps ?? []} status={busy ? message.status : null} />
         )}
@@ -666,10 +669,10 @@ export function AssistantMessage({
             data-answer
             className={cx(
               "text-[0.9375rem] leading-[1.75] [overflow-wrap:anywhere]",
-              busy && message.text && "stream-caret",
+              busy && text && "stream-caret",
             )}
           >
-            {message.text ? <Markdown>{message.text}</Markdown> : busy && !message.status && <Caret />}
+            {text ? <Markdown sources={sources}>{text}</Markdown> : busy && !message.status && <Caret />}
           </div>
         )}
 

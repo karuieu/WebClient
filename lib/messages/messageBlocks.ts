@@ -24,6 +24,13 @@ export type MessageStep =
   | { kind: "artifacts"; titles: string[] }
   | { kind: "version"; path: string; status: "ok" | "error" };
 
+export function sourcesOf(steps: MessageStep[]): { title: string; url: string }[] {
+  return steps.flatMap((step) => {
+    if (step.kind === "search") return step.sources;
+    return step.kind === "page" && step.status === "ok" ? [{ title: step.title, url: step.url }] : [];
+  });
+}
+
 export type PreparationSegment =
   | { kind: "message"; text: string }
   | { kind: "processing"; steps: MessageStep[] };
