@@ -290,6 +290,7 @@ interface StreamChunk {
     };
   }>;
   usage?: { prompt_tokens?: number; completion_tokens?: number };
+  error?: unknown;
 }
 
 interface StreamPhalaOptions {
@@ -374,6 +375,7 @@ export async function streamPhalaChat(
       const event = line.slice("data:".length).trim();
       if (event === STREAM_END) continue;
       const chunk = JSON.parse(event) as StreamChunk;
+      if (chunk.error) throw new HttpError("provider unavailable", 502);
       if (chunk.usage) {
         inputTokens = chunk.usage.prompt_tokens ?? inputTokens;
         outputTokens = chunk.usage.completion_tokens ?? outputTokens;
