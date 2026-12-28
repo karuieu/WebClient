@@ -11,7 +11,7 @@ import {
 import { type HistoryMessage } from "@/lib/messages/conversation";
 import { maybeAutoMemory } from "@/lib/chat/memory";
 import { packMessageContent } from "@/lib/messages/vision";
-import { applyChatTitle, fallbackTitleChat, getChatTitleMode } from "@/lib/chat/chatTitle";
+import { nameNewChat } from "@/lib/chat/chatTitle";
 import { throwIfStopped } from "@/lib/core/errors";
 import { chatsChanged } from "@/lib/core/events";
 import { thinkingSince } from "@/lib/messages/streamTags";
@@ -157,19 +157,13 @@ export function startSendStream(options: StartSendStreamOptions): boolean {
   };
   streams.set(chatId, state);
 
-  const isFirstMessage = history.length === 0;
-  const imageNames = request.images.map((image) => image.name);
-  const wantAiTitle = isFirstMessage && getChatTitleMode() === "ai";
-  let titleCaptured = false;
   const signal = startController(chatId);
 
   void (async () => {
     try {
       await ready;
       throwIfStopped(signal);
-      if (isFirstMessage && !wantAiTitle) {
-        void fallbackTitleChat(chatId, request.content, imageNames);
-      }
+      if (history.length === 0) void nameNewChat(chatId, request);
 
       const saved = await sendMessage(
         chatId,
@@ -186,19 +180,10 @@ export function startSendStream(options: StartSendStreamOptions): boolean {
             state.activity = activity;
             notify(chatId);
           },
-          onTitle: wantAiTitle
-            ? (title) => {
-              titleCaptured = true;
-              void applyChatTitle(chatId, title);
-            }
-            : undefined,
           signal,
         },
         discard,
       );
-      if (wantAiTitle && !titleCaptured) {
-        void fallbackTitleChat(chatId, request.content, imageNames);
-      }
 
       state.phase = "done";
       state.saved = saved;

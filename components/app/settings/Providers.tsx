@@ -31,8 +31,8 @@ export function ProvidersSettings({
         <div className="relative mb-3 flex items-center gap-1 px-1">
           <h3 className="text-label text-fg/80">Helper model</h3>
           <InfoHint label="About the helper model" className="-my-3">
-            Only memory updates and conversation summaries use this provider. Your chat model keeps its own
-            provider.
+            Only memory updates, conversation summaries and the names of new chats use this provider. Your chat
+            model keeps its own provider.
           </InfoHint>
         </div>
         <div className="rounded-2xl border border-line bg-elevated p-5 pb-3">

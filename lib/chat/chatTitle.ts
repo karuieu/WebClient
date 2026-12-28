@@ -1,4 +1,6 @@
-import { getChat, renameChat } from "@/lib/chat/chat";
+import { getChat, renameChat, setChatBrief, type TurnRequest } from "@/lib/chat/chat";
+import { nameChat } from "@/lib/chat/helperPhases";
+import { HELPER_PROVIDER } from "@/lib/models/providers";
 import { accountSettingKey } from "@/lib/account/session";
 import { chatRenamed, chatsChanged } from "@/lib/core/events";
 
@@ -31,7 +33,7 @@ function clipTitle(text: string): string {
   return oneLine.slice(0, TITLE_MAX_CHARS).trimEnd() + "…";
 }
 
-export async function applyChatTitle(chatId: string, title: string): Promise<void> {
+async function applyChatTitle(chatId: string, title: string): Promise<void> {
   const cleaned = clipTitle(title);
   if (!cleaned) return;
   try {
@@ -44,12 +46,20 @@ export async function applyChatTitle(chatId: string, title: string): Promise<voi
   } catch {}
 }
 
-export async function fallbackTitleChat(
-  chatId: string,
-  firstMessage: string,
-  imageNames: string[] = []
-): Promise<void> {
-  const title = firstMessage.trim() || imageNames[0] || "";
-  if (!title) return;
-  await applyChatTitle(chatId, title);
+// A separate request, because the answering model gets its own thoughts back: asked for a title in the first
+// answer, it went on planning titles in every later one.
+export async function nameNewChat(chatId: string, request: TurnRequest): Promise<void> {
+  const ownTitle = request.content.trim() || request.images[0]?.name || "";
+  const wantsTitle = getChatTitleMode() === "ai";
+  if (!wantsTitle) void applyChatTitle(chatId, ownTitle);
+  try {
+    const wantsBrief = Boolean((await getChat(chatId)).project_id);
+    if (!wantsTitle && !wantsBrief) return;
+    const name = await nameChat(HELPER_PROVIDER, request).catch(() => null);
+    if (wantsTitle) await applyChatTitle(chatId, name?.title || ownTitle);
+    if (wantsBrief && name?.brief) {
+      await setChatBrief(chatId, name.brief);
+      chatsChanged.emit();
+    }
+  } catch {}
 }

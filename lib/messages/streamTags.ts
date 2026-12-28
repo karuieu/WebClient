@@ -1,10 +1,5 @@
-export const TITLE_OPEN = "<chat_title>";
-export const TITLE_CLOSE = "</chat_title>";
-export const BRIEF_OPEN = "<chat_brief>";
-export const BRIEF_CLOSE = "</chat_brief>";
 export const MEMORY_NOTE_OPEN = "<memory_note>";
 export const MEMORY_NOTE_CLOSE = "</memory_note>";
-const TITLE_BLOCK_MAX_CHARS = 300;
 
 function trailingTagPrefixLen(text: string, tag: string): number {
   const maxLength = Math.min(text.length, tag.length - 1);
@@ -27,7 +22,7 @@ export function createTagFilter(
   close: string,
   emit: (token: string) => void,
   onValue: (value: string) => void,
-  maxChars = TITLE_BLOCK_MAX_CHARS,
+  maxChars: number,
 ): { push: (token: string) => void; flush: () => void } {
   let pending = "";
   let done = false;
@@ -87,17 +82,6 @@ export function createTagFilter(
   };
 
   return { push, flush };
-}
-
-function withoutFirstBlock(text: string, open: string, close: string): string {
-  const start = indexOutsideReasoning(text, open, false);
-  const end = start === -1 ? -1 : text.indexOf(close, start + open.length);
-  return end === -1 ? text : text.slice(0, start) + text.slice(end + close.length);
-}
-
-export function stripTitleBlock(response: string): string {
-  return withoutFirstBlock(withoutFirstBlock(response, TITLE_OPEN, TITLE_CLOSE), BRIEF_OPEN, BRIEF_CLOSE)
-    .trimStart();
 }
 
 export function stripMemoryNotes(text: string): string {

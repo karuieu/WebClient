@@ -318,7 +318,6 @@ export interface AnswerRound {
   untrusted: boolean;
   // The user's messages, the results' addresses and the pages read so far: where a page's address may come from.
   addressSources: string;
-  titleWritten: boolean;
   finalAnswer: boolean;
 }
 
@@ -346,7 +345,6 @@ export function startAnswerRound(webSearch: boolean): AnswerRound {
     fetchesLeft: webSearch ? MAX_ANSWER_FETCHES : 0,
     untrusted: false,
     addressSources: "",
-    titleWritten: false,
     finalAnswer: false,
   };
 }

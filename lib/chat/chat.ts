@@ -32,15 +32,7 @@ import { chatChanged, type OpenedChat, refreshChat } from "@/lib/chat/openedChat
 import { type RawMessage, readMessageRows } from "@/lib/chat/messageRows";
 import { forgetPhotos, openPhoto, sealPhoto } from "@/lib/chat/photos";
 import { getSkillsForChat } from "@/lib/chat/skills";
-import {
-  BRIEF_CLOSE,
-  BRIEF_OPEN,
-  createTagFilter,
-  stripTitleBlock,
-  stripToolCalls,
-  TITLE_CLOSE,
-  TITLE_OPEN,
-} from "@/lib/messages/streamTags";
+import { stripToolCalls } from "@/lib/messages/streamTags";
 import { resolveReasoningEffort } from "@/lib/models/reasoning";
 import {
   availableModelInfo,
@@ -73,7 +65,6 @@ import {
 import type { SkillReference } from "@/lib/messages/skillInvocation";
 import type { ArtifactReference } from "@/lib/messages/artifactReference";
 import { apiJSON } from "@/lib/core/api";
-import { chatsChanged } from "@/lib/core/events";
 
 export interface Chat {
   id: string;
@@ -115,8 +106,6 @@ export interface TurnRequest {
 export interface TurnListeners {
   onToken: (token: string) => void;
   onActivity?: (activity: AnswerActivity) => void;
-  onTitle?: (title: string) => void;
-  onBrief?: (brief: string) => void;
   signal?: AbortSignal;
 }
 
@@ -661,42 +650,23 @@ async function streamAnswer(
   context: TurnContext,
   options: AnswerOptions,
 ): Promise<Answer> {
-  const { onToken, onActivity, onTitle, onBrief, webSearch, signal } = options;
-  const written: { title?: string; brief?: string } = {};
-  const briefFilter = onBrief
-    ? createTagFilter(BRIEF_OPEN, BRIEF_CLOSE, onToken, (brief) => (written.brief = brief))
-    : null;
-  const afterTitle = briefFilter ? briefFilter.push : onToken;
-  const titleFilter = onTitle
-    ? createTagFilter(TITLE_OPEN, TITLE_CLOSE, afterTitle, (title) => (written.title = title))
-    : null;
-
+  const { onToken, onActivity, webSearch, signal } = options;
   const answer = await streamE2EChat(
     {
       provider: requireProvider(model),
       model,
       turns: turnsForAI(chatId, turns, model),
       ...context,
-      generateTitle: Boolean(onTitle),
-      generateBrief: Boolean(onBrief),
       webSearch,
       reasoningEffort: resolveReasoningEffort(model),
       onActivity,
       signal,
     },
-    titleFilter ? titleFilter.push : afterTitle,
+    onToken,
   );
-  titleFilter?.flush();
-  briefFilter?.flush();
-
-  const content = onTitle || onBrief ? stripTitleBlock(answer.text) : answer.text;
-  requireAnswer(content);
-  if (!isUnverifiedAnswer(content)) {
-    if (written.title !== undefined) onTitle?.(written.title);
-    if (written.brief !== undefined) onBrief?.(written.brief);
-  }
+  requireAnswer(answer.text);
   return {
-    content,
+    content: answer.text,
     provider: answer.provider,
     inputTokens: answer.inputTokens,
     outputTokens: answer.outputTokens,
@@ -730,7 +700,6 @@ export async function answerMessage(
       : {}),
     connectors: true,
   };
-  const onBrief = project && history.length === 0 ? listeners.onBrief : undefined;
 
   const { content, model, images, files, skill, artifacts } = request;
   const prompt = packMessageContent(content, images, files, skill, artifacts);
@@ -739,7 +708,7 @@ export async function answerMessage(
     model,
     [...turn.history, { role: "user", content: prompt }],
     context,
-    { ...listeners, webSearch: request.webSearch, onBrief },
+    { ...listeners, webSearch: request.webSearch },
   );
 
   if (!project) return { ...answer, content: resolveChatArtifacts(answer.content, history) };
@@ -751,18 +720,11 @@ export async function sendMessage(
   chatId: string,
   history: HistoryMessage[],
   request: TurnRequest,
-  listeners: Omit<TurnListeners, "onBrief">,
+  listeners: TurnListeners,
   discard: string[] = [],
 ): Promise<Message[]> {
   const key = await requireAesKey();
-  const answer = await answerMessage(chatId, history, request, {
-    ...listeners,
-    onBrief: (brief) => {
-      void setChatBrief(chatId, brief)
-        .then(() => chatsChanged.emit())
-        .catch(() => {});
-    },
-  });
+  const answer = await answerMessage(chatId, history, request, listeners);
   const { content, model, images, files, skill, artifacts } = request;
   const photos = images.map(({ name, mime, data }) => ({
     photo: { id: crypto.randomUUID(), name, mime },
@@ -805,7 +767,7 @@ const INCOGNITO_CONTEXT: TurnContext = {
 export async function sendIncognitoMessage(
   history: ChatTurn[],
   request: TurnRequest,
-  listeners: Omit<TurnListeners, "onTitle" | "onBrief">,
+  listeners: TurnListeners,
 ): Promise<Message[]> {
   requireImageSupport(request);
   const { content, model, images, files, webSearch } = request;

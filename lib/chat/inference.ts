@@ -71,7 +71,6 @@ import {
   createTagFilter,
   MEMORY_NOTE_CLOSE,
   MEMORY_NOTE_OPEN,
-  stripTitleBlock,
 } from "@/lib/messages/streamTags";
 
 // The backend only proxies ciphertext: the browser encrypts each message to the attested enclave of the
@@ -214,8 +213,6 @@ interface SystemPromptOptions {
   referencedArtifactsBlock: string;
   skillsBlock: string;
   customInstructions: string;
-  generateTitle: boolean;
-  generateBrief: boolean;
   webSearch: boolean;
   toolsBlock: string;
   statusBlock: string;
@@ -260,14 +257,6 @@ async function buildSystemPrompt(opts: SystemPromptOptions): Promise<string> {
     prompt += `\n\n${CHAT_ARTIFACTS}`;
   }
   if (getArtifactsEnabled()) prompt += siteThemeBlock(readTheme());
-  if (opts.generateTitle) {
-    prompt += opts.generateBrief
-      ? "\n\n<chat_title_request>This is the first message of a new conversation. Begin your reply with a short conversation title (3-6 words, in the SAME language as the user's message) wrapped exactly like this: <chat_title>Title here</chat_title>, then one sentence of at most 20 words on what this conversation is about, in the same language, wrapped exactly like this: <chat_brief>Sentence here</chat_brief> — then continue with your normal answer. Both tags must appear before any other text and must not be mentioned anywhere else.</chat_title_request>"
-      : "\n\n<chat_title_request>This is the first message of a new conversation. Begin your reply with a short conversation title (3-6 words, in the SAME language as the user's message) wrapped exactly like this: <chat_title>Title here</chat_title> — then continue with your normal answer. The tag must appear before any other text and must not be mentioned anywhere else.</chat_title_request>";
-  } else if (opts.generateBrief) {
-    prompt += "\n\n<chat_brief_request>This is the first message of a new conversation. Begin your reply with one sentence of at most 20 words on what this conversation is about, in the SAME language as the user's message, wrapped exactly like this: <chat_brief>Sentence here</chat_brief> — then continue with your normal answer. The tag must appear before any other text and must not be mentioned anywhere else.</chat_brief_request>";
-  }
-
   prompt += opts.toolsBlock;
 
   const files = opts.projectFilesBlock.trim();
@@ -380,7 +369,6 @@ export interface E2EStreamOptions {
   forcedSkill?: SkillReference;
   customInstructions: string;
   conversationSummary: string;
-  generateTitle: boolean;
   webSearch: boolean;
   reasoningEffort?: ReasoningEffort | null;
   onActivity?: (activity: AnswerActivity) => void;
@@ -394,7 +382,6 @@ export interface E2EStreamOptions {
   };
   chatFiles?: { files: LibraryIndexEntry[]; contents: Map<string, string> };
   referencedArtifacts?: ReferencedArtifact[];
-  generateBrief?: boolean;
   signal?: AbortSignal;
 }
 
@@ -587,8 +574,6 @@ export async function streamE2EChat(
       referencedArtifactsBlock: artifacts.current,
       skillsBlock: skillsBlock(round, emit),
       customInstructions: opts.customInstructions,
-      generateTitle: opts.generateTitle && !round.titleWritten,
-      generateBrief: Boolean(opts.generateBrief) && !round.titleWritten,
       webSearch: opts.webSearch,
       toolsBlock,
       statusBlock: answerStatusBlock(round, { aliases, connectorTools }, opts.webSearch),
@@ -727,10 +712,9 @@ async function streamAnswer(
         break;
       }
 
-      round.titleWritten ||= /<\/chat_(title|brief)>/.test(stripReasoning(total.text));
       followUps.push({
         role: "assistant",
-        content: stripTitleBlock(stripReasoning(text)).trim(),
+        content: stripReasoning(text).trim(),
         reasoning: reasoningOf(text),
         toolCalls: result.toolCalls,
       });
@@ -743,7 +727,7 @@ async function streamAnswer(
   } catch (error) {
     if (!(error instanceof StoppedError)) throw error;
     total.text += pendingText;
-    const parsed = parseMessageBlocks(stripTitleBlock(total.text));
+    const parsed = parseMessageBlocks(total.text);
     if (!parsed.answer.trim() && !parsed.steps.some((step) => step.kind !== "notice")) throw error;
     if (pendingText) emit(UNVERIFIED_NOTICE);
     if (!total.text.includes(STOPPED_NOTICE)) emit(STOPPED_NOTICE);
