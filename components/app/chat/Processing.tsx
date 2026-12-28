@@ -2,27 +2,33 @@
 
 import * as React from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { AlertCircle, ChevronDown } from "@/components/kit/icons";
+import { MessageLink } from "@/components/app/chat/Markdown";
+import { AlertCircle, ChevronDown, ChevronRight } from "@/components/kit/icons";
 import { cx } from "@/lib/ui/cx";
+import { domainOf } from "@/lib/ui/domainOf";
+import { splitFirstSentence } from "@/lib/messages/firstSentence";
 import type { MessageStep } from "@/lib/messages/messageBlocks";
 import { summarizeSteps } from "@/lib/messages/stepSummary";
 
 const spring = { type: "spring", bounce: 0, duration: 0.4 } as const;
 
-export function domainOf(url: string): string {
-  try {
-    return new URL(url).hostname.replace(/^www\./, "");
-  } catch {
-    return url;
-  }
-}
-
-function StepLabel({ children, live }: { children: React.ReactNode; live?: boolean }) {
+function Unfold({ id, open, children }: { id: string; open: boolean; children: React.ReactNode }) {
+  const reduceMotion = useReducedMotion();
   return (
-    <p className="text-label mb-2 flex items-center gap-2 text-muted">
-      <span className={cx("size-1.5 rounded-full", live ? "bg-fg" : "bg-line-strong")} />
-      {children}
-    </p>
+    <AnimatePresence initial={false}>
+      {open && (
+        <motion.div
+          id={id}
+          initial={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+          animate={reduceMotion ? { opacity: 1 } : { height: "auto", opacity: 1 }}
+          exit={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0, transition: { duration: 0.2 } }}
+          transition={reduceMotion ? { duration: 0.15 } : spring}
+          className="overflow-hidden"
+        >
+          {children}
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -47,156 +53,110 @@ function pageLabel({ status, from }: Extract<MessageStep, { kind: "page" }>): st
   return status === "ok" ? "Read a page" : "Couldn't open a page";
 }
 
-interface StepProps {
-  step: MessageStep;
-  live: boolean;
+interface Row {
+  label: string;
+  detail?: React.ReactNode;
+  /** What the row unfolds to. */
+  body?: React.ReactNode;
 }
 
-function Step({ step, live }: StepProps) {
+const paragraph = (text: string) => <p className="whitespace-pre-wrap text-[14px] leading-relaxed text-muted">{text}</p>;
+
+function listRow(items: string[], one: string, many: string): Row {
+  if (items.length === 1) return { label: one, detail: items[0] };
+  return {
+    label: many,
+    body: (
+      <ul className="flex flex-col gap-1 text-[13.5px] text-fg/85">
+        {items.map((item, i) => (
+          <li key={i} className="truncate" title={item}>{item}</li>
+        ))}
+      </ul>
+    ),
+  };
+}
+
+const TOOL_OUTCOME = { ok: "", declined: " · you declined", error: " · didn't work" } as const;
+
+function rowOf(step: Exclude<MessageStep, { kind: "notice" }>): Row {
   switch (step.kind) {
-    case "thought":
-      return (
-        <div>
-          <StepLabel live={live}>Thought</StepLabel>
-          <p className="whitespace-pre-wrap pl-3.5 text-[14px] leading-relaxed text-muted">{step.text}</p>
-        </div>
-      );
+    case "thought": {
+      const { first, rest } = splitFirstSentence(step.text);
+      return { label: first, body: rest && paragraph(rest) };
+    }
     case "search":
-      return (
-        <div>
-          <StepLabel live={live}>Searched the web</StepLabel>
-          <div className="pl-3.5">
-            <p className="font-mono text-[12.5px] text-fg">“{step.query}”</p>
-            {step.sources.length > 0 ? (
-              <ul className="mt-2.5 flex flex-col gap-1">
-                {step.sources.map((s) => (
-                  <li key={s.url}>
-                    <SourceLink url={s.url} title={s.title} />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-2.5 text-[13.5px] text-muted">No results found.</p>
-            )}
-          </div>
-        </div>
-      );
+      if (step.sources.length === 0) return { label: "Searched the web", detail: `${step.query} · no results` };
+      return {
+        label: "Searched the web",
+        detail: step.query,
+        body: (
+          <ul className="flex flex-col gap-1">
+            {step.sources.map((source) => (
+              <li key={source.url}>
+                <SourceLink url={source.url} title={source.title} />
+              </li>
+            ))}
+          </ul>
+        ),
+      };
     case "page":
-      return (
-        <div>
-          <StepLabel live={live}>{pageLabel(step)}</StepLabel>
-          <div className="pl-3.5">
-            <SourceLink url={step.url} title={step.title || step.url.replace(/^https?:\/\//, "")} />
-          </div>
-        </div>
-      );
+      return {
+        label: pageLabel(step),
+        detail: <MessageLink href={step.url}>{step.title || step.url.replace(/^https?:\/\//, "")}</MessageLink>,
+      };
     case "vision":
-      return (
-        <div>
-          <StepLabel live={live}>Looked at {step.name}</StepLabel>
-          <p className="pl-3.5 text-[14px] leading-relaxed text-muted">{step.description}</p>
-        </div>
-      );
+      return { label: `Looked at ${step.name}`, body: paragraph(step.description) };
     case "memoryRead":
-      return (
-        <div>
-          <StepLabel live={live}>
-            Read {step.files.length === 1 ? "1 memory file" : `${step.files.length} memory files`}
-          </StepLabel>
-          <ul className="flex flex-col gap-1 pl-3.5">
-            {step.files.map((file) => (
-              <li key={file} className="truncate font-mono text-[12.5px] text-fg" title={file}>
-                {file}
-              </li>
-            ))}
-          </ul>
-        </div>
-      );
+      return listRow(step.files, "Read 1 memory file", `Read ${step.files.length} memory files`);
     case "memory":
-      return (
-        <div>
-          <StepLabel live={live}>{step.action === "edit" ? "Memory updated" : "Memory suggestion"}</StepLabel>
-          <p className="pl-3.5 text-[14px] leading-relaxed text-muted">
-            {step.file && <span className="mr-2 font-mono text-[12px] text-fg">{step.file}</span>}
-            {step.text}
-          </p>
-        </div>
-      );
+      return {
+        label: step.action === "edit" ? "Memory updated" : "Memory suggestion",
+        detail: step.file,
+        body: paragraph(step.text),
+      };
     case "tool":
-      return (
-        <div>
-          <StepLabel live={live}>Used {step.connector}</StepLabel>
-          <p className="pl-3.5 font-mono text-[12.5px] text-fg">
-            {step.tool}
-            {step.status !== "ok" && (
-              <span className="ml-2 text-muted">
-                {step.status === "declined" ? "· you declined" : "· didn't work"}
-              </span>
-            )}
-          </p>
-        </div>
-      );
+      return { label: `Used ${step.connector}`, detail: step.tool + TOOL_OUTCOME[step.status] };
     case "skills":
-      return (
-        <div>
-          <StepLabel live={live}>
-            {step.names.length === 1 ? "Followed a skill" : `Followed ${step.names.length} skills`}
-          </StepLabel>
-          <ul className="flex flex-col gap-1 pl-3.5">
-            {step.names.map((name) => (
-              <li key={name} className="truncate text-[14px] text-fg/85">
-                {name}
-              </li>
-            ))}
-          </ul>
-        </div>
-      );
+      return listRow(step.names, "Followed a skill", `Followed ${step.names.length} skills`);
     case "files":
-      return (
-        <div>
-          <StepLabel live={live}>
-            Read {step.paths.length === 1 ? "1 file" : `${step.paths.length} files`} from the Library
-          </StepLabel>
-          <ul className="flex flex-col gap-1 pl-3.5">
-            {step.paths.map((path) => (
-              <li key={path} className="truncate font-mono text-[12.5px] text-fg" title={path}>
-                {path}
-              </li>
-            ))}
-          </ul>
-        </div>
-      );
+      return listRow(step.paths, "Read 1 file from the Library", `Read ${step.paths.length} files from the Library`);
     case "artifacts":
-      return (
-        <div>
-          <StepLabel live={live}>
-            {step.titles.length === 1 ? "Read an artifact" : `Read ${step.titles.length} artifacts`}
-          </StepLabel>
-          <ul className="flex flex-col gap-1 pl-3.5">
-            {step.titles.map((title, i) => (
-              <li key={i} className="truncate text-[14px] text-fg/85" title={title}>
-                {title}
-              </li>
-            ))}
-          </ul>
-        </div>
-      );
+      return listRow(step.titles, "Read an artifact", `Read ${step.titles.length} artifacts`);
     case "version":
-      return (
-        <div>
-          <StepLabel live={live}>
-            {step.status === "ok"
-              ? "Kept a version of a Library file"
-              : "Couldn't keep a version of a Library file"}
-          </StepLabel>
-          <p className="truncate pl-3.5 font-mono text-[12.5px] text-fg" title={step.path}>
-            {step.path}
-          </p>
-        </div>
-      );
-    default:
-      return null;
+      return {
+        label: step.status === "ok" ? "Kept a version of a Library file" : "Couldn't keep a version of a Library file",
+        detail: step.path,
+      };
   }
+}
+
+function StepRow({ step }: { step: Exclude<MessageStep, { kind: "notice" }> }) {
+  const [open, setOpen] = React.useState(false);
+  const id = React.useId();
+  const { label, detail, body } = rowOf(step);
+  const head = (
+    <span className="min-w-0">
+      {label} {detail && <span className="ml-1 text-fg">{detail}</span>}
+    </span>
+  );
+  if (!body) return <li className="px-4 py-2.5">{head}</li>;
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-controls={id}
+        className="flex w-full cursor-pointer items-center gap-2 px-4 py-2.5 text-left transition-colors duration-150 hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-fg"
+      >
+        {head}
+        <ChevronRight className={cx("size-3.5 shrink-0 transition-transform duration-300 ease-out-soft", open && "rotate-90")} />
+      </button>
+      <Unfold id={id} open={open}>
+        <div className="px-4 pb-3">{body}</div>
+      </Unfold>
+    </li>
+  );
 }
 
 interface ProcessingProps {
@@ -205,7 +165,6 @@ interface ProcessingProps {
 }
 
 export function Processing({ steps, status }: ProcessingProps): React.JSX.Element | null {
-  const reduceMotion = useReducedMotion();
   const [open, setOpen] = React.useState(false);
   const id = React.useId();
 
@@ -245,28 +204,11 @@ export function Processing({ steps, status }: ProcessingProps): React.JSX.Elemen
         </button>
       )}
 
-      <AnimatePresence initial={false}>
-        {open && hasVisible && (
-          <motion.div
-            id={id}
-            key="steps"
-            initial={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
-            animate={reduceMotion ? { opacity: 1 } : { height: "auto", opacity: 1 }}
-            exit={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0, transition: { duration: 0.2 } }}
-            transition={reduceMotion ? { duration: 0.15 } : spring}
-            className="overflow-hidden"
-          >
-            <div className="relative mt-2 flex flex-col gap-5 pb-2 pl-[3px]">
-              <span aria-hidden="true" className="absolute bottom-3 left-[5.5px] top-2 w-px bg-line" />
-              {visible.map((s, i) => (
-                <div key={i} className="relative">
-                  <Step step={s} live={!!status && i === visible.length - 1} />
-                </div>
-              ))}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Unfold id={id} open={open && hasVisible}>
+        <ul className="mt-2 divide-y divide-line rounded-2xl border border-line text-[14px] leading-relaxed text-muted [overflow-wrap:anywhere]">
+          {visible.map((step, i) => <StepRow key={i} step={step} />)}
+        </ul>
+      </Unfold>
 
       {notices.map((n, i) => (
         <div

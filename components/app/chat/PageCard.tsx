@@ -14,7 +14,7 @@ import {
 } from "@/components/kit/icons";
 import { AttachmentViewer, type ViewerAttachment } from "@/components/app/chat/AttachmentViewer";
 import { cx } from "@/lib/ui/cx";
-import { domainOf } from "@/components/app/chat/Processing";
+import { domainOf } from "@/lib/ui/domainOf";
 
 const ICONS = {
   clear: Sun,
