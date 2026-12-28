@@ -295,7 +295,7 @@ export function SearchPalette({
               </kbd>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:pb-2">
               {noResults ? (
                 <div className="px-6 py-14 text-center">
                   <p className="text-[15px] font-medium tracking-[-0.01em]">Nothing matches “{trimmedQuery}”.</p>
@@ -380,30 +380,27 @@ export function SearchPalette({
               )}
             </div>
 
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] font-mono text-[11px] text-muted sm:pb-3">
-              <span>Searched on this device. Nothing leaves your browser.</span>
-              <AnimatePresence initial={false}>
-                {indexing && (
-                  <motion.span
-                    key="indexing"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    aria-live="polite"
-                    className="flex items-center gap-2 tabular-nums"
-                  >
-                    {indexing.paused ? (
-                      <>Paused at {indexing.done} of {indexing.total} chats. Resumes next time.</>
-                    ) : (
-                      <>
-                        <Spinner className="size-3" />
-                        Decrypting {indexing.done} of {indexing.total} chats
-                      </>
-                    )}
-                  </motion.span>
-                )}
-              </AnimatePresence>
-            </div>
+            <AnimatePresence initial={false}>
+              {indexing && (
+                <motion.div
+                  key="indexing"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  aria-live="polite"
+                  className="flex shrink-0 items-center gap-2 border-t border-line px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] font-mono text-[11px] tabular-nums text-muted sm:pb-3"
+                >
+                  {indexing.paused ? (
+                    <>Paused at {indexing.done} of {indexing.total} chats. Resumes next time.</>
+                  ) : (
+                    <>
+                      <Spinner className="size-3" />
+                      Decrypting {indexing.done} of {indexing.total} chats
+                    </>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </motion.div>
         </div>
       )}
