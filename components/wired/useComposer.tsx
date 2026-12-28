@@ -29,6 +29,8 @@ import {
   useImageAttachments,
   useTextFileAttachments,
 } from "@/lib/ui/attachments";
+import { isPaidTier } from "@/lib/account/plan";
+import { useSession } from "@/components/SessionProvider";
 import { useToast } from "@/components/Toast";
 import type { Composer, ComposerAttachment } from "@/components/app/Composer";
 import type { ModelOption } from "@/components/app/ModelPicker";
@@ -201,7 +203,10 @@ export function useComposer({
     const stops = [skillsChanged.listen(reloadSkills), projectsChanged.listen(reloadSkills)];
     return () => stops.forEach((stop) => stop());
   }, [skillsEnabled, reloadSkills]);
-  const [model, setModel] = React.useState<ModelType>("fast");
+  const paid = isPaidTier(useSession().user?.tier);
+  const [chosenModel, setModel] = React.useState<ModelType>("fast");
+  // A chat keeps its model after the plan ends, and Free can no longer send to it.
+  const model = paid || MODEL_CATALOG[chosenModel].tier === "light" ? chosenModel : "fast";
   const pickModel = React.useCallback((id: string) => {
     if (isModelType(id)) setModel(id);
   }, []);
@@ -316,7 +321,7 @@ export function useComposer({
         setEffort(nextEffort);
         setReasoningEffort(nextEffort);
       },
-      moreLocked: false,
+      moreLocked: !paid,
       onUpgrade: () => window.location.assign(PRICING_URL),
       fixed: fixedModel,
     },
