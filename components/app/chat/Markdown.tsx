@@ -51,13 +51,16 @@ interface MessageLinkProps {
   children?: React.ReactNode;
 }
 
+export const INLINE_LINK =
+  "underline decoration-line-strong underline-offset-[3px] transition-colors duration-150 hover:decoration-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg";
+
 export function MessageLink({ href, children }: MessageLinkProps): React.JSX.Element {
   return (
     <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="underline decoration-line-strong underline-offset-[3px] transition-colors duration-150 hover:decoration-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+      className={INLINE_LINK}
     >
       {children}
     </a>

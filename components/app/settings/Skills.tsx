@@ -35,6 +35,8 @@ type SkillsSettingsProps = {
   skills: SkillItem[] | null;
   karuiSkills: KaruiSkillItem[] | null;
   limits: SkillLimits;
+  /** The skill to show until the user opens or closes one. */
+  initialId?: string | null;
   onCreate: (fields: SkillFields) => void;
   onUpdate: (id: string, fields: SkillFields) => void;
   onToggle: (id: string, enabled: boolean) => void;
@@ -376,6 +378,7 @@ export function SkillsSettings({
   skills,
   karuiSkills,
   limits,
+  initialId = null,
   onCreate,
   onUpdate,
   onToggle,
@@ -385,7 +388,8 @@ export function SkillsSettings({
 }: SkillsSettingsProps): React.JSX.Element {
   const reduce = useReducedMotion();
   const [view, setView] = React.useState<View>("yours");
-  const [openId, setOpenId] = React.useState<string | null>(null);
+  const [chosenId, setOpenId] = React.useState<string | null>();
+  const openId = chosenId === undefined ? initialId : chosenId;
 
   const count = skills?.length ?? 0;
   const atLimit = count >= limits.skills;

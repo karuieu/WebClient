@@ -1,14 +1,16 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { MessageLink } from "@/components/app/chat/Markdown";
+import { INLINE_LINK, MessageLink } from "@/components/app/chat/Markdown";
 import { AlertCircle, ChevronDown, ChevronRight } from "@/components/kit/icons";
 import { cx } from "@/lib/ui/cx";
 import { domainOf } from "@/lib/ui/domainOf";
 import { splitFirstSentence } from "@/lib/messages/firstSentence";
 import type { MessageStep } from "@/lib/messages/messageBlocks";
 import { summarizeSteps } from "@/lib/messages/stepSummary";
+import { openSkillNext } from "@/lib/ui/skillToOpen";
 
 const spring = { type: "spring", bounce: 0, duration: 0.4 } as const;
 
@@ -48,6 +50,14 @@ function SourceLink({ url, title }: { url: string; title: string }) {
   );
 }
 
+function SkillLink({ name }: { name: string }) {
+  return (
+    <Link href="/workspace?tab=skills" onNavigate={() => openSkillNext(name)} className={INLINE_LINK}>
+      {name}
+    </Link>
+  );
+}
+
 function pageLabel({ status, from }: Extract<MessageStep, { kind: "page" }>): string {
   if (from === "extension") return "Read a page from the extension";
   return status === "ok" ? "Read a page" : "Couldn't open a page";
@@ -62,14 +72,19 @@ interface Row {
 
 const paragraph = (text: string) => <p className="whitespace-pre-wrap text-[14px] leading-relaxed text-muted">{text}</p>;
 
-function listRow(items: string[], one: string, many: string): Row {
-  if (items.length === 1) return { label: one, detail: items[0] };
+function listRow(
+  items: string[],
+  one: string,
+  many: string,
+  show: (item: string) => React.ReactNode = (item) => item,
+): Row {
+  if (items.length === 1) return { label: one, detail: show(items[0]) };
   return {
     label: many,
     body: (
       <ul className="flex flex-col gap-1 text-[13.5px] text-fg/85">
         {items.map((item, i) => (
-          <li key={i} className="truncate" title={item}>{item}</li>
+          <li key={i} className="truncate" title={item}>{show(item)}</li>
         ))}
       </ul>
     ),
@@ -117,7 +132,12 @@ function rowOf(step: Exclude<MessageStep, { kind: "notice" }>): Row {
     case "tool":
       return { label: `Used ${step.connector}`, detail: step.tool + TOOL_OUTCOME[step.status] };
     case "skills":
-      return listRow(step.names, "Followed a skill", `Followed ${step.names.length} skills`);
+      return listRow(
+        step.names,
+        "Followed a skill",
+        `Followed ${step.names.length} skills`,
+        (name) => <SkillLink name={name} />,
+      );
     case "files":
       return listRow(step.paths, "Read 1 file from the Library", `Read ${step.paths.length} files from the Library`);
     case "artifacts":

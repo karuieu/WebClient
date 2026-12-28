@@ -59,6 +59,7 @@ import {
   updateSkill,
 } from "@/lib/chat/skills";
 import { offerDraft } from "@/lib/ui/draftRescue";
+import { takeSkillToOpen } from "@/lib/ui/skillToOpen";
 import { WORKSPACE_TABS, type WorkspaceTab, WorkspaceView } from "@/components/app/WorkspaceView";
 import { MemoryFiles } from "@/components/app/settings/Memory";
 import { ConnectError, ConnectorsSettings } from "@/components/app/settings/Connectors";
@@ -125,6 +126,14 @@ function SkillsSection({ onCreateWithKarui }: { onCreateWithKarui: () => void })
   const { showSuccess, showError } = useToast();
   const [skills, setSkills] = React.useState<Skill[] | null>(null);
   const [karuiSkills, setKaruiSkills] = React.useState<KaruiSkillState[] | null>(null);
+  const [initialId, setInitialId] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!skills || !karuiSkills) return;
+    const name = takeSkillToOpen();
+    const found = [...skills, ...karuiSkills].find((skill) => skill.name === name);
+    if (found) setInitialId(found.id);
+  }, [skills, karuiSkills]);
 
   React.useEffect(() => {
     listSkills()
@@ -150,6 +159,7 @@ function SkillsSection({ onCreateWithKarui }: { onCreateWithKarui: () => void })
     <SkillsSettings
       skills={skills}
       karuiSkills={karuiSkills}
+      initialId={initialId}
       limits={{ ...SKILL_LIMITS, skills: SKILL_COUNT_LIMIT[isPaidTier(user?.tier) ? "pro" : "free"] }}
       onCreate={async (fields) => {
         try {
