@@ -120,13 +120,19 @@ export function SessionProvider({ children }: { children: ReactNode }): React.JS
   useEffect(() => {
     if (!isInitialized || !isLoggedIn) return;
 
-    const refresh = () => {
-      getAuthControls().then((controls) => setAppPaused(!controls.login_enabled), () => {});
+    const refresh = async () => {
+      const controls = await getAuthControls().catch(() => null);
+      if (!controls) return;
+      setAppPaused(!controls.login_enabled);
+      if (controls.signed_in !== false) return;
+      // A new password replaces the cookie, and this answer may still be about the old one, so ask again.
+      const { status } = await checkSession();
+      if (status === "rejected" && sessionLive.current) void endSession();
     };
-    refresh();
+    void refresh();
     const timer = window.setInterval(refresh, 15_000);
     return () => window.clearInterval(timer);
-  }, [isInitialized, isLoggedIn]);
+  }, [isInitialized, isLoggedIn, endSession]);
 
   const refreshUser = useCallback(async (): Promise<void> => {
     const freshUser = await getMe();

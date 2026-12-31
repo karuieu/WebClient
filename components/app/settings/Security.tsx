@@ -110,6 +110,7 @@ const formatDate = (iso: string) =>
 type SecuritySettingsProps = {
   twoFactor: TwoFactorStatus | null;
   recovery: RecoveryStatus | null;
+  devices: React.ReactNode;
   onSetUp: () => void;
   onTurnOff: () => void;
   onNewCodes: () => void;
@@ -122,6 +123,7 @@ type SecuritySettingsProps = {
 export function SecuritySettings({
   twoFactor,
   recovery,
+  devices,
   onSetUp,
   onTurnOff,
   onNewCodes,
@@ -223,6 +225,8 @@ export function SecuritySettings({
           )}
         />
       </Group>
+
+      {devices}
 
       <SectionIntro>
         Two-factor protects your account if your password leaks. A recovery phrase gets your chats back if you

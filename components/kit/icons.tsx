@@ -336,6 +336,40 @@ export const LogOut = (p: IconProps): React.JSX.Element => (
   </Icon>
 );
 
+export const Laptop = (p: IconProps): React.JSX.Element => (
+  <Icon {...p}>
+    <rect x="4" y="4" width="16" height="12" rx="2" />
+    <path d="M2 20h20" />
+  </Icon>
+);
+
+export const Monitor = (p: IconProps): React.JSX.Element => (
+  <Icon {...p}>
+    <rect x="2" y="3" width="20" height="14" rx="2" />
+    <path d="M8 21h8M12 17v4" />
+  </Icon>
+);
+
+export const Smartphone = (p: IconProps): React.JSX.Element => (
+  <Icon {...p}>
+    <rect x="6.5" y="2" width="11" height="20" rx="2.5" />
+    <path d="M12 18h.01" />
+  </Icon>
+);
+
+export const Tablet = (p: IconProps): React.JSX.Element => (
+  <Icon {...p}>
+    <rect x="4" y="2" width="16" height="20" rx="2" />
+    <path d="M12 18h.01" />
+  </Icon>
+);
+
+export const Terminal = (p: IconProps): React.JSX.Element => (
+  <Icon {...p}>
+    <path d="m4 17 6-6-6-6M12 19h8" />
+  </Icon>
+);
+
 export const ArrowUpRight = (p: IconProps): React.JSX.Element => (
   <Icon {...p}>
     <path d="M7 7h10v10M7 17 17 7" />

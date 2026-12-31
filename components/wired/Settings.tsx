@@ -30,6 +30,7 @@ import {
   type TwoFactorStatus,
   updateProfile,
 } from "@/lib/account/auth";
+import { type Device, getDevices, signOutDevice, signOutOtherDevices } from "@/lib/account/devices";
 import { type BillingStatus, getBillingStatus, getModelRates, type ModelRate } from "@/lib/account/billing";
 import { modelName } from "@/lib/models/modelName";
 import { type ChatTitleMode, getChatTitleMode, setChatTitleMode } from "@/lib/chat/chatTitle";
@@ -69,6 +70,7 @@ import { MemorySettings } from "@/components/app/settings/Memory";
 import { ProvidersSettings } from "@/components/app/settings/Providers";
 import { BillingSettings } from "@/components/app/settings/Billing";
 import { DangerSettings } from "@/components/app/settings/Danger";
+import { deviceName, DevicesGroup, SignOutDeviceDialog } from "@/components/app/settings/Devices";
 import {
   BackupCodesDialog,
   ChangePasswordDialog,
@@ -401,6 +403,42 @@ type TwoFactorSetupState = {
   codes?: string[];
 };
 
+function DevicesSection() {
+  const { showSuccess, showError } = useToast();
+  const [devices, setDevices] = React.useState<Device[] | null>(null);
+  const [target, setTarget] = React.useState<Device | "others" | null>(null);
+  const [busy, setBusy] = React.useState(false);
+
+  const load = React.useCallback(
+    () => getDevices().then(setDevices, () => showError("Couldn't load your devices")),
+    [showError],
+  );
+  React.useEffect(() => void load(), [load]);
+
+  const signOut = async () => {
+    if (!target) return;
+    setBusy(true);
+    try {
+      if (target === "others") await signOutOtherDevices();
+      else await signOutDevice(target.id);
+      showSuccess(target === "others" ? "Signed out everywhere else." : `Signed out ${deviceName(target)}.`);
+      setTarget(null);
+      await load();
+    } catch (e) {
+      showError(errorText(e, "Couldn't sign out"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <DevicesGroup devices={devices} onSignOut={setTarget} onSignOutOthers={() => setTarget("others")} />
+      <SignOutDeviceDialog target={target} loading={busy} onConfirm={signOut} onClose={() => setTarget(null)} />
+    </>
+  );
+}
+
 function SecuritySection() {
   const { showSuccess, showError } = useToast();
   const { user } = useSession();
@@ -456,6 +494,7 @@ function SecuritySection() {
     <>
       <SecuritySettings
         twoFactor={twoFactor}
+        devices={<DevicesSection />}
         onSetUp={() => {
           setError(null);
           setSetup({ step: "password" });
