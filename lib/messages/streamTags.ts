@@ -84,6 +84,23 @@ export function createTagFilter(
   return { push, flush };
 }
 
+/** Breaks a tag only the app may write, so the model can't pass its own text off as the app's. */
+export function createTagBreaker(tag: string, emit: (token: string) => void): { push: (token: string) => void; flush: () => void } {
+  let pending = "";
+  const release = (hold: number): void => {
+    const out = pending.slice(0, pending.length - hold);
+    pending = pending.slice(pending.length - hold);
+    if (out) emit(out);
+  };
+  return {
+    push: (token) => {
+      pending = (pending + token).replaceAll(tag, tag.replace(">", " >"));
+      release(trailingTagPrefixLen(pending, tag));
+    },
+    flush: () => release(0),
+  };
+}
+
 export function stripMemoryNotes(text: string): string {
   return text.replace(/<memory_note>[\s\S]*?<\/memory_note>/g, "");
 }

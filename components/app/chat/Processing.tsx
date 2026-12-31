@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { CodeBlock } from "@/components/app/chat/CodeBlock";
 import { INLINE_LINK, MessageLink } from "@/components/app/chat/Markdown";
 import { AlertCircle, ChevronDown, ChevronRight } from "@/components/kit/icons";
 import { cx } from "@/lib/ui/cx";
@@ -91,6 +92,21 @@ function listRow(
   };
 }
 
+function Printed({ label, text }: { label: string; text: string }) {
+  return (
+    <div>
+      <p className="text-label text-muted">{label}</p>
+      <pre
+        tabIndex={0}
+        aria-label={label}
+        className="mt-1.5 max-h-72 overflow-auto font-mono text-[12.5px] leading-relaxed text-fg/85 outline-none [overflow-wrap:normal] focus-visible:ring-2 focus-visible:ring-fg"
+      >
+        {text}
+      </pre>
+    </div>
+  );
+}
+
 const TOOL_OUTCOME = { ok: "", declined: " · you declined", error: " · didn't work" } as const;
 
 function rowOf(step: Exclude<MessageStep, { kind: "notice" }>): Row {
@@ -142,6 +158,17 @@ function rowOf(step: Exclude<MessageStep, { kind: "notice" }>): Row {
       return listRow(step.paths, "Read 1 file from the Library", `Read ${step.paths.length} files from the Library`);
     case "artifacts":
       return listRow(step.titles, "Read an artifact", `Read ${step.titles.length} artifacts`);
+    case "code":
+      return {
+        label: step.error ? "Code didn't work" : "Ran code",
+        body: (
+          <div className="flex flex-col gap-3">
+            <CodeBlock language="python" code={step.code} />
+            {step.output && <Printed label="Output" text={step.output} />}
+            {step.error && <Printed label="Error" text={step.error} />}
+          </div>
+        ),
+      };
     case "version":
       return {
         label: step.status === "ok" ? "Kept a version of a Library file" : "Couldn't keep a version of a Library file",
@@ -150,8 +177,8 @@ function rowOf(step: Exclude<MessageStep, { kind: "notice" }>): Row {
   }
 }
 
-function StepRow({ step }: { step: Exclude<MessageStep, { kind: "notice" }> }) {
-  const [open, setOpen] = React.useState(false);
+function StepRow({ step, startsOpen }: { step: Exclude<MessageStep, { kind: "notice" }>; startsOpen: boolean }) {
+  const [open, setOpen] = React.useState(startsOpen);
   const id = React.useId();
   const { label, detail, body } = rowOf(step);
   const head = (
@@ -226,7 +253,9 @@ export function Processing({ steps, status }: ProcessingProps): React.JSX.Elemen
 
       <Unfold id={id} open={open && hasVisible}>
         <ul className="mt-2 divide-y divide-line rounded-2xl border border-line text-[14px] leading-relaxed text-muted [overflow-wrap:anywhere]">
-          {visible.map((step, i) => <StepRow key={i} step={step} />)}
+          {visible.map((step, i) => (
+            <StepRow key={i} step={step} startsOpen={visible.length === 1 && step.kind === "code"} />
+          ))}
         </ul>
       </Unfold>
 

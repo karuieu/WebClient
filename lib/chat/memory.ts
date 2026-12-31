@@ -604,7 +604,8 @@ async function readFreshTurns(key: CryptoKey, pending: PendingMemoryChat[]): Pro
         const parsed = parseMessageContent(content);
         content = parsed.text;
         if (parsed.images.length > 0) content += `\n[attached ${parsed.images.length} image(s)]`;
-        if (parsed.files.length > 0) content += `\n[attached ${parsed.files.length} file(s)]`;
+        const fileCount = parsed.files.length + (parsed.dataFiles?.length ?? 0);
+        if (fileCount > 0) content += `\n[attached ${fileCount} file(s)]`;
       }
       turns.push({ role: message.role, content, at: message.created_at });
     }

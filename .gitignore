@@ -2,6 +2,7 @@ node_modules/
 .next/
 .next-build/
 .next.prev/
+public/python/
 *.tsbuildinfo
 next-env.d.ts
 .

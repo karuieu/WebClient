@@ -1,3 +1,4 @@
+import type { MadeFile } from "@/lib/code/codeSession";
 import type { PageCard } from "@/lib/messages/pageCard";
 
 export type ToolCallFailure = "format" | "unfinished" | "unknown_tool" | "unavailable";
@@ -29,6 +30,7 @@ interface WrittenBlocks {
   memory_read: { files: string[] };
   memory_write: MemoryWrite;
   kept_version: { path: string; status: "ok" | "error" };
+  code_run: { code: string; output: string; error: string; charts: MadeFile[]; files: MadeFile[] };
 }
 
 export type WrittenTag = keyof WrittenBlocks;
@@ -45,6 +47,7 @@ export const UI_STEP_TAGS: readonly BlockTag[] = [
   "artifacts_read",
   "memory_read",
   "kept_version",
+  "code_run",
   "helper_message",
 ];
 

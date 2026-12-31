@@ -69,7 +69,7 @@ function contentSecurityPolicy(nonce: string): string {
     "media-src 'self' blob:",
     "object-src 'none'",
     // Artifact srcdoc previews inherit this policy rather than using frame-src.
-    `frame-src ${RELAY_ORIGIN}`,
+    `frame-src 'self' ${RELAY_ORIGIN}`,
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -153,6 +153,6 @@ export function middleware(request: NextRequest): NextResponse<unknown> {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|opengraph-image|icon\\.svg|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$|api/).*)",
+    "/((?!_next/static|_next/image|favicon.ico|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|opengraph-image|icon\\.svg|python/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$|api/).*)",
   ],
 };

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { INCOGNITO_CHAT_ID, type Message, sendIncognitoMessage, type TurnRequest } from "@/lib/chat/chat";
 import { StoppedError } from "@/lib/core/errors";
+import { forgetPhotos } from "@/lib/chat/photos";
 import { clearQuoted, markQuoted } from "@/lib/messages/quotedHighlight";
 import { packMessageContent } from "@/lib/messages/vision";
 import { downloadArtifact } from "@/lib/artifacts/artifacts";
@@ -49,6 +50,8 @@ export function IncognitoChat({ first, halloween }: IncognitoChatProps): React.J
   const model = composer.model;
 
   React.useEffect(() => clearQuoted, []);
+  const stop = React.useRef<AbortController | null>(null);
+  React.useEffect(() => () => forgetPhotos(INCOGNITO_CHAT_ID), []);
 
   const send = React.useCallback((request: TurnRequest) => {
     setQuote(null);
@@ -68,7 +71,10 @@ export function IncognitoChat({ first, halloween }: IncognitoChatProps): React.J
     setMessages((prev) => [...prev, pending]);
     setStream({ content: "", activity: null });
 
+    const controller = new AbortController();
+    stop.current = controller;
     sendIncognitoMessage(history, request, {
+      signal: controller.signal,
       onToken: (token) =>
         setStream((s) => {
           if (!s) return s;
@@ -137,6 +143,7 @@ export function IncognitoChat({ first, halloween }: IncognitoChatProps): React.J
         composer={{
           ...composer.props,
           sending: streaming,
+          onStop: () => stop.current?.abort(),
           quote,
           onClearQuote: () => {
             setQuote(null);

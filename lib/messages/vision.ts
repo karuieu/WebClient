@@ -4,6 +4,7 @@ import { parseSkillReference, type SkillReference } from "@/lib/messages/skillIn
 import { type ArtifactReference, parseArtifactReferences } from "@/lib/messages/artifactReference";
 import type { ModelImage } from "@/lib/messages/context";
 import { modelFacts } from "@/lib/models/catalog";
+import { type DataFile, dataFileForAI, type MessageDataFile, parseDataFiles } from "@/lib/messages/dataFiles";
 
 // Images and text attachments in chat. A message's ciphertext holds a JSON envelope that lists them; models
 // that cannot read images are never sent them.
@@ -23,8 +24,16 @@ export interface StoredPhoto {
 
 type MessageImage = ChatImage | StoredPhoto;
 
-// The backend takes up to 5 photos per message and 5 MiB per photo, so the two limits must stay the same.
+// The backend takes up to 5 photos per message and 5 MiB per photo, so the limits must stay the same. Data files,
+// charts and files made by code are stored as photos too.
 export const MAX_IMAGES_PER_MESSAGE = 5;
+const MAX_STORED_BYTES = 5 * 1024 ** 2;
+const SEALING_BYTES = 28;
+
+export function fitsInMessage(data: string): boolean {
+  return ((data.length - data.indexOf(",")) * 3) / 4 + SEALING_BYTES <= MAX_STORED_BYTES;
+}
+
 const MAX_IMAGE_DATAURL_CHARS = 6_000_000;
 
 const MAX_IMAGE_DIMENSION = 2048;
@@ -33,6 +42,8 @@ export interface ChatTextFile {
   name: string;
   content: string;
 }
+
+export type ChatFile = ChatTextFile | DataFile;
 
 export const MAX_TEXT_FILES_PER_MESSAGE = 5;
 export const MAX_TEXT_FILE_CHARS = 200_000;
@@ -89,24 +100,26 @@ export const IMAGES_UNSUPPORTED_NOTE = "This model can't read images. Change the
 
 const ATTACHMENT_MARK = '{"karui_att":1';
 
-// Stored photos have a key of their own: an app from before them reads `images` only, and still shows the
-// text.
+// Stored photos and data files have keys of their own: an app from before them doesn't read those, and still shows
+// the text.
 export function packMessageContent(
   text: string,
   images: MessageImage[],
-  files: ChatTextFile[] = [],
+  files: (ChatTextFile | MessageDataFile)[] = [],
   skill?: SkillReference,
   artifacts?: ArtifactReference[],
 ): string {
   if (images.length === 0 && files.length === 0 && !skill && !artifacts?.length) return text;
 
   const photos = images.filter((image) => !("data" in image));
+  const dataFiles = files.filter((file) => !("content" in file));
   return JSON.stringify({
     karui_att: 1,
     text,
     images: images.filter((image) => "data" in image),
-    files,
+    files: files.filter((file) => "content" in file),
     ...(photos.length ? { photos } : {}),
+    ...(dataFiles.length ? { data_files: dataFiles } : {}),
     ...(skill ? { skill } : {}),
     ...(artifacts?.length ? { artifacts } : {}),
   });
@@ -116,12 +129,14 @@ interface ParsedMessageContent {
   text: string;
   images: MessageImage[];
   files: ChatTextFile[];
+  dataFiles?: MessageDataFile[];
   skill?: SkillReference;
   artifacts?: ArtifactReference[];
 }
 
 export function parseMessageContent(content: string): ParsedMessageContent {
-  if (!content.startsWith(ATTACHMENT_MARK)) return { text: content, images: [], files: [] };
+  const plain: ParsedMessageContent = { text: content, images: [], files: [] };
+  if (!content.startsWith(ATTACHMENT_MARK)) return plain;
 
   try {
     const parsed = JSON.parse(content) as {
@@ -130,13 +145,15 @@ export function parseMessageContent(content: string): ParsedMessageContent {
       images?: ChatImage[];
       photos?: StoredPhoto[];
       files?: ChatTextFile[];
+      data_files?: unknown;
       skill?: unknown;
       artifacts?: unknown;
     };
-    if (parsed.karui_att !== 1) return { text: content, images: [], files: [] };
+    if (parsed.karui_att !== 1) return plain;
 
     const skill = parseSkillReference(parsed.skill);
     const artifacts = parseArtifactReferences(parsed.artifacts);
+    const dataFiles = parseDataFiles(parsed.data_files);
     const storedImages = Array.isArray(parsed.images)
       ? parsed.images.filter((image) => image && typeof image.data === "string")
       : [];
@@ -150,11 +167,12 @@ export function parseMessageContent(content: string): ParsedMessageContent {
       text: typeof parsed.text === "string" ? parsed.text : "",
       images: [...storedImages, ...storedPhotos],
       files,
+      ...(dataFiles.length ? { dataFiles } : {}),
       ...(skill ? { skill } : {}),
       ...(artifacts ? { artifacts } : {}),
     };
   } catch {
-    return { text: content, images: [], files: [] };
+    return plain;
   }
 }
 
@@ -164,12 +182,13 @@ export function turnContentForAI(
   openPhoto: (photo: StoredPhoto) => Promise<string> = (photo) =>
     Promise.reject(new Error(`The photo “${photo.name}” can't be loaded.`)),
 ): { content: string; images?: ModelImage[] } {
-  const { text, images, files } = parseMessageContent(content);
+  const { text, images, files, dataFiles = [] } = parseMessageContent(content);
 
   let out = text;
   for (const file of files) {
     out += `\n\n<attached_file name="${file.name || "file"}">\n${file.content}\n</attached_file>`;
   }
+  for (const file of dataFiles) out += `\n\n${dataFileForAI(file)}`;
 
   if (images.length === 0) return { content: out.trim() };
 

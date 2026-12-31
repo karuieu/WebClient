@@ -16,7 +16,8 @@ import type { StoredPhoto } from "@/lib/messages/vision";
 const MAX_CHARACTERS = 30_000_000;
 const LOAD_TIMEOUT_MS = 120_000;
 
-const opened = new Map<string, { chatId: string; data: string }>();
+// `unsaved` ones exist nowhere else, so they are never dropped to make room.
+const opened = new Map<string, { chatId: string; data: string; unsaved?: boolean }>();
 const opening = new Map<string, Promise<string>>();
 let generation = 0;
 
@@ -34,9 +35,18 @@ function rememberPhoto(chatId: string, id: string, data: string): void {
   let total = [...opened.values()].reduce((sum, photo) => sum + photo.data.length, 0);
   for (const [oldest, photo] of opened) {
     if (total <= MAX_CHARACTERS) break;
+    if (photo.unsaved) continue;
     opened.delete(oldest);
     total -= photo.data.length;
   }
+}
+
+export function holdUnsaved(chatId: string, id: string, data: string): void {
+  opened.set(id, { chatId, data, unsaved: true });
+}
+
+export function dropUnsaved(ids: string[]): void {
+  for (const id of ids) if (opened.get(id)?.unsaved) opened.delete(id);
 }
 
 export function openedPhoto(id: string): string | undefined {
@@ -74,6 +84,7 @@ export async function sealPhoto(
 }
 
 async function loadPhoto(chatId: string, messageId: string, photo: StoredPhoto): Promise<string> {
+  const kind = photo.mime.startsWith("image/") ? "photo" : "file";
   const key = await requireAesKey();
   let sealed: Uint8Array<ArrayBuffer>;
   try {
@@ -83,15 +94,15 @@ async function loadPhoto(chatId: string, messageId: string, photo: StoredPhoto):
     sealed = new Uint8Array(await response.arrayBuffer());
   } catch (error) {
     const message = statusOf(error) === 404
-      ? `The photo “${photo.name}” is missing on the server.`
-      : `Couldn't load the photo “${photo.name}”. Check your connection and try again.`;
+      ? `The ${kind} “${photo.name}” is missing on the server.`
+      : `Couldn't load the ${kind} “${photo.name}”. Check your connection and try again.`;
     throw new Error(message, { cause: error });
   }
   let bytes: Uint8Array<ArrayBuffer>;
   try {
     bytes = await decryptBytes(key, sealed, photoAad(chatId, messageId, photo.id));
   } catch (error) {
-    throw new Error(`The photo “${photo.name}” can't be decrypted.`, { cause: error });
+    throw new Error(`The ${kind} “${photo.name}” can't be decrypted.`, { cause: error });
   }
   return `data:${photo.mime};base64,${bytesToBase64(bytes)}`;
 }

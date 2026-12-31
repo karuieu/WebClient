@@ -6,9 +6,11 @@ export const MAX_CONNECTOR_CALLS = 5;
 
 export const MAX_SKILLS_PER_TURN = 3;
 
+export const MAX_CODE_RUNS = 6;
+
 export const QUERY_MAX_CHARS = 200;
 
-export type AnswerToolName = "web_search" | "read_page" | "load_context" | "use_connector";
+export type AnswerToolName = "web_search" | "read_page" | "load_context" | "use_connector" | "run_code";
 
 function answerTool(
   name: AnswerToolName,
@@ -19,8 +21,8 @@ function answerTool(
   return { type: "function", function: { name, description, parameters } };
 }
 
-// Our server can read these definitions, so every request carries the same four: a list that followed the turn
-// would show who has memory files or connectors. DeepSeek also drops all earlier reasoning from a request
+// Our server can read these definitions, so every request of an app carries the same ones: a list that followed the
+// turn would show who has memory files, connectors or a table to count. DeepSeek also drops all earlier reasoning from a request
 // without tools.
 export const ANSWER_TOOLS: PhalaFunctionTool[] = [
   answerTool(
@@ -47,6 +49,21 @@ export const ANSWER_TOOLS: PhalaFunctionTool[] = [
     },
   ),
 ];
+
+export const RUN_CODE_TOOL: PhalaFunctionTool = answerTool(
+  "run_code",
+  "Run Python on the user's attached files, in a sandbox in their browser. Works only while <run_code_status> offers runs.",
+  { code: { type: "string", description: "The whole Python script to run." } },
+);
+
+export const CODE_RULES =
+  "You can run Python on the user's files: call run_code with a script. Use it for every number, total, comparison or chart that comes from a file, " +
+  "also when the file's text is in the conversation, and answer from what the code printed. " +
+  "pandas, numpy, matplotlib and openpyxl are installed; nothing else can be, and there is no internet. " +
+  "The files are in the working directory. Variables stay for the next run in this answer. Print what you need to see; long output is cut. " +
+  "Every matplotlib figure becomes a chart and every other file you save becomes a download. Both stand below your text, so never say they are above, and don't write image tags, links or paths to them. " +
+  'Excel number formats in openpyxl always use the English notation, such as "#,##0.00", in every language. ' +
+  "Label charts in the language of the conversation. When the code fails, fix it and run it again. When it can't run, say so and don't guess the numbers.";
 
 export const READ_RULES =
   "You can load context before you answer. The indexes below list what exists; their contents are not loaded until you ask. " +

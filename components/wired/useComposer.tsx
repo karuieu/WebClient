@@ -15,15 +15,16 @@ import {
 import { prewarmProvider } from "@/lib/chat/inference";
 import { getMemorySettings } from "@/lib/chat/memory";
 import {
+  type ChatFile,
   type ChatImage,
-  type ChatTextFile,
   IMAGES_UNSUPPORTED_NOTE,
   MAX_IMAGES_PER_MESSAGE,
   MAX_TEXT_FILES_PER_MESSAGE,
   modelSupportsImages,
 } from "@/lib/messages/vision";
 import {
-  FILE_ACCEPT,
+  fileAccept,
+  isRead,
   pastedTextFile,
   useFileDrop,
   useImageAttachments,
@@ -43,7 +44,8 @@ import { readMentions, writeMentions } from "@/lib/messages/mentions";
 import { splitQuote } from "@/lib/messages/quote";
 import type { ArtifactReference } from "@/lib/messages/artifactReference";
 import { useArtifactMentions } from "@/components/wired/useArtifactMentions";
-import { textSize } from "@/lib/ui/formatBytes";
+import { formatBytes, textSize } from "@/lib/ui/formatBytes";
+import { python } from "@/lib/code/python";
 
 const PREWARM_INTERVAL_MS = 10_000;
 
@@ -93,7 +95,7 @@ export function useComposer({
     reference?: SkillReference,
     artifacts?: ArtifactReference[],
     images?: ChatImage[],
-    files?: ChatTextFile[],
+    files?: ChatFile[],
   ) => void;
   model: ModelType;
   setModel: (id: string) => void;
@@ -102,7 +104,7 @@ export function useComposer({
   memoryAvailable: boolean;
   syncMemoryAvailable: () => void;
   images: ChatImage[];
-  files: ChatTextFile[];
+  files: ChatFile[];
   busy: boolean;
   isEmpty: boolean;
   reset: () => void;
@@ -139,7 +141,7 @@ export function useComposer({
       reference?: SkillReference,
       artifacts: ArtifactReference[] = [],
       images: ChatImage[] = [],
-      files: ChatTextFile[] = [],
+      files: ChatFile[] = [],
     ) => {
       const catalog = skillStateRef.current?.catalog;
       const skill = reference && catalog?.status === "ready"
@@ -231,7 +233,11 @@ export function useComposer({
     setOptions(buildModelOptions());
   }, []);
 
-  const files = docs.entries.flatMap(({ name, content }) => (content === null ? [] : [{ name, content }]));
+  const files = docs.entries.filter(isRead).map((entry): ChatFile => {
+    const { name } = entry;
+    if ("content" in entry) return { name, content: entry.content };
+    return { name, size: entry.size, about: entry.about, data: entry.data };
+  });
   const attachments: ComposerAttachment[] = [
     ...imgs.images.map((img, i) => ({
       id: `img-${i}`,
@@ -239,11 +245,16 @@ export function useComposer({
       name: img.name,
       src: img.data,
     })),
-    ...docs.entries.map(({ id, name, content }) =>
-      content === null
-        ? { id, kind: "reading" as const, name }
-        : { id, kind: "file" as const, name, content, meta: textSize(content) }
-    ),
+    ...docs.entries.map((entry): ComposerAttachment => {
+      const { id, name } = entry;
+      if (!isRead(entry)) {
+        const { progress } = entry;
+        return { id, kind: "reading", name, progress: progress && progress < 1 ? Math.floor(progress * 100) : undefined };
+      }
+      return "content" in entry
+        ? { id, kind: "file", name, content: entry.content, meta: textSize(entry.content) }
+        : { id, kind: "file", name, content: entry.about, meta: formatBytes(entry.size), isDescription: true };
+    }),
   ];
 
   // The gateway replaces a model's host every few minutes, so it is checked again while the user writes, not
@@ -267,6 +278,8 @@ export function useComposer({
     ),
   );
 
+  const fileKinds = python() ? "text, PDF or Excel" : "text or PDF";
+
   const props: React.ComponentProps<typeof Composer> = {
     value: text,
     onChange: setText,
@@ -274,6 +287,10 @@ export function useComposer({
       if (busy) return;
       if (imgs.images.length > 0 && !imagesOn) {
         showError(IMAGES_UNSUPPORTED_NOTE);
+        return;
+      }
+      if (imgs.images.length + files.filter((file) => "data" in file).length > MAX_IMAGES_PER_MESSAGE) {
+        showError(`You can send up to ${MAX_IMAGES_PER_MESSAGE} images and large tables together. Remove some.`);
         return;
       }
       onSubmit();
@@ -288,12 +305,12 @@ export function useComposer({
     } satisfies ComposerSkills,
     artifacts: artifactMentions.props,
     attachments,
-    accept: imagesOn ? `image/*,${FILE_ACCEPT}` : FILE_ACCEPT,
-    fileAccept: FILE_ACCEPT,
+    accept: imagesOn ? `image/*,${fileAccept()}` : fileAccept(),
+    fileAccept: fileAccept(),
     imagesEnabled: imagesOn,
     attachNote: imagesOn
-      ? `Up to ${MAX_IMAGES_PER_MESSAGE} images and ${MAX_TEXT_FILES_PER_MESSAGE} text or PDF files per message`
-      : `Up to ${MAX_TEXT_FILES_PER_MESSAGE} text or PDF files per message. This model can't read images.`,
+      ? `Up to ${MAX_IMAGES_PER_MESSAGE} images and ${MAX_TEXT_FILES_PER_MESSAGE} ${fileKinds} files per message`
+      : `Up to ${MAX_TEXT_FILES_PER_MESSAGE} ${fileKinds} files per message. This model can't read images.`,
     onAttach: addAny,
     onRemoveAttachment: (id) => {
       if (id.startsWith("img-")) imgs.removeImage(Number(id.slice("img-".length)));

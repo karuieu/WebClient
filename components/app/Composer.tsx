@@ -49,7 +49,7 @@ export type ComposerAttachment =
   & { id: string }
   & (
     | { kind: "image"; name: string; src: string }
-    | { kind: "reading"; name: string }
+    | { kind: "reading"; name: string; progress?: number }
     | Extract<ViewerAttachment, { kind: "file" }>
   );
 
@@ -455,7 +455,7 @@ export function Composer({
                   >
                     {attachment.kind === "reading" ? (
                       <span role="status" aria-label={`Reading ${attachment.name}`} className="block">
-                        <SmallFileTile name={attachment.name} reading />
+                        <SmallFileTile name={attachment.name} progress={attachment.progress} reading />
                       </span>
                     ) : (
                       <button

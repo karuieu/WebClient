@@ -225,9 +225,14 @@ export function startRetryStream(target: RetryTarget): boolean {
     try {
       const response = await retryMessage(target, {
         onToken: (token) => {
+          state.activity = null;
           state.content += token;
           state.thinkingSince = thinkingSince(state.content, state.thinkingSince);
           notifySoon(chatId);
+        },
+        onActivity: (activity) => {
+          state.activity = activity;
+          notify(chatId);
         },
         signal,
       });

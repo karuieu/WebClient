@@ -12,7 +12,7 @@ import { cx } from "@/lib/ui/cx";
 
 export type ViewerAttachment =
   | ({ kind: "image" } & PhotoSource)
-  | { kind: "file"; name: string; content: string; meta?: string };
+  | { kind: "file"; name: string; content: string; meta?: string; isDescription?: boolean };
 
 const PROSE_FILE = /\.(txt|md|markdown|pdf)$/i;
 
@@ -36,7 +36,14 @@ function TypeBadge({ type }: { type: string }) {
   );
 }
 
-export function SmallFileTile({ name, reading }: { name: string; reading?: boolean }): React.JSX.Element {
+interface SmallFileTileProps {
+  name: string;
+  reading?: boolean;
+  /** Percent of what has to be downloaded before the file can be read. */
+  progress?: number;
+}
+
+export function SmallFileTile({ name, reading, progress }: SmallFileTileProps): React.JSX.Element {
   const { base, type } = splitName(name);
   return (
     <span
@@ -46,14 +53,20 @@ export function SmallFileTile({ name, reading }: { name: string; reading?: boole
       <span className={cx("line-clamp-2 break-all text-[10px] leading-tight", reading && "text-muted")}>
         {base}
       </span>
-      {reading ? <Spinner /> : type && <TypeBadge type={type} />}
+      {reading ? (
+        <span className="flex items-center gap-1">
+          <Spinner />
+          {progress !== undefined && <span className="font-mono text-[10px] tabular-nums text-muted">{progress}%</span>}
+        </span>
+      ) : type && <TypeBadge type={type} />}
     </span>
   );
 }
 
 interface FileTileProps {
   name: string;
-  content: string;
+  /** Left out when only a description of the file is here. */
+  content?: string;
   meta?: string;
 }
 
@@ -66,7 +79,9 @@ export function FileTile({ name, content, meta }: FileTileProps): React.JSX.Elem
     >
       <span className="min-w-0">
         <span className="block truncate text-[13px] leading-snug">{base}</span>
-        <span className="mt-0.5 block text-[11px] text-muted">{lineCount(content)}</span>
+        {content !== undefined && (
+          <span className="mt-0.5 block text-[11px] text-muted">{lineCount(content)}</span>
+        )}
         {meta && <span className="block text-[11px] text-muted">{meta}</span>}
       </span>
       {type && <TypeBadge type={type} />}
@@ -269,7 +284,7 @@ function ImageView({
 }
 
 interface FileViewProps {
-  file: { name: string; content: string; meta?: string };
+  file: Extract<ViewerAttachment, { kind: "file" }>;
   onClose: () => void;
 }
 
@@ -296,7 +311,7 @@ function FileView({ file, onClose }: FileViewProps): React.JSX.Element {
       {file.content ? (
         <pre
           tabIndex={0}
-          aria-label={`Contents of ${file.name}`}
+          aria-label={`${file.isDescription ? "Description" : "Contents"} of ${file.name}`}
           className={cx(
             "min-h-0 flex-1 overflow-auto p-5 font-mono text-[13px] leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fg",
             PROSE_FILE.test(file.name) && "whitespace-pre-wrap break-words",

@@ -84,7 +84,7 @@ async function firstUserMessage(chatId: string): Promise<string> {
     const parsed = parseMessageContent(userMessage.content);
     if (parsed.text) return parsed.text;
     if (parsed.images.length) return "(image attachment)";
-    if (parsed.files.length) return "(file attachment)";
+    if (parsed.files.length || parsed.dataFiles?.length) return "(file attachment)";
     return "";
   } catch {
     return "";

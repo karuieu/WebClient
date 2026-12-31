@@ -86,6 +86,7 @@ const config = [
       "node_modules/**",
       ".next/**",
       ".next-build/**",
+      "public/python/**",
       "next-env.d.ts",
     ],
   },
