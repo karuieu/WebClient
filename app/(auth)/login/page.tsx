@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { login, loginWithCode, maskEmail, sendLoginEmailCode } from "@/lib/account/auth";
+import { loginWithPasskey } from "@/lib/account/passkeys";
 import { prefetchCaptcha } from "@/lib/account/captcha";
 import { useRedirectIfLoggedIn, useSession } from "@/components/SessionProvider";
 import { LoginView, type LoginValues } from "@/components/auth/LoginView";
@@ -17,6 +18,7 @@ export default function LoginPage(): React.JSX.Element | null {
   const [values, setValues] = useState<LoginValues>({ email: "", password: "", remember: false });
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [challenge, setChallenge] = useState<string | null>(null);
   const [mode, setMode] = useState<TwoFactorMode>("app");
   const [code, setCode] = useState("");
@@ -38,6 +40,18 @@ export default function LoginPage(): React.JSX.Element | null {
       setError(result.error || "Login failed");
     }
     setIsLoading(false);
+  };
+
+  const submitPasskey = async () => {
+    setError("");
+    setPasskeyLoading(true);
+    const result = await loginWithPasskey(values.remember);
+    if (result.success) {
+      await adoptSession();
+      return;
+    }
+    setError(result.error || "Login failed");
+    setPasskeyLoading(false);
   };
 
   const submitCode = async (value: string) => {
@@ -122,6 +136,8 @@ export default function LoginPage(): React.JSX.Element | null {
         setValues((v) => ({ ...v, [field]: value }));
       }}
       onSubmit={handleSubmit}
+      passkeyLoading={passkeyLoading}
+      onPasskey={submitPasskey}
     />
   );
 }

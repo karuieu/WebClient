@@ -8,7 +8,7 @@ export function FormAlert({ message }: { message?: string | null }): React.JSX.E
   const ref = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
-    if (message) ref.current?.focus();
+    if (message) ref.current?.scrollIntoView({ block: "nearest" });
   }, [message]);
 
   return (
@@ -16,13 +16,12 @@ export function FormAlert({ message }: { message?: string | null }): React.JSX.E
       {message && (
         <motion.div
           ref={ref}
-          tabIndex={-1}
           role="alert"
           initial={{ opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, transition: { duration: 0.15 } }}
           transition={{ type: "spring", bounce: 0, duration: 0.4 }}
-          className="flex items-start gap-2.5 rounded-2xl border border-danger/40 bg-danger/[0.06] px-4 py-3 text-sm leading-snug text-fg outline-none"
+          className="flex items-start gap-2.5 rounded-2xl border border-danger/40 bg-danger/[0.06] px-4 py-3 text-sm leading-snug text-fg"
         >
           <AlertCircle className="mt-px text-danger" />
           <span>{message}</span>

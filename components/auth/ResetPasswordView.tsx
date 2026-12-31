@@ -40,7 +40,7 @@ export function ResetPasswordView({
         <p className="mt-4 text-pretty text-[1.0625rem] leading-relaxed text-muted">
           {support
             ? "Without your recovery phrase, nothing can decrypt what you've stored, not even us."
-            : "Your recovery phrase unlocks your chats again, so nothing is lost."}
+            : "Your recovery phrase unlocks your chats again, so nothing is lost. Passkeys are removed."}
         </p>
       </Rise>
 

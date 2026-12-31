@@ -179,7 +179,7 @@ export async function login(
   }
 }
 
-async function currentAuthKey(password: string): Promise<string> {
+export async function currentAuthKey(password: string): Promise<string> {
   const email = getUser()?.email;
   if (!email) throw new Error("Not authenticated");
   return deriveAuthKey(email, password);

@@ -30,6 +30,7 @@ import {
   type TwoFactorStatus,
   updateProfile,
 } from "@/lib/account/auth";
+import { addPasskey, getPasskeys, type Passkey, passkeysSupported, removePasskey } from "@/lib/account/passkeys";
 import { type BillingStatus, getBillingStatus, getModelRates, type ModelRate } from "@/lib/account/billing";
 import { modelName } from "@/lib/models/modelName";
 import { type ChatTitleMode, getChatTitleMode, setChatTitleMode } from "@/lib/chat/chatTitle";
@@ -69,6 +70,7 @@ import { MemorySettings } from "@/components/app/settings/Memory";
 import { ProvidersSettings } from "@/components/app/settings/Providers";
 import { BillingSettings } from "@/components/app/settings/Billing";
 import { DangerSettings } from "@/components/app/settings/Danger";
+import { AddPasskeyDialog, PasskeysGroup, RemovePasskeyDialog, WithoutPrfDialog } from "@/components/app/settings/Passkeys";
 import {
   BackupCodesDialog,
   ChangePasswordDialog,
@@ -401,6 +403,92 @@ type TwoFactorSetupState = {
   codes?: string[];
 };
 
+type WithoutPrfQuestion = { provider?: string; answer: (accepted: boolean) => void };
+
+function PasskeysSection() {
+  const { showSuccess, showError, showInfo } = useToast();
+  const [passkeys, setPasskeys] = React.useState<Passkey[] | null>(null);
+  const [adding, setAdding] = React.useState<{ twoFactor: boolean } | null>(null);
+  const [withoutPrf, setWithoutPrf] = React.useState<WithoutPrfQuestion | null>(null);
+  const [removing, setRemoving] = React.useState<Passkey | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  const load = React.useCallback(
+    () => getPasskeys().then(setPasskeys, (e) => showError(errorText(e, "Couldn't load your passkeys"))),
+    [showError],
+  );
+  React.useEffect(() => void load(), [load]);
+
+  const askWithoutPrf = (provider?: string) =>
+    new Promise<boolean>((answer) => setWithoutPrf({ provider, answer }));
+
+  return (
+    <>
+      <PasskeysGroup
+        passkeys={passkeys}
+        supported={passkeysSupported()}
+        onAdd={async () => {
+          setError(null);
+          const status = await getTwoFactorStatus().catch(() => null);
+          if (!status) return showError("Couldn't check two-factor. Please try again.");
+          setAdding({ twoFactor: status.enabled });
+        }}
+        onRemove={setRemoving}
+      />
+      <AddPasskeyDialog
+        open={adding !== null && withoutPrf === null}
+        twoFactor={!!adding?.twoFactor}
+        error={error}
+        loading={busy}
+        onSubmit={async (password, code) => {
+          setBusy(true);
+          setError(null);
+          try {
+            const added = await addPasskey(password, askWithoutPrf, code);
+            setAdding(null);
+            if (added) showSuccess("Passkey added.");
+            else showInfo("Not added. Delete the passkey from your password manager too.");
+            await load();
+          } catch (e) {
+            setError(errorText(e, "Couldn't add the passkey"));
+          } finally {
+            setBusy(false);
+          }
+        }}
+        onClose={() => setAdding(null)}
+      />
+      <WithoutPrfDialog
+        open={withoutPrf !== null}
+        provider={withoutPrf?.provider}
+        onAnswer={(accepted) => {
+          withoutPrf?.answer(accepted);
+          setWithoutPrf(null);
+        }}
+      />
+      <RemovePasskeyDialog
+        passkey={removing}
+        loading={busy}
+        onConfirm={async () => {
+          if (!removing) return;
+          setBusy(true);
+          try {
+            await removePasskey(removing);
+            setRemoving(null);
+            showSuccess("Passkey removed.");
+          } catch (e) {
+            showError(errorText(e, "Couldn't remove the passkey"));
+          } finally {
+            setBusy(false);
+            await load();
+          }
+        }}
+        onClose={() => setRemoving(null)}
+      />
+    </>
+  );
+}
+
 function SecuritySection() {
   const { showSuccess, showError } = useToast();
   const { user } = useSession();
@@ -456,6 +544,7 @@ function SecuritySection() {
     <>
       <SecuritySettings
         twoFactor={twoFactor}
+        passkeys={<PasskeysSection />}
         onSetUp={() => {
           setError(null);
           setSetup({ step: "password" });
