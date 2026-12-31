@@ -190,7 +190,10 @@ export type FieldKind =
   | "skill-name"
   | "skill-description"
   | "skill-content"
-  | "karui-skill-choices";
+  | "karui-skill-choices"
+  | "shared-chat"
+  | "shared-photo"
+  | "share-owner";
 
 export function fieldAad(kind: FieldKind, ...ids: string[]): string {
   return ["karui/v2", kind, ...ids].join("|");

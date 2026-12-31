@@ -573,3 +573,16 @@ export const IncognitoVampire = (p: IconProps): React.JSX.Element => (
 
 export const incognitoCostumes = { witch: IncognitoWitch, ghost: IncognitoGhost, vampire: IncognitoVampire };
 export type Costume = keyof typeof incognitoCostumes;
+
+export const LinkIcon = (p: IconProps): React.JSX.Element => (
+  <Icon {...p}>
+    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+  </Icon>
+);
+
+export const Flag = (p: IconProps): React.JSX.Element => (
+  <Icon {...p}>
+    <path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528" />
+  </Icon>
+);

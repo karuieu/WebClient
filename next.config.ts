@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { execFileSync } from "node:child_process";
+import { UUID } from "@/app/uuid";
 
 // The app's CSP carries a per-request nonce, so middleware.ts sets it; this file keeps the relay's and the rest.
 const isDevBuild = process.env.NODE_ENV !== "production";
@@ -79,6 +80,10 @@ const nextConfig: NextConfig = {
         headers: relayHeaders(),
       },
     ];
+  },
+  // A rewrite in the middleware takes a whole URL, which Next treats as another server when it listens on 127.0.0.1.
+  async rewrites() {
+    return { beforeFiles: [{ source: `/:id(${UUID.source.slice(1, -1)})`, destination: "/shared/:id" }], afterFiles: [], fallback: [] };
   },
   // The installers come with each CLI release, so the address people run always serves the one that fits it.
   async redirects() {

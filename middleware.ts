@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { LANDING_URL, PRICING_URL } from "@/app/siteUrl";
+import { UUID } from "@/app/uuid";
 import {
   asksForMax,
   CLI_AUTHORIZE_PATH,
@@ -10,6 +11,7 @@ import {
   MAX_UPGRADE_PATH,
 } from "@/lib/account/afterLogin";
 import { API_URL } from "@/lib/core/api";
+import { SHARE_ORIGIN } from "@/lib/share/shareLink";
 
 // Match public routes exactly; prefix matching would expose future subroutes without explicit review.
 const publicRoutes = [
@@ -40,6 +42,7 @@ const RELAY_ORIGIN = new URL(
   process.env.NEXT_PUBLIC_MCP_SANDBOX_ORIGIN || (IS_DEV ? "http://127.0.0.1:3000" : "https://mcp.karui.eu"),
 ).origin;
 const RELAY_HOST = new URL(RELAY_ORIGIN).hostname;
+const SHARE_HOST = new URL(SHARE_ORIGIN).hostname;
 const CAP_ENDPOINT = process.env.NEXT_PUBLIC_CAP_ENDPOINT;
 // Next builds request.url from its own listen address, not the Host header, so behind a reverse proxy a
 // redirect would send visitors to localhost. Dev runs without a proxy and without this variable, where
@@ -50,12 +53,12 @@ const REDIRECT_BASE = process.env.NEXT_PUBLIC_SITE_URL;
 // or on… attribute doesn't; 'self' is the fallback for browsers without 'strict-dynamic'. Styles stay inline
 // because components set style attributes. Cap's proof of work needs wasm, and only development needs eval
 // and HMR sockets.
-function contentSecurityPolicy(nonce: string): string {
+function contentSecurityPolicy(nonce: string, sharedChat: boolean): string {
   const script = ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", "'wasm-unsafe-eval'"];
   if (IS_DEV) script.push("'unsafe-eval'");
 
   const connect = ["'self'", API_URL];
-  if (CAP_ENDPOINT) connect.push(new URL(CAP_ENDPOINT).origin);
+  if (CAP_ENDPOINT && !sharedChat) connect.push(new URL(CAP_ENDPOINT).origin);
   if (IS_DEV) connect.push("ws:", "wss:");
 
   const csp = [
@@ -69,7 +72,7 @@ function contentSecurityPolicy(nonce: string): string {
     "media-src 'self' blob:",
     "object-src 'none'",
     // Artifact srcdoc previews inherit this policy rather than using frame-src.
-    `frame-src ${RELAY_ORIGIN}`,
+    `frame-src ${sharedChat ? "'none'" : RELAY_ORIGIN}`,
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -81,9 +84,9 @@ function contentSecurityPolicy(nonce: string): string {
 
 // Next reads the nonce from the request's CSP header and puts it on its own scripts; the root layout reads
 // x-nonce.
-function withContentSecurityPolicy(request: NextRequest): NextResponse {
+function withContentSecurityPolicy(request: NextRequest, sharedChat = false): NextResponse {
   const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
-  const csp = contentSecurityPolicy(nonce);
+  const csp = contentSecurityPolicy(nonce, sharedChat);
 
   const headers = new Headers(request.headers);
   headers.set("x-nonce", nonce);
@@ -91,6 +94,26 @@ function withContentSecurityPolicy(request: NextRequest): NextResponse {
 
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", csp);
+  return response;
+}
+
+function hostOf(request: NextRequest): string {
+  return (request.headers.get("host") ?? "").split(":")[0].toLowerCase();
+}
+
+function isSharedChat(pathname: string): boolean {
+  return UUID.test(pathname.slice(1));
+}
+
+// Someone else's chat gets an origin of its own, where the app's session, key and pages don't exist.
+// next.config.ts leads the path of a link to its page on every host, so this is what keeps it off the app's own.
+function sharedChatResponse(request: NextRequest): NextResponse<unknown> {
+  const response = isSharedChat(request.nextUrl.pathname)
+    ? withContentSecurityPolicy(request, true)
+    : new NextResponse(null, { status: 404 });
+  response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  response.headers.set("Referrer-Policy", "no-referrer");
+  response.headers.set("Cache-Control", "private, no-store");
   return response;
 }
 
@@ -106,8 +129,12 @@ export function middleware(request: NextRequest): NextResponse<unknown> {
   // The connector relay has a relaxed connect-src (next.config.ts), so it must never be served on the app's
   // own origin: there it would hand any injected script an open channel out.
   if (RELAY_FILES.has(pathname)) {
-    const host = (request.headers.get("host") ?? "").split(":")[0].toLowerCase();
-    return host === RELAY_HOST ? NextResponse.next() : new NextResponse(null, { status: 404 });
+    return hostOf(request) === RELAY_HOST ? NextResponse.next() : new NextResponse(null, { status: 404 });
+  }
+
+  if (hostOf(request) === SHARE_HOST) return sharedChatResponse(request);
+  if (isSharedChat(pathname) || pathname === "/shared" || pathname.startsWith("/shared/")) {
+    return new NextResponse(null, { status: 404 });
   }
 
   if (LANDING_PAGES.has(pathname)) return NextResponse.redirect(`${LANDING_URL}${pathname}`, 308);

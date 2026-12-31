@@ -7,6 +7,9 @@ import { SETTINGS_TABS, type SettingsTab } from "@/components/app/settings/Setti
 import { WORKSPACE_TABS } from "@/components/app/WorkspaceView";
 import { openSettings } from "@/lib/ui/settingsOverlay";
 
+/** False on a shared chat: its reader is outside the app, so a link to one of its pages opens like any other. */
+export const InsideAppContext = React.createContext(true);
+
 export interface AppPlace {
   href: string;
   page: "Settings" | "Workspace";
@@ -34,6 +37,7 @@ export function AppLink({ place }: { place: AppPlace }): React.JSX.Element {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
+  const insideApp = React.useContext(InsideAppContext);
 
   const open = (event: React.MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -47,7 +51,7 @@ export function AppLink({ place }: { place: AppPlace }): React.JSX.Element {
       href={place.href}
       target="_blank"
       rel="noopener noreferrer"
-      onClick={open}
+      onClick={insideApp ? open : undefined}
       className="rounded-[3px] text-link underline decoration-link/40 underline-offset-[3px] transition-[text-decoration-color] duration-150 hover:decoration-link focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
     >
       {`${place.page} → ${place.label}`}

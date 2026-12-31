@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { InsideAppContext } from "@/components/app/chat/AppLink";
 import { INLINE_LINK, MessageLink } from "@/components/app/chat/Markdown";
 import { AlertCircle, ChevronDown, ChevronRight } from "@/components/kit/icons";
 import { cx } from "@/lib/ui/cx";
@@ -51,6 +52,7 @@ function SourceLink({ url, title }: { url: string; title: string }) {
 }
 
 function SkillLink({ name }: { name: string }) {
+  if (!React.useContext(InsideAppContext)) return name;
   return (
     <Link href="/workspace?tab=skills" onNavigate={() => openSkillNext(name)} className={INLINE_LINK}>
       {name}
