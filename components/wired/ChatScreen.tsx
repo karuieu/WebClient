@@ -196,7 +196,8 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
   );
 
   function submit() {
-    if (composer.isEmpty || streaming || loading || getChatStream(chatId)?.phase === "streaming") return;
+    if (composer.isEmpty || composer.busy || streaming || loading) return;
+    if (getChatStream(chatId)?.phase === "streaming") return;
     const typed = composer.message;
     const content = quote ? `${toBlockquote(quote)}\n\n${typed}`.trim() : typed;
     const { images, files, webSearch, skill, artifacts } = composer;

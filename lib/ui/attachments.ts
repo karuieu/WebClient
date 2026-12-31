@@ -5,16 +5,19 @@ import {
   type ChatImage,
   type ChatTextFile,
   fileToChatImage,
-  fileToChatTextFile,
   IMAGES_UNSUPPORTED_NOTE,
   isTextFile,
   MAX_IMAGES_PER_MESSAGE,
+  MAX_TEXT_FILE_CHARS,
   MAX_TEXT_FILES_PER_MESSAGE,
 } from "@/lib/messages/vision";
 import { isAnimatedGif } from "@/lib/messages/imageMetadata";
+import { extractPdfPages, joinPages } from "@/lib/projects/pdfText";
+import { isPdf, MAX_PDF_BYTES } from "@/lib/projects/projectFiles";
+import { formatBytes } from "@/lib/ui/formatBytes";
 
-export const TEXT_FILE_ACCEPT =
-  "text/*,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.go,.rs,.java,.c,.h,.cpp,.hpp,.cs,.rb,.php,.sh,.sql,.ini,.toml,.env,.log";
+export const FILE_ACCEPT =
+  "application/pdf,.pdf,text/*,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.go,.rs,.java,.c,.h,.cpp,.hpp,.cs,.rb,.php,.sh,.sql,.ini,.toml,.env,.log";
 
 interface ImageAttachments {
   images: ChatImage[];
@@ -84,50 +87,107 @@ export function pastedTextFile(text: string): File | undefined {
   return new File([text], "Pasted.txt", { type: "text/plain" });
 }
 
+function pdfReadError(error: unknown): string {
+  const kind = error instanceof Error ? error.name : "";
+  if (kind === "PasswordException") return "is locked with a password. Remove the password and add it again.";
+  if (kind === "InvalidPDFException") return "is damaged or isn't a real PDF, so it can't be read.";
+  return "couldn't be read. Try adding it again.";
+}
+
+async function readPdf(file: File): Promise<string[]> {
+  if (file.size > MAX_PDF_BYTES) {
+    throw new Error(`"${file.name}" is too large to attach (max ${formatBytes(MAX_PDF_BYTES)}).`);
+  }
+  const pages = await extractPdfPages(file).catch((error: unknown) => {
+    throw new Error(`"${file.name}" ${pdfReadError(error)}`);
+  });
+  if (!pages.some(Boolean)) {
+    throw new Error(`"${file.name}" has no text to read. It looks like a scan, and Karui can't read scans.`);
+  }
+  return pages;
+}
+
+async function readFile(file: File): Promise<{ content: string; notice?: string }> {
+  const pages = isPdf(file.name, file.type) ? await readPdf(file) : null;
+  const content = pages ? joinPages(pages) : await file.text();
+  if (content.length > MAX_TEXT_FILE_CHARS) {
+    const [length, limit] = [content.length, MAX_TEXT_FILE_CHARS].map((count) => count.toLocaleString());
+    throw new Error(
+      `"${file.name}" is too long to attach: its text has ${length} characters and the limit is ${limit}.`,
+    );
+  }
+  const blank = pages?.filter((page) => !page).length;
+  return blank
+    ? { content, notice: `Pages without text in "${file.name}": ${blank} of ${pages.length}. Karui can't read scans.` }
+    : { content };
+}
+
+interface TextFileEntry {
+  id: string;
+  name: string;
+  content: string | null;
+}
+
 interface TextFileAttachments {
-  files: ChatTextFile[];
-  isProcessing: boolean;
+  /** Every added file, in order. One still being read has no content yet. */
+  entries: TextFileEntry[];
   addFiles: (input: FileList | File[]) => Promise<void>;
-  removeFile: (index: number) => void;
+  removeFile: (id: string) => void;
   setFiles: (files: ChatTextFile[]) => void;
 }
 
-export function useTextFileAttachments(onError: (message: string) => void): TextFileAttachments {
-  const [files, setFiles] = useState<ChatTextFile[]>([]);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const countRef = useRef(0);
-  countRef.current = files.length;
+export function useTextFileAttachments(
+  onError: (message: string) => void,
+  onNotice: (message: string) => void,
+): TextFileAttachments {
+  const [entries, setEntries] = useState<TextFileEntry[]>([]);
+  const latest = useRef(entries);
+  const update = useCallback((next: TextFileEntry[]) => {
+    latest.current = next;
+    setEntries(next);
+  }, []);
 
   const addFiles = useCallback(
     async (input: FileList | File[]) => {
-      const list = Array.from(input).filter((file) => !file.type.startsWith("image/") && isTextFile(file));
-      if (list.length === 0) return;
+      const list = Array.from(input).filter(
+        (file) => !file.type.startsWith("image/") && (isPdf(file.name, file.type) || isTextFile(file)),
+      );
+      const room = MAX_TEXT_FILES_PER_MESSAGE - latest.current.length;
+      if (list.length > room) onError(`You can attach up to ${MAX_TEXT_FILES_PER_MESSAGE} files per message.`);
+      const added = list.slice(0, room).map((file) => ({ id: crypto.randomUUID(), file }));
+      if (added.length === 0) return;
+      update([...latest.current, ...added.map(({ id, file }) => ({ id, name: file.name, content: null }))]);
 
-      setIsProcessing(true);
-      let count = countRef.current;
-      for (const file of list) {
-        if (count >= MAX_TEXT_FILES_PER_MESSAGE) {
-          onError(`You can attach up to ${MAX_TEXT_FILES_PER_MESSAGE} files per message.`);
-          break;
-        }
+      const removed = (id: string) => !latest.current.some((entry) => entry.id === id);
+      for (const { id, file } of added) {
+        if (removed(id)) continue;
         try {
-          const chatFile = await fileToChatTextFile(file);
-          count += 1;
-          setFiles((prev) => (prev.length >= MAX_TEXT_FILES_PER_MESSAGE ? prev : [...prev, chatFile]));
+          const { content, notice } = await readFile(file);
+          if (removed(id)) continue;
+          if (notice) onNotice(notice);
+          update(latest.current.map((entry) => (entry.id === id ? { ...entry, content } : entry)));
         } catch (error) {
+          if (removed(id)) continue;
+          update(latest.current.filter((entry) => entry.id !== id));
           onError(error instanceof Error ? error.message : "Failed to attach file");
         }
       }
-      setIsProcessing(false);
     },
-    [onError],
+    [onError, onNotice, update],
   );
 
-  const removeFile = useCallback((index: number) => {
-    setFiles((prev) => prev.filter((_, i) => i !== index));
-  }, []);
+  const removeFile = useCallback(
+    (id: string) => update(latest.current.filter((entry) => entry.id !== id)),
+    [update],
+  );
 
-  return { files, isProcessing, addFiles, removeFile, setFiles };
+  const setFiles = useCallback(
+    (files: ChatTextFile[]) =>
+      update(files.map(({ name, content }) => ({ id: crypto.randomUUID(), name, content }))),
+    [update],
+  );
+
+  return { entries, addFiles, removeFile, setFiles };
 }
 
 interface DropHandlers {

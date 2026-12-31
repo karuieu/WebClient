@@ -23,8 +23,8 @@ import {
   modelSupportsImages,
 } from "@/lib/messages/vision";
 import {
+  FILE_ACCEPT,
   pastedTextFile,
-  TEXT_FILE_ACCEPT,
   useFileDrop,
   useImageAttachments,
   useTextFileAttachments,
@@ -130,7 +130,7 @@ export function useComposer({
     setArtifacts([]);
   }, [setArtifacts]);
   const imgs = useImageAttachments(showError, true, showInfo);
-  const docs = useTextFileAttachments(showError);
+  const docs = useTextFileAttachments(showError, showInfo);
   const { setImages } = imgs;
   const { setFiles } = docs;
   const restore = React.useCallback(
@@ -231,6 +231,7 @@ export function useComposer({
     setOptions(buildModelOptions());
   }, []);
 
+  const files = docs.entries.flatMap(({ name, content }) => (content === null ? [] : [{ name, content }]));
   const attachments: ComposerAttachment[] = [
     ...imgs.images.map((img, i) => ({
       id: `img-${i}`,
@@ -238,13 +239,11 @@ export function useComposer({
       name: img.name,
       src: img.data,
     })),
-    ...docs.files.map((f, i) => ({
-      id: `file-${i}`,
-      kind: "file" as const,
-      name: f.name,
-      content: f.content,
-      meta: textSize(f.content),
-    })),
+    ...docs.entries.map(({ id, name, content }) =>
+      content === null
+        ? { id, kind: "reading" as const, name }
+        : { id, kind: "file" as const, name, content, meta: textSize(content) }
+    ),
   ];
 
   // The gateway replaces a model's host every few minutes, so it is checked again while the user writes, not
@@ -257,7 +256,7 @@ export function useComposer({
     prewarmProvider(model);
   }, [model, text, imgs.images]);
 
-  const busy = imgs.isProcessing || docs.isProcessing;
+  const busy = imgs.isProcessing || files.length < docs.entries.length;
   const imagesOn = modelSupportsImages(model);
   const activeEffort = clampReasoningEffort(model, effort);
   const selectedSkillMissing = Boolean(
@@ -289,26 +288,25 @@ export function useComposer({
     } satisfies ComposerSkills,
     artifacts: artifactMentions.props,
     attachments,
-    accept: imagesOn ? `image/*,${TEXT_FILE_ACCEPT}` : TEXT_FILE_ACCEPT,
-    fileAccept: TEXT_FILE_ACCEPT,
+    accept: imagesOn ? `image/*,${FILE_ACCEPT}` : FILE_ACCEPT,
+    fileAccept: FILE_ACCEPT,
     imagesEnabled: imagesOn,
     attachNote: imagesOn
-      ? `Up to ${MAX_IMAGES_PER_MESSAGE} images and ${MAX_TEXT_FILES_PER_MESSAGE} text files per message`
-      : `Up to ${MAX_TEXT_FILES_PER_MESSAGE} text files per message. This model can't read images.`,
+      ? `Up to ${MAX_IMAGES_PER_MESSAGE} images and ${MAX_TEXT_FILES_PER_MESSAGE} text or PDF files per message`
+      : `Up to ${MAX_TEXT_FILES_PER_MESSAGE} text or PDF files per message. This model can't read images.`,
     onAttach: addAny,
     onRemoveAttachment: (id) => {
-      const [kind, index] = id.split("-");
-      if (kind === "img") imgs.removeImage(Number(index));
-      else docs.removeFile(Number(index));
+      if (id.startsWith("img-")) imgs.removeImage(Number(id.slice("img-".length)));
+      else docs.removeFile(id);
     },
     onPaste: (event) => {
-      const files = Array.from(event.clipboardData?.files ?? []);
-      const pasted = files.length === 0 && docs.files.length < MAX_TEXT_FILES_PER_MESSAGE
+      const clipboardFiles = Array.from(event.clipboardData?.files ?? []);
+      const pasted = clipboardFiles.length === 0 && docs.entries.length < MAX_TEXT_FILES_PER_MESSAGE
         ? pastedTextFile(event.clipboardData.getData("text/plain"))
         : undefined;
-      if (files.length || pasted) {
+      if (clipboardFiles.length || pasted) {
         event.preventDefault();
-        addAny(pasted ? [pasted] : files);
+        addAny(pasted ? [pasted] : clipboardFiles);
       }
     },
     webSearch: { on: webSearch, onToggle: () => setWebSearch((enabled) => !enabled) },
@@ -346,7 +344,7 @@ export function useComposer({
     }))
     : undefined;
   const isEmpty = !text.trim() && !selectedSkill && !selectedArtifacts.length &&
-    imgs.images.length === 0 && docs.files.length === 0;
+    imgs.images.length === 0 && files.length === 0;
 
   return {
     props,
@@ -363,7 +361,7 @@ export function useComposer({
     memoryAvailable,
     syncMemoryAvailable: () => setMemoryAvailable(getMemorySettings().enabled),
     images: imgs.images,
-    files: docs.files,
+    files,
     busy,
     isEmpty,
     reset: () => {
