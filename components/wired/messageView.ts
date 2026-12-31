@@ -402,6 +402,7 @@ export type Streaming = {
   activity: AnswerActivity | null;
   thinkingSince?: number | null;
   phase?: "streaming" | "saving" | "error";
+  replaced?: Message[];
   error?: string;
 } | null;
 
@@ -434,7 +435,7 @@ export function toViewData(
   const imageAddresses: string[] = [];
   const files = library ? undefined : chatFileViews(messages);
   const data: MessageData[] = messages.map((m) => {
-    if (m.role === "user") return toUser(m);
+    if (m.role === "user") return { ...toUser(m), variant: m.variant };
     const { message, artifacts, cardImages } = toAssistant(
       m.id,
       m.content,

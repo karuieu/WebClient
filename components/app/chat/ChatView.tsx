@@ -385,6 +385,10 @@ export function ChatView({
   halloween,
   onQuote,
   onRetry,
+  onEdit,
+  canEdit,
+  onBranch,
+  branching,
   onVariant,
   onOpenArtifact,
   onOpenMention,
@@ -408,6 +412,10 @@ export function ChatView({
   halloween?: Costume;
   onQuote?: (text: string) => void;
   onRetry?: (messageId: string) => void;
+  onEdit?: (messageId: string) => void;
+  canEdit?: (messageId: string) => boolean;
+  onBranch?: (messageId: string) => void;
+  branching?: string | null;
   onVariant?: (messageId: string, dir: -1 | 1) => void;
   onOpenArtifact?: (a: ArtifactData) => void;
   onOpenMention?: (mention: ArtifactMention) => void;
@@ -512,6 +520,7 @@ export function ChatView({
   }, [focusMessageId, loading, onFocusShown]);
 
   const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant")?.id;
+  const lastQuestion = messages.findLast((m) => m.role === "user")?.id;
   let bottomPanel: React.ReactNode;
   if (gate) bottomPanel = <CompressionGate gate={gate} />;
   else if (questions) {
@@ -558,13 +567,22 @@ export function ChatView({
             rows={messages.map((message) => {
               const enter = !history?.has(message.id);
               const node = message.role === "user" ? (
-                <UserMessage message={message} enter={enter} onOpenArtifact={onOpenMention} />
+                <UserMessage
+                  message={message}
+                  isLast={message.id === lastQuestion}
+                  enter={enter}
+                  onEdit={onEdit && canEdit?.(message.id) ? () => onEdit(message.id) : undefined}
+                  onVariant={onVariant ? (dir) => onVariant(message.id, dir) : undefined}
+                  onOpenArtifact={onOpenMention}
+                />
               ) : (
                 <AssistantMessage
                   message={message}
                   isLast={message.id === lastAssistant}
                   enter={enter}
                   onRetry={onRetry && message.id === lastAssistant ? () => onRetry(message.id) : undefined}
+                  onBranch={onBranch ? () => onBranch(message.id) : undefined}
+                  branching={branching === message.id}
                   onVariant={onVariant ? (dir) => onVariant(message.id, dir) : undefined}
                   onOpenArtifact={onOpenArtifact}
                   onDownloadArtifact={onDownloadArtifact}

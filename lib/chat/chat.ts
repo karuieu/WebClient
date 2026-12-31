@@ -267,9 +267,13 @@ export async function getChat(id: string): Promise<Chat> {
   return decryptChat(key, raw);
 }
 
-export async function createChat(browserChosenId: string, memoryEnabled: boolean): Promise<Chat> {
+export async function createChat(
+  browserChosenId: string,
+  memoryEnabled: boolean,
+  title = "New chat",
+): Promise<Chat> {
   const key = await requireAesKey();
-  const encrypted_title = await encryptField(key, "New chat", fieldAad("chat-title", browserChosenId));
+  const encrypted_title = await encryptField(key, title, fieldAad("chat-title", browserChosenId));
   const raw = await apiJSON<RawChat>("/api/chats", {
     method: "POST",
     body: JSON.stringify({ id: browserChosenId, encrypted_title, memory_enabled: memoryEnabled }),
@@ -363,7 +367,7 @@ export async function* chatMessagePages(
   for await (const rows of messageRowPages(chatIds, request)) yield decryptRows(key, rows);
 }
 
-interface NewMessage {
+export interface NewMessage {
   role: "user" | "assistant";
   content: string;
   model?: string;
@@ -380,7 +384,7 @@ export class MessageSaveError extends Error {
   }
 }
 
-async function appendMessages(
+export async function appendMessages(
   chatId: string,
   key: CryptoKey,
   inputs: NewMessage[],
@@ -546,6 +550,7 @@ export async function readReferencedArtifact(reference: ArtifactReference): Prom
 }
 
 async function referencedArtifactsFor(
+  chatId: string,
   history: HistoryMessage[],
   selected?: ArtifactReference[],
 ): Promise<ReferencedArtifact[]> {
@@ -554,7 +559,15 @@ async function referencedArtifactsFor(
   );
   const artifacts = selected ?? (earlier && parseMessageContent(earlier.content).artifacts);
   if (!artifacts?.length) return [];
-  const resolved = await readReferencedArtifacts(artifacts, artifactSources);
+  const earlierTurns = new Set(history.map((message) => message.id));
+  const resolved = await readReferencedArtifacts(artifacts, {
+    ...artifactSources,
+    // The answer that is being replaced is still saved, and it may hold a newer version of the artifact.
+    messages: async (id) => {
+      const messages = await getMessages(id);
+      return id === chatId ? messages.filter((message) => earlierTurns.has(message.id)) : messages;
+    },
+  });
   const missing = selected && resolved.find((artifact) => !artifact.current);
   if (missing) {
     throw new Error(
@@ -598,7 +611,7 @@ async function loadSavedChatTurn(
   selectedArtifacts: ArtifactReference[] | undefined,
   unsavedChat: TurnChat | undefined,
 ): Promise<SavedChatTurn> {
-  const artifactsLoad = referencedArtifactsFor(history, selectedArtifacts);
+  const artifactsLoad = referencedArtifactsFor(chatId, history, selectedArtifacts);
   const instructionsLoad = getCustomInstructionsContext();
   let chatLoad: Promise<TurnChat | null>;
   if (unsavedChat) chatLoad = Promise.resolve(unsavedChat);
@@ -734,8 +747,13 @@ export async function sendMessage(
   request: TurnRequest,
   listeners: TurnListeners,
   discard: string[] = [],
+  replaced: Message[] = [],
 ): Promise<Message[]> {
   const key = await requireAesKey();
+  const groups = await Promise.all(
+    replaced.map(async (message) => [message.role, await variantGroupOf(chatId, message)] as const),
+  );
+  const groupOf = new Map(groups);
   const answer = await answerMessage(chatId, history, request, listeners);
   const { content, model, images, files, skill, artifacts } = request;
   const photos = images.map(({ name, mime, data }) => ({
@@ -751,6 +769,7 @@ export async function sendMessage(
         content: packMessageContent(content, photos.map(({ photo }) => photo), files, skill, artifacts),
         photos: photos.map(({ photo, data }) => ({ id: photo.id, data })),
         model,
+        variant_group: groupOf.get("user"),
         tokens: answer.inputTokens,
       },
       {
@@ -758,6 +777,7 @@ export async function sendMessage(
         content: answer.content,
         model,
         provider: answer.provider,
+        variant_group: groupOf.get("assistant"),
         tokens: answer.outputTokens,
       },
     ],
@@ -805,6 +825,23 @@ export async function sendIncognitoMessage(
   ];
 }
 
+async function variantGroupOf(
+  chatId: string,
+  message: Pick<Message, "id" | "variant_group">,
+): Promise<string> {
+  if (message.variant_group) return message.variant_group;
+  const group = crypto.randomUUID();
+  await apiJSON<void>(`/api/chats/${chatId}/messages/${message.id}/variant`, {
+    method: "PATCH",
+    body: JSON.stringify({ variant_group: group }),
+  });
+  chatChanged(chatId, (entry) => ({
+    ...entry,
+    messages: entry.messages.map((m) => (m.id === message.id ? { ...m, variant_group: group } : m)),
+  }));
+  return group;
+}
+
 export interface RetryTarget {
   chatId: string;
   assistantId: string;
@@ -839,17 +876,7 @@ export async function retryMessage(
   const key = await requireAesKey();
   const answer = await answerAgain(target, listeners);
 
-  const group = variantGroup || crypto.randomUUID();
-  if (!variantGroup) {
-    await apiJSON<void>(`/api/chats/${chatId}/messages/${assistantId}/variant`, {
-      method: "PATCH",
-      body: JSON.stringify({ variant_group: group }),
-    });
-    chatChanged(chatId, (entry) => ({
-      ...entry,
-      messages: entry.messages.map((m) => (m.id === assistantId ? { ...m, variant_group: group } : m)),
-    }));
-  }
+  const group = await variantGroupOf(chatId, { id: assistantId, variant_group: variantGroup });
   await appendMessages(chatId, key, [{
     role: "assistant",
     content: answer.content,

@@ -16,6 +16,7 @@ import {
   ImageIcon,
   Layers,
   Paperclip,
+  Pencil,
   Plus,
   X,
 } from "@/components/kit/icons";
@@ -138,6 +139,7 @@ interface ComposerProps {
   model?: React.ComponentProps<typeof ModelPicker>;
   quote?: string | null;
   onClearQuote?: () => void;
+  editing?: { id: string; inNewChat: boolean; onCancel: () => void };
   onPaste?: (e: React.ClipboardEvent<HTMLElement>) => void;
   autoFocus?: boolean;
   skills?: ComposerSkills;
@@ -166,6 +168,7 @@ export function Composer({
   model,
   quote,
   onClearQuote,
+  editing,
   onPaste,
   autoFocus,
   skills,
@@ -193,6 +196,11 @@ export function Composer({
   const focusInput = React.useCallback((at?: number) => {
     inputRef.current?.focus(at);
   }, []);
+
+  const editingId = editing?.id;
+  React.useEffect(() => {
+    if (editingId) focusInput();
+  }, [editingId, focusInput]);
 
   const codeBlocks = composerCodeBlocks(value);
   const caretInCode = codeBlocks.some(({ bodyStart, bodyEnd }) => caret >= bodyStart && caret <= bodyEnd);
@@ -383,6 +391,9 @@ export function Composer({
     if (event.key === "Enter" && !event.shiftKey && !caretInCode) {
       event.preventDefault();
       submit();
+    } else if (event.key === "Escape" && editing && !commandOpen) {
+      event.preventDefault();
+      editing.onCancel();
     }
   };
 
@@ -397,6 +408,36 @@ export function Composer({
       }}
       className="@container relative rounded-[22px] border border-line-strong bg-elevated shadow-soft transition-[border-color] duration-200 focus-within:border-fg"
     >
+      <AnimatePresence initial={false}>
+        {editing && (
+          <motion.div
+            key="editing"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={spring}
+            className="overflow-hidden"
+          >
+            <div className="flex items-center gap-2 pl-4 pr-3 pt-3 text-[13px] text-muted">
+              <Pencil className="size-3.5" />
+              <p className="min-w-0 flex-1 truncate">
+                {editing.inNewChat ? "Editing · continues in a new chat" : "Editing"}
+              </p>
+              <button
+                type="button"
+                onClick={editing.onCancel}
+                disabled={sending}
+                aria-label="Cancel editing"
+                title="Cancel editing"
+                className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-full transition-colors duration-150 hover:bg-surface-2 hover:text-fg disabled:pointer-events-none"
+              >
+                <X className="size-3" />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <AnimatePresence initial={false}>
         {quote && (
           <motion.div

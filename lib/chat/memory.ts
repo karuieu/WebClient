@@ -9,7 +9,8 @@ import {
   organizeProjectMemoryE2E,
   rewriteMemoryE2E,
 } from "@/lib/chat/helperPhases";
-import { readMessageRows } from "@/lib/chat/messageRows";
+import { type RawMessage, readMessageRows } from "@/lib/chat/messageRows";
+import { visibleMessages } from "@/lib/messages/conversation";
 import { annotateMemoryWrites, memoryWriteBlocks } from "@/lib/messages/memoryWrite";
 import { isUnverifiedAnswer } from "@/lib/messages/messageBlocks";
 import { removeBlocks, stripReasoning, UI_STEP_TAGS } from "@/lib/messages/blocks";
@@ -583,11 +584,12 @@ async function readFreshTurns(key: CryptoKey, pending: PendingMemoryChat[]): Pro
   for (const pendingChat of pending) {
     const rawMessages = messages.get(pendingChat.chat_id) ?? [];
     const cursor = pendingChat.processed_at ? new Date(pendingChat.processed_at).getTime() : 0;
-    const fresh = rawMessages.filter((m) => new Date(m.created_at).getTime() > cursor);
+    const isFresh = (m: RawMessage) => new Date(m.created_at).getTime() > cursor;
+    const fresh = rawMessages.filter(isFresh);
     if (fresh.length === 0) continue;
 
     const turns: Turn[] = [];
-    for (const message of fresh) {
+    for (const message of visibleMessages(rawMessages, {}).filter(isFresh)) {
       let content = "";
       try {
         content = await decryptField(
@@ -688,7 +690,7 @@ function treeForModel(tree: MemoryCategory[]) {
 }
 
 // Cursors advance after EVERY batch — an interrupted pass loses no progress and processes nothing twice.
-function markProcessed(batch: Pick<ChatBlock, "chatId" | "through">[]): Promise<void> {
+export function markProcessed(batch: Pick<ChatBlock, "chatId" | "through">[]): Promise<void> {
   return apiJSON<void>("/api/memory/mark-processed", {
     method: "POST",
     body: JSON.stringify({ processed: batch.map((b) => ({ chat_id: b.chatId, through: b.through })) }),

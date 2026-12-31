@@ -261,6 +261,15 @@ export const Star = ({ filled, ...p }: IconProps & { filled?: boolean }): React.
   </Icon>
 );
 
+export const GitBranch = (p: IconProps): React.JSX.Element => (
+  <Icon {...p}>
+    <line x1="6" x2="6" y1="3" y2="15" />
+    <circle cx="18" cy="6" r="3" />
+    <circle cx="6" cy="18" r="3" />
+    <path d="M18 9a9 9 0 0 1-9 9" />
+  </Icon>
+);
+
 export const Pencil = (p: IconProps): React.JSX.Element => (
   <Icon {...p}>
     <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />

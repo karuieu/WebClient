@@ -16,7 +16,14 @@ import {
   type TurnRequest,
 } from "@/lib/chat/chat";
 import type { CompressionOutcome, CompressionQuota } from "@/lib/chat/compression";
-import { visibleMessages } from "@/lib/messages/conversation";
+import { askInBranch, branchChat } from "@/lib/chat/branchChat";
+import {
+  selectVersion,
+  showNewest,
+  visibleMessages,
+  withNewVersion,
+  withoutTurn,
+} from "@/lib/messages/conversation";
 import { statusOf, StoppedError } from "@/lib/core/errors";
 import {
   clearChatStream,
@@ -69,6 +76,8 @@ import {
 import { useCardImageLoader } from "@/components/wired/useCardImages";
 import type { ProjectLibrary } from "@/components/wired/ProjectScreen";
 import { useGoogleDocsExport } from "@/components/wired/useGoogleDocsExport";
+import { useMessageEdit } from "@/components/wired/useMessageEdit";
+import { useOpenBranch } from "@/components/wired/useOpenBranch";
 
 const COMPRESSION_FAILED: Record<Exclude<CompressionOutcome, "done">, string> = {
   nothing: "There's nothing left to condense in this conversation.",
@@ -91,7 +100,16 @@ type ChatScreenProps = {
 type Action =
   | { kind: "submit" }
   | { kind: "retry"; messageId: string }
+  | { kind: "branch"; messageId: string }
   | { kind: "answer"; id: string; answer: string };
+
+function splitAtEdited(shown: Message[], edited: Message): { before: Message[]; turn: Message[]; last: boolean } {
+  const at = shown.findIndex((m) =>
+    m.id === edited.id || (!!edited.variant_group && m.variant_group === edited.variant_group)
+  );
+  const turn = at < 0 ? [] : shown.slice(at);
+  return { before: shown.slice(0, at), turn, last: !turn.slice(1).some((m) => m.role === "user") };
+}
 
 function lastModelOf(messages: Message[]): string | undefined {
   return messages.findLast((m) => m.role === "assistant" && m.model)?.model;
@@ -142,6 +160,11 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
   const restoreComposer = composer.restore;
   const setComposerWebSearch = composer.setWebSearch;
   textRef.current = composer.message;
+  const messageEdit = useMessageEdit(composer, quote, setQuote);
+  const { editing } = messageEdit;
+  const resumeEdit = React.useRef(messageEdit.resume);
+  resumeEdit.current = messageEdit.resume;
+  const { branching, openBranch } = useOpenBranch();
   const streaming = stream !== null && stream.phase !== "error";
   const model = composer.model;
 
@@ -171,36 +194,60 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
   React.useEffect(() => clearSearchTerms, [chatId]);
 
   const send = React.useCallback(
-    (request: TurnRequest): boolean => {
+    (request: TurnRequest, replaced: Message[] = []): boolean => {
       if (getChatStream(chatId)?.error instanceof MessageSaveError) {
         showError("Save this reply before sending another message.");
         return false;
       }
-      const history = visibleMessages(messagesRef.current, selectionRef.current);
-      const shown = new Set(history.map((m) => m.id));
-      const discard = messagesRef.current.filter((m) => m.variant_group && !shown.has(m.id)).map((m) => m.id);
+      const visible = visibleMessages(messagesRef.current, selectionRef.current);
+      const shown = new Set(visible.map((m) => m.id));
+      const hidden = messagesRef.current.filter((m) => m.variant_group && !shown.has(m.id));
       const userMessage = unsavedUserMessage(chatId, request);
-
-      if (!startSendStream({ chatId, history, request, userMessage, discard, ready: memorySave.current })) {
-        return false;
-      }
+      const started = startSendStream({
+        chatId,
+        history: withoutTurn(visible, replaced),
+        request,
+        userMessage,
+        discard: replaced.length ? [] : hidden.map((m) => m.id),
+        replaced,
+        ready: memorySave.current,
+      });
+      if (!started) return false;
 
       setQuote(null);
       clearQuoted();
       clearSearchTerms();
       setMessages((prev) => [...prev, userMessage]);
-      setStream({ content: "", activity: null });
+      setStream({ content: "", activity: null, replaced });
       return true;
     },
     [chatId, showError],
   );
+
+  function submitEdit(edited: Message, request: TurnRequest) {
+    const shown = visibleMessages(messagesRef.current, selectionRef.current);
+    const { before, turn, last } = splitAtEdited(shown, edited);
+    if (!turn.length) return showError("This message is no longer in the chat.");
+    if (last) {
+      if (send(request, turn)) messageEdit.finish();
+      return;
+    }
+    void openBranch(edited.id, async () => {
+      await memorySave.current;
+      const chat = await askInBranch(chatId, before, request);
+      messageEdit.finish();
+      return chat;
+    });
+  }
 
   function submit() {
     if (composer.isEmpty || streaming || loading || getChatStream(chatId)?.phase === "streaming") return;
     const typed = composer.message;
     const content = quote ? `${toBlockquote(quote)}\n\n${typed}`.trim() : typed;
     const { images, files, webSearch, skill, artifacts } = composer;
-    if (send({ content, model, images, files, webSearch, skill, artifacts })) composer.reset();
+    const request = { content, model, images, files, webSearch, skill, artifacts };
+    if (editing) submitEdit(editing, request);
+    else if (send(request)) composer.reset();
   }
 
   React.useLayoutEffect(() => {
@@ -226,6 +273,7 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
           activity: st.activity,
           thinkingSince: st.thinkingSince,
           phase,
+          replaced: st.replaced,
           error: st.phase === "error" && st.error instanceof MessageSaveError ? st.error.message : undefined,
         });
         const um = st.userMessage;
@@ -242,8 +290,13 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
           const localId = st.userMessage?.id;
           const gone = new Set([localId, ...st.discarded]);
           setMessages((prev) =>
-            [...prev.filter((m) => !gone.has(m.id) && !saved.some((s) => s.id === m.id)), ...saved],
+            withNewVersion(
+              prev.filter((m) => !gone.has(m.id) && !saved.some((s) => s.id === m.id)),
+              st.replaced,
+              saved,
+            )
           );
+          setSelection((prev) => showNewest(prev, saved));
         } else if (st.kind === "retry") {
           getMessages(chatId)
             .then((data) => {
@@ -251,13 +304,7 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
               const fresh = data.find((m) =>
                 m.role === "assistant" && m.variant_group && m.content === st.retryResponse,
               );
-              const group = fresh?.variant_group;
-              if (group) {
-                setSelection((prev) => ({
-                  ...prev,
-                  [group]: data.filter((m) => m.variant_group === group).length - 1,
-                }));
-              }
+              if (fresh) setSelection((prev) => showNewest(prev, [fresh]));
             })
             .catch((error: unknown) => {
               restoreRetried();
@@ -273,7 +320,8 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
       if (um) {
         setMessages((prev) => prev.filter((m) => m.id !== um.id));
         const { content, skill, artifacts, images, files } = st.request;
-        if (st.kind === "send") restoreComposer(content, skill, artifacts, images, files);
+        if (st.replaced.length) resumeEdit.current(st.replaced[0], st.request);
+        else if (st.kind === "send") restoreComposer(content, skill, artifacts, images, files);
       }
 
       if (!(st.error instanceof StoppedError)) {
@@ -328,6 +376,7 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
   const perform = (action: Action) => {
     if (action.kind === "submit") submit();
     else if (action.kind === "retry") retry(action.messageId);
+    else if (action.kind === "branch") branch(action.messageId);
     else answerQuestions(action.id, action.answer);
   };
   const performRef = React.useRef(perform);
@@ -407,24 +456,38 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
     );
   };
 
+  const branch = (messageId: string) => {
+    const shown = visibleMessages(messagesRef.current, selectionRef.current);
+    const at = shown.findIndex((m) => m.id === messageId);
+    if (at < 0) return;
+    void openBranch(messageId, async () => {
+      await memorySave.current;
+      return (await branchChat(chatId, shown.slice(0, at + 1))).chat;
+    });
+  };
+
   const [savedSkills, setSavedSkills] = React.useState<Skill[]>([]);
   const [savingSkill, setSavingSkill] = React.useState<string | null>(null);
   const [savedHere, setSavedHere] = React.useState<ReadonlyMap<string, string>>(new Map());
   const [savingArtifact, setSavingArtifact] = React.useState<string | null>(null);
   const libraryPaths = project?.library.paths;
   const [cardImages, setCardImages] = React.useState<CardImages>(new Map());
+  const replaced = stream?.replaced;
+  const shown = React.useMemo(
+    () => visibleMessages(replaced ? withoutTurn(messages, replaced) : messages, selection),
+    [messages, replaced, selection],
+  );
   const { data, artifacts, imageAddresses } = React.useMemo(
     () =>
       toViewData(
-        visibleMessages(messages, selection),
+        shown,
         stream,
         { saved: savedSkills, saving: savingSkill },
         libraryPaths ? { paths: libraryPaths, savedHere, saving: savingArtifact } : undefined,
         cardImages,
       ),
     [
-      messages,
-      selection,
+      shown,
       stream,
       savedSkills,
       savingSkill,
@@ -579,6 +642,9 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
     }
   };
 
+  const lastQuestion = data.findLast((m) => m.role === "user");
+  const { index: shownVersion = 1, total: versions = 1 } = lastQuestion?.variant ?? {};
+
   if (missing) notFound();
 
   return (
@@ -592,7 +658,14 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
         messages={loading ? [] : data}
         composer={{
           ...composer.props,
-          sending: streaming || loading || asked !== null,
+          sending: streaming || loading || asked !== null || branching !== null,
+          editing: editing
+            ? {
+              id: editing.id,
+              inNewChat: !splitAtEdited(shown, editing).last,
+              onCancel: messageEdit.finish,
+            }
+            : undefined,
           onStop: streaming && stream?.phase !== "saving" ? () => stopChatStream(chatId) : undefined,
           memory: composer.memoryAvailable && !projectId
             ? { on: memoryOn, onToggle: toggleMemory }
@@ -604,7 +677,7 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
             clearQuoted();
           },
         }}
-        gate={gate.required
+        gate={gate.required && !editing
           ? {
               blockedUntil: blocked ? (resetTime(gate.quota?.resetAt) ?? "the next reset") : null,
               compressing,
@@ -623,17 +696,21 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
           if (sel?.rangeCount) markQuoted(sel.getRangeAt(0));
           setQuote(text);
         }}
-        onRetry={streaming ? undefined : (messageId) => {
+        onEdit={(messageId) => {
+          const message = messages.find((m) => m.id === messageId);
+          clearQuoted();
+          if (message) void messageEdit.edit(message);
+        }}
+        canEdit={(messageId) =>
+          !stream && !branching && !(gate.required && messageId === lastQuestion?.id)}
+        onBranch={(messageId) => ask({ kind: "branch", messageId })}
+        branching={branching}
+        // An answer belongs to the question saved before it, so only the newest version can get another.
+        onRetry={streaming || shownVersion < versions ? undefined : (messageId) => {
           if (messageId !== "streaming" || !startSaveStream(chatId)) ask({ kind: "retry", messageId });
         }}
         onVariant={(id, dir) => {
-          const group = messages.find((m) => m.id === id)?.variant_group;
-          if (!group) return;
-          const total = messages.filter((m) => m.variant_group === group).length;
-          setSelection((prev) => ({
-            ...prev,
-            [group]: Math.min(total - 1, Math.max(0, (prev[group] ?? total - 1) + dir)),
-          }));
+          setSelection((prev) => selectVersion(shown, prev, id, dir));
           void invalidateSummaryForMessage(chatId, id, messages)
             .catch(() => {})
             .then(refreshGate);
@@ -656,11 +733,13 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
         }}
         onSaveArtifact={project ? (a) => void saveToLibrary(a) : undefined}
         onSaveSkill={(d) => void saveSkill(d)}
-        questions={asking && {
-          ...asking,
-          onAnswer: (answer) => ask({ kind: "answer", id: asking.id, answer }),
-          onSkip: () => setDismissedQuestions(asking.id),
-        }}
+        questions={asking && !editing
+          ? {
+            ...asking,
+            onAnswer: (answer) => ask({ kind: "answer", id: asking.id, answer }),
+            onSkip: () => setDismissedQuestions(asking.id),
+          }
+          : null}
         artifactPanel={{
           ...artifactPanelOf(openArtifact, current, () => setOpenArtifact(null)),
           ...googleDocsExport,
