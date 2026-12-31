@@ -13,6 +13,7 @@ import {
   setReasoningEffort,
 } from "@/lib/models/reasoning";
 import { prewarmProvider } from "@/lib/chat/inference";
+import { allowFormulas } from "@/lib/enclave/systemPrompt";
 import { getMemorySettings } from "@/lib/chat/memory";
 import {
   type ChatImage,
@@ -46,6 +47,9 @@ import { useArtifactMentions } from "@/components/wired/useArtifactMentions";
 import { textSize } from "@/lib/ui/formatBytes";
 
 const PREWARM_INTERVAL_MS = 10_000;
+
+// Before the first prewarm, which fetches the prompt. The mobile apps share lib/ but not this file, and draw no formulas.
+allowFormulas();
 
 type SkillState = {
   scope: string | null;

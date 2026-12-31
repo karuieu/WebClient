@@ -672,7 +672,7 @@ export function AssistantMessage({
               busy && text && "stream-caret",
             )}
           >
-            {text ? <Markdown sources={sources}>{text}</Markdown> : busy && !message.status && <Caret />}
+            {text ? <Markdown sources={sources} streaming={busy}>{text}</Markdown> : busy && !message.status && <Caret />}
           </div>
         )}
 

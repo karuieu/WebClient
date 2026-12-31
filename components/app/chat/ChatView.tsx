@@ -294,7 +294,8 @@ function SelectionReply({ onReply }: { onReply: (text: string) => void }) {
   React.useEffect(() => {
     const evaluate = () => {
       const selected = window.getSelection();
-      const text = selected?.toString().trim();
+      // A typeset formula leaves a run of empty lines after its LaTeX.
+      const text = selected?.toString().replace(/\n(?:[ \u200b]*\n){2,}/g, "\n\n").trim();
       if (!selected || !text || selected.rangeCount === 0) return setSelection(null);
       const range = selected.getRangeAt(0);
       const host = range.commonAncestorContainer.parentElement ?? (range.commonAncestorContainer as Element);

@@ -310,6 +310,18 @@ body {
   animation: shimmer 2.2s linear infinite;
 }
 
+[data-answer] .katex {
+  font-size: 1.1em;
+}
+
+/* A root or a fraction inside a sentence can't break, so when it is wider than a phone the answer scrolls, not the page.
+   The numbers of a list hang out to the left and need the room. */
+[data-answer]:has(.katex) {
+  margin-left: -1rem;
+  padding-left: 1rem;
+  overflow: auto hidden;
+}
+
 @utility stream-caret {
   & > :last-child::after {
     content: "";

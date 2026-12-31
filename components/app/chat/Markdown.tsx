@@ -3,47 +3,24 @@
 import * as React from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { cx } from "@/lib/ui/cx";
 import { domainOf } from "@/lib/ui/domainOf";
+import { DISPLAY_FORMULA, INLINE_FORMULA, remarkFormulas, UNFINISHED_FORMULA } from "@/lib/ui/remarkFormulas";
 import { remarkRunOnList } from "@/lib/ui/remarkRunOnList";
 import { remarkSourceLinks, type Source } from "@/lib/ui/remarkSourceLinks";
 import { remarkSubSup } from "@/lib/ui/remarkSubSup";
 import { AppLink, appPlace } from "@/components/app/chat/AppLink";
 import { CodeBlock } from "@/components/app/chat/CodeBlock";
+import { Formula } from "@/components/app/chat/Formula";
+import { SideScroll } from "@/components/app/chat/SideScroll";
 
 function ScrollableTable({ children }: { children: React.ReactNode }) {
-  const scrollRef = React.useRef<HTMLDivElement>(null);
-  const [hasMoreRight, setHasMoreRight] = React.useState(false);
-
-  const updateHint = React.useCallback(() => {
-    const el = scrollRef.current;
-    if (el) setHasMoreRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
-  }, []);
-
-  React.useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    updateHint();
-    const observer = new ResizeObserver(updateHint);
-    observer.observe(el);
-    if (el.firstElementChild) observer.observe(el.firstElementChild);
-    return () => observer.disconnect();
-  }, [updateHint]);
-
   return (
     <div className="my-5 overflow-hidden rounded-2xl border border-line">
-      <div
-        ref={scrollRef}
-        onScroll={updateHint}
-        className={cx(
-          "overflow-x-auto",
-          hasMoreRight && "[mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]",
-        )}
-      >
+      <SideScroll>
         <table className="w-full border-collapse text-left text-[14px] [overflow-wrap:normal]">
           {children}
         </table>
-      </div>
+      </SideScroll>
     </div>
   );
 }
@@ -130,6 +107,9 @@ const components: Components = {
   pre: ({ children }) => <>{children}</>,
   code: ({ className, children }) => {
     const text = String(children ?? "");
+    if (className === UNFINISHED_FORMULA) return null;
+    if (className === INLINE_FORMULA) return <Formula source={text} />;
+    if (className === DISPLAY_FORMULA) return <Formula display source={text.trim()} />;
     const language = /language-([\w-]+)/.exec(className ?? "")?.[1];
     if (language || text.includes("\n")) {
       return <CodeBlock language={language} code={text.replace(/\n$/, "")} />;
@@ -142,13 +122,20 @@ const NO_SOURCES: Source[] = [];
 
 interface MarkdownProps {
   sources?: Source[];
+  streaming?: boolean;
   children: string;
 }
 
-export const Markdown = React.memo(function Markdown({ sources = NO_SOURCES, children }: MarkdownProps) {
+export const Markdown = React.memo(function Markdown({ sources = NO_SOURCES, streaming, children }: MarkdownProps) {
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkGfm, remarkRunOnList, remarkSubSup, [remarkSourceLinks, sources]]}
+      remarkPlugins={[
+        remarkGfm,
+        [remarkFormulas, streaming ? children : undefined],
+        remarkRunOnList,
+        remarkSubSup,
+        [remarkSourceLinks, sources],
+      ]}
       components={components}
     >
       {children}
