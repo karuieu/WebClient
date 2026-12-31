@@ -567,7 +567,12 @@ type SessionCheck =
   | { status: "paused" }
   | { status: "unreachable" };
 
-export type AuthControls = { registration_enabled: boolean; login_enabled: boolean };
+export type AuthControls = {
+  registration_enabled: boolean;
+  login_enabled: boolean;
+  /** Absent from an older server, which doesn't say. */
+  signed_in?: boolean;
+};
 
 export function getAuthControls(): Promise<AuthControls> {
   return apiJSON<AuthControls>("/api/auth/controls", { method: "GET" });
