@@ -110,6 +110,7 @@ const formatDate = (iso: string) =>
 type SecuritySettingsProps = {
   twoFactor: TwoFactorStatus | null;
   recovery: RecoveryStatus | null;
+  passkeys: React.ReactNode;
   onSetUp: () => void;
   onTurnOff: () => void;
   onNewCodes: () => void;
@@ -122,6 +123,7 @@ type SecuritySettingsProps = {
 export function SecuritySettings({
   twoFactor,
   recovery,
+  passkeys,
   onSetUp,
   onTurnOff,
   onNewCodes,
@@ -133,11 +135,11 @@ export function SecuritySettings({
   const twoFactorOn = !!twoFactor?.enabled;
   const hasPhrase = !!recovery?.enabled;
 
-  let twoFactorDescription = "Ask for a code from an app like 2FAS, Aegis or Bitwarden when you sign in.";
+  let twoFactorDescription = "Ask for a code from an app like 2FAS, Aegis or Bitwarden after your password.";
   if (twoFactorOn) {
     twoFactorDescription = twoFactor?.enabledAt
       ? `Turned on ${formatDate(twoFactor.enabledAt)}.`
-      : "Signing in asks for a code from your app.";
+      : "Signing in with your password asks for a code from your app.";
   }
 
   let twoFactorControl: React.ReactNode = null;
@@ -162,7 +164,7 @@ export function SecuritySettings({
       <Group title="Password">
         <Row
           label="Password"
-          description="Keeps your chats and recovery phrase. Signs out your other devices."
+          description="Keeps your chats, passkeys and recovery phrase. Signs out your other devices."
           control={
             <Button variant="secondary" onClick={onChangePassword}>
               Change
@@ -170,6 +172,8 @@ export function SecuritySettings({
           }
         />
       </Group>
+
+      {passkeys}
 
       <Group
         title="Two-factor authentication"
@@ -383,7 +387,7 @@ export function ChangePasswordDialog({
       open={open}
       onClose={onClose}
       title="Change your password"
-      description="Your chats and recovery phrase stay as they are. You stay signed in here; other devices are signed out."
+      description="Your chats, passkeys and recovery phrase stay as they are. You stay signed in here; other devices are signed out."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>

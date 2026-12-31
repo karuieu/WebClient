@@ -18,8 +18,10 @@ export function LoginView({
   registerHref = "/register",
   forgotHref = "/forgot-password",
   captcha,
+  passkeyLoading,
   onChange,
   onSubmit,
+  onPasskey,
 }: {
   values: LoginValues;
   errors?: LoginErrors;
@@ -29,8 +31,10 @@ export function LoginView({
   registerHref?: string;
   forgotHref?: string;
   captcha?: React.ReactNode;
+  passkeyLoading?: boolean;
   onChange: <K extends keyof LoginValues>(field: K, value: LoginValues[K]) => void;
   onSubmit: () => void;
+  onPasskey: () => void;
 }): React.JSX.Element {
   return (
     <div>
@@ -103,8 +107,18 @@ export function LoginView({
           {captcha}
 
           <div className="mt-3 flex flex-col gap-3">
-            <Button type="submit" size="lg" arrow loading={loading} className="w-full">
+            <Button type="submit" size="lg" arrow loading={loading} disabled={passkeyLoading} className="w-full">
               Sign in
+            </Button>
+            <Button
+              size="lg"
+              variant="ghost"
+              loading={passkeyLoading}
+              disabled={loading}
+              onClick={onPasskey}
+              className="w-full"
+            >
+              Sign in with a passkey
             </Button>
             <PendingStatus text={loading ? status : null} />
           </div>
