@@ -34,6 +34,8 @@ import { type Device, getDevices, signOutDevice, signOutOtherDevices } from "@/l
 import { addPasskey, getPasskeys, type Passkey, passkeysSupported, removePasskey } from "@/lib/account/passkeys";
 import { type BillingStatus, getBillingStatus, getModelRates, type ModelRate } from "@/lib/account/billing";
 import { modelName } from "@/lib/models/modelName";
+import { chatExport, startChatExport } from "@/lib/chat/exportChats";
+import { chatImport, startChatImport } from "@/lib/chat/importChats";
 import { type ChatTitleMode, getChatTitleMode, setChatTitleMode } from "@/lib/chat/chatTitle";
 import { getArtifactsEnabled, setArtifactsEnabled } from "@/lib/artifacts/artifacts";
 import { getTabNamesEnabled, setTabNamesEnabled } from "@/lib/ui/tabTitle";
@@ -70,6 +72,7 @@ import { type RateRow, type RatesState, UsageSettings } from "@/components/app/s
 import { MemorySettings } from "@/components/app/settings/Memory";
 import { ProvidersSettings } from "@/components/app/settings/Providers";
 import { BillingSettings } from "@/components/app/settings/Billing";
+import { DataSettings } from "@/components/app/settings/Data";
 import { DangerSettings, type Deletion } from "@/components/app/settings/Danger";
 import { deviceName, DevicesGroup, SignOutDeviceDialog } from "@/components/app/settings/Devices";
 import { AddPasskeyDialog, PasskeyRows, RemovePasskeyDialog, WithoutPrfDialog } from "@/components/app/settings/Passkeys";
@@ -317,6 +320,21 @@ function ProvidersSection() {
       helper={HELPER}
       autoSearch={settings.autoWebSearch}
       onAutoSearch={(enabled) => setSettings(setProviderSettings({ autoWebSearch: enabled }))}
+    />
+  );
+}
+
+function DataSection() {
+  const exporting = React.useSyncExternalStore(chatExport.subscribe, chatExport.state, chatExport.state);
+  const importing = React.useSyncExternalStore(chatImport.subscribe, chatImport.state, chatImport.state);
+  return (
+    <DataSettings
+      exporting={exporting}
+      onExport={() => void startChatExport()}
+      onStopExport={chatExport.stop}
+      importing={importing}
+      onImport={(files) => void startChatImport(files)}
+      onStopImport={chatImport.stop}
     />
   );
 }
@@ -812,6 +830,7 @@ export function SettingsOverlay(): React.JSX.Element {
         providers: <ProvidersSection />,
         billing: <BillingSection />,
         security: <SecuritySection />,
+        data: <DataSection />,
         danger: <DangerSection />,
       }}
     />

@@ -29,7 +29,7 @@ import {
 } from "@/lib/messages/messageBlocks";
 import { getCustomInstructionsContext } from "@/lib/chat/customInstructions";
 import { chatChanged, type OpenedChat, refreshChat } from "@/lib/chat/openedChats";
-import { type RawMessage, readMessageRows } from "@/lib/chat/messageRows";
+import { messageRowPages, type RawMessage, readMessageRows } from "@/lib/chat/messageRows";
 import { forgetPhotos, openPhoto, sealPhoto } from "@/lib/chat/photos";
 import { getSkillsForChat } from "@/lib/chat/skills";
 import { stripToolCalls } from "@/lib/messages/streamTags";
@@ -341,14 +341,26 @@ export async function getMessages(chatId: string): Promise<Message[]> {
   return Promise.all(raw.map((m) => decryptMessageRow(key, m)));
 }
 
-export async function readChatMessages(chatIds: string[]): Promise<Map<string, Message[]>> {
-  const key = await requireAesKey();
-  const rows = await readMessageRows(chatIds);
+async function decryptRows(key: CryptoKey, rows: Map<string, RawMessage[]>): Promise<Map<string, Message[]>> {
   const decrypted = [...rows].map(async ([id, messages]): Promise<[string, Message[]]> => [
     id,
     await Promise.all(messages.map((message) => decryptMessageRow(key, message))),
   ]);
   return new Map(await Promise.all(decrypted));
+}
+
+export async function readChatMessages(chatIds: string[]): Promise<Map<string, Message[]>> {
+  const key = await requireAesKey();
+  return decryptRows(key, await readMessageRows(chatIds));
+}
+
+/** Like readChatMessages, but holds only one answer of the server in memory at a time. */
+export async function* chatMessagePages(
+  chatIds: string[],
+  request: typeof apiJSON,
+): AsyncGenerator<Map<string, Message[]>> {
+  const key = await requireAesKey();
+  for await (const rows of messageRowPages(chatIds, request)) yield decryptRows(key, rows);
 }
 
 interface NewMessage {

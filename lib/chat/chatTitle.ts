@@ -27,7 +27,7 @@ export function setChatTitleMode(mode: ChatTitleMode): void {
   } catch {}
 }
 
-function clipTitle(text: string): string {
+export function clipTitle(text: string): string {
   const oneLine = text.replace(/\s+/g, " ").trim();
   if (oneLine.length <= TITLE_MAX_CHARS) return oneLine;
   return oneLine.slice(0, TITLE_MAX_CHARS).trimEnd() + "…";
