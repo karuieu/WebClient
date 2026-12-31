@@ -39,7 +39,9 @@ import {
   runAnswerCall,
   startAnswerRound,
 } from "@/lib/chat/answerTools";
-import { ANSWER_TOOLS } from "@/lib/chat/answerToolsPrompts";
+import { ANSWER_TOOLS, RUN_CODE_TOOL } from "@/lib/chat/answerToolsPrompts";
+import type { CodeSession } from "@/lib/code/codeSession";
+import { python } from "@/lib/code/python";
 import { buildReasoningParams, type ReasoningEffort } from "@/lib/models/reasoning";
 import { HttpError, StoppedError, throwIfStopped } from "@/lib/core/errors";
 import {
@@ -68,6 +70,7 @@ import { API_URL, apiFetch, SESSION_EXPIRED_MESSAGE } from "@/lib/core/api";
 import { fetchSystemPrompt } from "@/lib/enclave/systemPrompt";
 import { readTheme, type Theme } from "@/lib/ui/theme";
 import {
+  createTagBreaker,
   createTagFilter,
   MEMORY_NOTE_CLOSE,
   MEMORY_NOTE_OPEN,
@@ -382,6 +385,7 @@ export interface E2EStreamOptions {
   };
   chatFiles?: { files: LibraryIndexEntry[]; contents: Map<string, string> };
   referencedArtifacts?: ReferencedArtifact[];
+  code?: CodeSession;
   signal?: AbortSignal;
 }
 
@@ -445,6 +449,8 @@ const LIBRARY_PROMPT_SHARE = 0.4;
 const SKILLS_PROMPT_SHARE = 0.25;
 const MEMORY_NOTE_MAX_CHARS = 1000;
 const MAX_ANSWER_ROUNDS = 6;
+// A script that fails takes a round to fix.
+const MAX_CODE_ANSWER_ROUNDS = 8;
 
 interface AnswerTurn {
   model: HelperModel;
@@ -576,7 +582,7 @@ export async function streamE2EChat(
       customInstructions: opts.customInstructions,
       webSearch: opts.webSearch,
       toolsBlock,
-      statusBlock: answerStatusBlock(round, { aliases, connectorTools }, opts.webSearch),
+      statusBlock: answerStatusBlock(round, { aliases, connectorTools, code: opts.code }, opts.webSearch),
       provider: opts.provider,
       providerModelID: modelInfo.providerModelID,
     });
@@ -625,7 +631,13 @@ export async function streamE2EChat(
     opts,
     {
       model: { providerModelID: modelInfo.providerModelID, reasoningParams },
-      call: { aliases, connectorTools, onActivity: opts.onActivity ?? (() => {}), signal: opts.signal },
+      call: {
+        aliases,
+        connectorTools,
+        onActivity: opts.onActivity ?? (() => {}),
+        code: opts.code,
+        signal: opts.signal,
+      },
       buildMessages,
     },
     onToken,
@@ -662,10 +674,13 @@ async function streamAnswer(
   };
   const ctx: AnswerCallContext = { ...turn.call, emit };
 
+  const maxRounds = opts.code ? MAX_CODE_ANSWER_ROUNDS : MAX_ANSWER_ROUNDS;
+  const tools = python() ? [...ANSWER_TOOLS, RUN_CODE_TOOL] : ANSWER_TOOLS;
+
   try {
-    for (let roundIndex = 0; roundIndex < MAX_ANSWER_ROUNDS; roundIndex++) {
+    for (let roundIndex = 0; roundIndex < maxRounds; roundIndex++) {
       throwIfStopped(opts.signal);
-      round.finalAnswer = roundIndex === MAX_ANSWER_ROUNDS - 1;
+      round.finalAnswer = roundIndex === maxRounds - 1;
       const found: { note?: MemoryWriteRequest } = {};
       pendingText = "";
       const forward = (token: string) => {
@@ -676,6 +691,7 @@ async function streamAnswer(
       const noteFilter = createTagFilter(MEMORY_NOTE_OPEN, MEMORY_NOTE_CLOSE, forward, (value) => {
         if (opts.memoryWrites) found.note ??= parseMemoryNote(value, ctx.aliases) ?? undefined;
       }, MEMORY_NOTE_MAX_CHARS);
+      const written = createTagBreaker("<code_run>", noteFilter.push);
       const turns = await turn.buildMessages(round, emit, followUps);
       throwIfStopped(opts.signal);
       const result = await streamPhalaChat(
@@ -684,10 +700,11 @@ async function streamAnswer(
           turns,
           reasoningParams: turn.model.reasoningParams,
           signal: opts.signal,
-          tools: ANSWER_TOOLS,
+          tools,
         },
-        noteFilter.push,
+        written.push,
       );
+      written.flush();
       noteFilter.flush();
       const text = pendingText;
       total.text += text;

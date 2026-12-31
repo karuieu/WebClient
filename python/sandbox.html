@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- The worker takes this policy with it, and it is what keeps the code off the network. The page must stay a
+      document of its own: a srcdoc frame would also take the app's 'strict-dynamic', and WebKit then lets import()
+      load from any address. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Python</title>
+  </head>
+  <body>
+    <script>
+      addEventListener(
+        "message",
+        ({ data, ports }) => {
+          const worker = new Worker(URL.createObjectURL(new Blob([data], { type: "text/javascript" })));
+          worker.onerror = () => parent.postMessage("crashed", "*");
+          worker.postMessage(null, ports);
+        },
+        { once: true },
+      );
+    </script>
+  </body>
+</html>

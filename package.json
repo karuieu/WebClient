@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start -H 127.0.0.1",
-    "lint": "eslint . --max-warnings 0"
+    "lint": "eslint . --max-warnings 0",
+    "postinstall": "node python/build.mjs"
   },
   "dependencies": {
     "@panva/hpke-noble": "1.1.9",
@@ -49,6 +50,7 @@
     "jsdom": "^30.1.3",
     "playwright": "1.66.1",
     "postcss": "^8",
+    "pyodide": "314.0.8",
     "tailwindcss": "^4.0.0",
     "tweetnacl": "^1.0.3",
     "typescript": "^5",

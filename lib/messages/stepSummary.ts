@@ -35,6 +35,9 @@ export function summarizeSteps(steps: MessageStep[]): string {
   const tools = steps.filter((step) => step.kind === "tool").length;
   if (tools) parts.push(plural(tools, "tool", "tools"));
 
+  const codeRuns = steps.filter((step) => step.kind === "code");
+  if (codeRuns.length) parts.push(codeRuns.at(-1)?.error ? "Code didn't work" : "Ran code");
+
   const skills = steps.reduce((sum, step) => (step.kind === "skills" ? sum + step.names.length : sum), 0);
   if (skills) parts.push(plural(skills, "skill", "skills"));
 

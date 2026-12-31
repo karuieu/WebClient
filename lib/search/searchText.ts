@@ -96,7 +96,7 @@ export function snippet(text: string, terms: string[], folded = fold(text)): Mar
 export function messageSearchText(role: "user" | "assistant", content: string): string {
   if (role === "user") {
     const parsed = parseMessageContent(content);
-    return [splitQuote(parsed.text).text, ...parsed.files.map((file) => file.name)]
+    return [splitQuote(parsed.text).text, ...[...parsed.files, ...(parsed.dataFiles ?? [])].map((file) => file.name)]
       .filter(Boolean)
       .join("\n");
   }

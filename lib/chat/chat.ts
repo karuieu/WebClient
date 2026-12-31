@@ -1,7 +1,7 @@
 import { getUser, requireAesKey } from "@/lib/account/session";
 import { decryptField, encryptField, fieldAad, messageAad } from "@/lib/account/crypto";
 import { getProject, listProjectFiles, listProjectMemory, readProjectFiles } from "@/lib/projects/projects";
-import { saveArtifactsToLibrary } from "@/lib/projects/projectFiles";
+import { isPdf, saveArtifactsToLibrary } from "@/lib/projects/projectFiles";
 import { chatFileIndex, collapseOldVersions, resolveChatArtifacts } from "@/lib/artifacts/chatFiles";
 import { readReferencedArtifacts, type ReferencedArtifact } from "@/lib/artifacts/referencedArtifacts";
 import {
@@ -20,7 +20,9 @@ import {
   stripReasoning,
   UI_STEP_TAGS,
 } from "@/lib/messages/blocks";
+import { DATA_FILE_MIME, unpackData } from "@/lib/messages/dataFiles";
 import {
+  codeRunContext,
   extensionPageContext,
   isUnverifiedAnswer,
   lastToolCallFailure,
@@ -30,7 +32,9 @@ import {
 import { getCustomInstructionsContext } from "@/lib/chat/customInstructions";
 import { chatChanged, type OpenedChat, refreshChat } from "@/lib/chat/openedChats";
 import { type RawMessage, readMessageRows } from "@/lib/chat/messageRows";
-import { forgetPhotos, openPhoto, sealPhoto } from "@/lib/chat/photos";
+import { dropUnsaved, forgetPhotos, holdUnsaved, openPhoto, sealPhoto } from "@/lib/chat/photos";
+import { type CodeFile, codeSession, type CodeSession } from "@/lib/code/codeSession";
+import { python } from "@/lib/code/python";
 import { getSkillsForChat } from "@/lib/chat/skills";
 import { stripToolCalls } from "@/lib/messages/streamTags";
 import { resolveReasoningEffort } from "@/lib/models/reasoning";
@@ -54,8 +58,8 @@ import {
 import { afterSummary, type ChatTurn, type HistoryMessage } from "@/lib/messages/conversation";
 import { statusOf } from "@/lib/core/errors";
 import {
+  type ChatFile,
   type ChatImage,
-  type ChatTextFile,
   IMAGES_UNSUPPORTED_NOTE,
   modelSupportsImages,
   packMessageContent,
@@ -98,7 +102,7 @@ export interface TurnRequest {
   model: ModelType;
   webSearch: boolean;
   images: ChatImage[];
-  files: ChatTextFile[];
+  files: ChatFile[];
   skill?: SkillReference;
   artifacts?: ArtifactReference[];
 }
@@ -139,7 +143,7 @@ function isReadable(turn: ChatTurn): boolean {
   return turn.content.trim() !== UNDECRYPTABLE_PLACEHOLDER;
 }
 
-function turnsForAI(chatId: string, turns: (ChatTurn & { id?: string })[], model: ModelType) {
+function turnsForAI(chatId: string, turns: FiledTurn[], model: ModelType) {
   return collapseOldVersions(turns.filter(isReadable)).map((turn, index, all) => {
     const { id } = turn;
     const { content, images } = turnContentForAI(
@@ -148,13 +152,15 @@ function turnsForAI(chatId: string, turns: (ChatTurn & { id?: string })[], model
       id === undefined ? undefined : (photo) => openPhoto(chatId, id, photo),
     );
     const answer = turn.role === "user" ? all[index + 1] : undefined;
-    const pageContext = answer?.role === "assistant" ? extensionPageContext(answer.content) : "";
+    const answerContext = answer?.role === "assistant"
+      ? extensionPageContext(answer.content) + codeRunContext(answer.content)
+      : "";
     const unverified = turn.role === "assistant" && isUnverifiedAnswer(turn.content);
     const ownAnswer = turn.role === "assistant" && turn.model === model && !unverified;
     const reasoning = ownAnswer ? reasoningOf(turn.content) : "";
     return {
       role: turn.role,
-      content: unverified ? unverifiedAnswerContext(content) : content + pageContext,
+      content: unverified ? unverifiedAnswerContext(content) : content + answerContext,
       ...(images && images.length > 0 ? { images } : {}),
       ...(reasoning ? { reasoning } : {}),
     };
@@ -358,7 +364,7 @@ interface NewMessage {
   provider?: string;
   variant_group?: string;
   tokens?: number;
-  photos?: { id: string; data: string }[];
+  photos?: AttachedPhoto[];
 }
 
 export class MessageSaveError extends Error {
@@ -636,8 +642,56 @@ interface AnswerOptions extends TurnListeners {
   webSearch: boolean;
 }
 
+type AttachedPhoto = { id: string; data: string };
+
+type FiledTurn = ChatTurn & { id?: string };
+
+function codeFilesOf(chatId: string, turns: FiledTurn[]): CodeFile[] {
+  const files = new Map<string, CodeFile>();
+  for (const { role, content, id: messageId = "" } of turns) {
+    const addStored = ({ id, name }: { id: string; name: string }): void => {
+      const open = () => openPhoto(chatId, messageId, { id, name, mime: DATA_FILE_MIME }).then(unpackData);
+      files.set(name, { name, open });
+    };
+    if (role === "assistant") {
+      for (const step of parseMessageBlocks(content).steps) if (step.kind === "code") step.files.forEach(addStored);
+      continue;
+    }
+    const parsed = parseMessageContent(content);
+    for (const { name, content: text } of parsed.files) {
+      // What a PDF holds here is its text, not the file.
+      if (!isPdf(name, "")) files.set(name, { name, open: async () => new TextEncoder().encode(text) });
+    }
+    for (const file of parsed.dataFiles ?? []) {
+      if ("id" in file) addStored(file);
+      else files.set(file.name, { name: file.name, open: () => unpackData(file.data) });
+    }
+  }
+  return [...files.values()];
+}
+
+interface AnswerCode {
+  session: CodeSession;
+  made: AttachedPhoto[];
+}
+
+// The whole chat's files, also those from before its summary.
+function answerCode(chatId: string, turns: FiledTurn[], signal?: AbortSignal): AnswerCode | null {
+  const open = python();
+  const files = open ? codeFilesOf(chatId, turns) : [];
+  if (!open || files.length === 0) return null;
+  const made: AttachedPhoto[] = [];
+  const keep = (id: string, data: string): void => {
+    made.push({ id, data });
+    holdUnsaved(chatId, id, data);
+  };
+  return { session: codeSession({ open, files, keep, signal }), made };
+}
+
 export interface Answer {
   content: string;
+  // Charts and files its code made.
+  photos: AttachedPhoto[];
   provider: string;
   inputTokens: number;
   outputTokens: number;
@@ -646,31 +700,41 @@ export interface Answer {
 async function streamAnswer(
   chatId: string,
   model: ModelType,
-  turns: (ChatTurn & { id?: string })[],
+  turns: FiledTurn[],
   context: TurnContext,
   options: AnswerOptions,
+  code: AnswerCode | null,
 ): Promise<Answer> {
   const { onToken, onActivity, webSearch, signal } = options;
-  const answer = await streamE2EChat(
-    {
-      provider: requireProvider(model),
-      model,
-      turns: turnsForAI(chatId, turns, model),
-      ...context,
-      webSearch,
-      reasoningEffort: resolveReasoningEffort(model),
-      onActivity,
-      signal,
-    },
-    onToken,
-  );
-  requireAnswer(answer.text);
-  return {
-    content: answer.text,
-    provider: answer.provider,
-    inputTokens: answer.inputTokens,
-    outputTokens: answer.outputTokens,
-  };
+  try {
+    const answer = await streamE2EChat(
+      {
+        provider: requireProvider(model),
+        model,
+        turns: turnsForAI(chatId, turns, model),
+        ...context,
+        webSearch,
+        reasoningEffort: resolveReasoningEffort(model),
+        onActivity,
+        ...(code ? { code: code.session } : {}),
+        signal,
+      },
+      onToken,
+    );
+    requireAnswer(answer.text);
+    return {
+      content: answer.text,
+      photos: code?.made ?? [],
+      provider: answer.provider,
+      inputTokens: answer.inputTokens,
+      outputTokens: answer.outputTokens,
+    };
+  } catch (error) {
+    dropUnsaved((code?.made ?? []).map(({ id }) => id));
+    throw error;
+  } finally {
+    code?.session.close();
+  }
 }
 
 export async function answerMessage(
@@ -709,6 +773,7 @@ export async function answerMessage(
     [...turn.history, { role: "user", content: prompt }],
     context,
     { ...listeners, webSearch: request.webSearch },
+    answerCode(chatId, [...history, { role: "user", content: prompt }], listeners.signal),
   );
 
   if (!project) return { ...answer, content: resolveChatArtifacts(answer.content, history) };
@@ -730,20 +795,29 @@ export async function sendMessage(
     photo: { id: crypto.randomUUID(), name, mime },
     data,
   }));
+  const stored: AttachedPhoto[] = photos.map(({ photo, data }) => ({ id: photo.id, data }));
+  const storedFiles = files.map((file) => {
+    if ("content" in file) return file;
+    const { data, ...dataFile } = file;
+    const id = crypto.randomUUID();
+    stored.push({ id, data });
+    return { ...dataFile, id };
+  });
   return appendMessages(
     chatId,
     key,
     [
       {
         role: "user",
-        content: packMessageContent(content, photos.map(({ photo }) => photo), files, skill, artifacts),
-        photos: photos.map(({ photo, data }) => ({ id: photo.id, data })),
+        content: packMessageContent(content, photos.map(({ photo }) => photo), storedFiles, skill, artifacts),
+        photos: stored,
         model,
         tokens: answer.inputTokens,
       },
       {
         role: "assistant",
         content: answer.content,
+        photos: answer.photos,
         model,
         provider: answer.provider,
         tokens: answer.outputTokens,
@@ -778,6 +852,7 @@ export async function sendIncognitoMessage(
     [...history, { role: "user", content: prompt }],
     { ...INCOGNITO_CONTEXT, chatFiles: chatFileIndex(history) },
     { ...listeners, webSearch },
+    answerCode(INCOGNITO_CHAT_ID, [...history, { role: "user", content: prompt }], listeners.signal),
   );
   const base = { chat_id: INCOGNITO_CHAT_ID, model, pinned: false, created_at: new Date().toISOString() };
   return [
@@ -803,7 +878,7 @@ export interface RetryTarget {
 
 export async function answerAgain(
   { chatId, model, history }: Omit<RetryTarget, "variantGroup">,
-  listeners: Pick<TurnListeners, "onToken" | "signal">,
+  listeners: TurnListeners,
 ): Promise<Answer> {
   const key = await requireAesKey();
   const userMessage = history.findLast((message) => message.role === "user");
@@ -815,13 +890,14 @@ export async function answerAgain(
     turn.history,
     { ...turn.context, connectors: false },
     { ...listeners, webSearch: false },
+    answerCode(chatId, history, listeners.signal),
   );
   return turn.project ? answer : { ...answer, content: resolveChatArtifacts(answer.content, history) };
 }
 
 export async function retryMessage(
   target: RetryTarget,
-  listeners: Pick<TurnListeners, "onToken" | "signal">,
+  listeners: TurnListeners,
 ): Promise<string> {
   const { chatId, assistantId, variantGroup, model } = target;
   const key = await requireAesKey();
@@ -841,6 +917,7 @@ export async function retryMessage(
   await appendMessages(chatId, key, [{
     role: "assistant",
     content: answer.content,
+    photos: answer.photos,
     model,
     provider: answer.provider,
     variant_group: group,

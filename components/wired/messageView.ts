@@ -8,7 +8,8 @@ import { isPhalaVerified, onPhalaVerified } from "@/lib/enclave/phalaClient";
 import { getModelProvider, PROVIDERS } from "@/lib/models/providers";
 import type { EnclaveState } from "@/components/app/chat/ChatView";
 import { openedPhoto, openPhoto } from "@/lib/chat/photos";
-import { type ChatTextFile, parseMessageContent } from "@/lib/messages/vision";
+import { DATA_FILE_MIME, unpackData } from "@/lib/messages/dataFiles";
+import { parseMessageContent } from "@/lib/messages/vision";
 import { readMentions } from "@/lib/messages/mentions";
 import type { SkillReference } from "@/lib/messages/skillInvocation";
 import type { ArtifactReference } from "@/lib/messages/artifactReference";
@@ -26,7 +27,7 @@ import { downloadArtifactPptx } from "@/lib/artifacts/slidesPptx";
 import { chatFiles } from "@/lib/artifacts/chatFiles";
 import type { ArtifactPanel, ArtifactVersion } from "@/components/app/chat/ArtifactPanel";
 import { STOPPED_NOTICE } from "@/lib/messages/blocks";
-import { parseMessageBlocks } from "@/lib/messages/messageBlocks";
+import { type MessageStep, parseMessageBlocks } from "@/lib/messages/messageBlocks";
 import { splitQuote } from "@/lib/messages/quote";
 import { modelLabel } from "@/lib/models/modelName";
 import type { PageCard } from "@/lib/messages/pageCard";
@@ -42,7 +43,7 @@ import type {
   SkillDraftData,
 } from "@/components/app/chat/Messages";
 import type { QuestionData } from "@/components/app/chat/Questions";
-import { textSize } from "@/lib/ui/formatBytes";
+import { formatBytes, textSize } from "@/lib/ui/formatBytes";
 
 export function resetTime(iso?: string | Date | null): string | null {
   if (!iso) return null;
@@ -258,11 +259,15 @@ export function toUser(m: Message): MessageData {
         open: () => openPhoto(m.chat_id, m.id, image),
       }
     ),
-    files: parsed.files.map((f: ChatTextFile) => ({
-      name: f.name,
-      content: f.content,
-      meta: textSize(f.content),
-    })),
+    files: [
+      ...parsed.files.map(({ name, content }) => ({ name, content, meta: textSize(content) })),
+      ...(parsed.dataFiles ?? []).map(({ name, about, size }) => ({
+        name,
+        content: about,
+        meta: formatBytes(size),
+        isDescription: true,
+      })),
+    ],
     decryptionFailed: m.decryptionFailed,
   };
 }
@@ -338,6 +343,28 @@ export function pageCardView(card: PageCard, images: CardImages): PageCardData {
   };
 }
 
+function madeBy(steps: MessageStep[], chatId: string, messageId: string): Pick<AssistantData, "charts" | "files"> {
+  const runs = steps.filter((step) => step.kind === "code");
+  return {
+    charts: runs.flatMap(({ charts }) =>
+      charts.map(({ id, name }) => ({
+        id,
+        name,
+        opened: () => openedPhoto(id),
+        open: () => openPhoto(chatId, messageId, { id, name, mime: "image/png" }),
+      }))
+    ),
+    files: runs.flatMap(({ files }) =>
+      files.map(({ id, name, size }) => ({
+        id,
+        name,
+        size: formatBytes(size),
+        open: async () => new Blob([await openPhoto(chatId, messageId, { id, name, mime: DATA_FILE_MIME }).then(unpackData)]),
+      }))
+    ),
+  };
+}
+
 export function toAssistant(
   id: string,
   content: string,
@@ -346,6 +373,7 @@ export function toAssistant(
   library?: ChatLibrary,
   files?: ReadonlyMap<string, ChatFileView>,
   images: CardImages = new Map(),
+  chatId = "",
 ): { message: AssistantData; artifacts: ShownArtifact[]; cardImages: string[] } {
   const { artifacts: parsed, text } = parseArtifacts(content);
   const artifacts = parsed.map((a, i) => ({ ...a, file: files?.get(`${id}:${i}`) }));
@@ -386,6 +414,7 @@ export function toAssistant(
       stopped,
       steps,
       pages,
+      ...madeBy(steps, chatId, id),
       preparation: chronological ?? preparation,
       artifacts: artifactsOf(id, artifacts, library),
       skills: skillsOf(id, drafts, skills),
@@ -414,6 +443,9 @@ function streamStatus(stream: NonNullable<Streaming>): string | null {
 
 function activityStatus(activity: AnswerActivity): string {
   if (activity.kind === "search") return "Searching the web";
+  if (activity.kind === "code") {
+    return activity.download === undefined ? "Running code" : `Preparing Python · ${activity.download}%`;
+  }
   try {
     return `Reading ${new URL(activity.url).hostname.replace(/^www\./, "")}`;
   } catch {
@@ -447,6 +479,7 @@ export function toViewData(
       library,
       files,
       images,
+      m.chat_id,
     );
     artifacts.forEach((a, i) => byId.set(`${m.id}:${i}`, a));
     imageAddresses.push(...cardImages);

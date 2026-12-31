@@ -5,6 +5,7 @@ import { GeistMono } from "geist/font/mono";
 import { SessionProvider } from "@/components/SessionProvider";
 import { ToastProvider } from "@/components/Toast";
 import { MotionProvider } from "@/components/motion";
+import { PythonSetup } from "@/components/PythonSetup";
 import { themeScript } from "@/lib/ui/themeScript";
 import { SITE_URL } from "@/app/siteUrl";
 import "@/app/globals.css";
@@ -53,13 +54,15 @@ export default async function RootLayout({ children }: RootLayoutProps): Promise
         />
       </head>
       <body className="antialiased">
-        <MotionProvider>
-          <SessionProvider>
-            <ToastProvider>
-              {children}
-            </ToastProvider>
-          </SessionProvider>
-        </MotionProvider>
+        <PythonSetup>
+          <MotionProvider>
+            <SessionProvider>
+              <ToastProvider>
+                {children}
+              </ToastProvider>
+            </SessionProvider>
+          </MotionProvider>
+        </PythonSetup>
       </body>
     </html>
   );

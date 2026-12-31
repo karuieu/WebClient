@@ -78,6 +78,19 @@ const nextConfig: NextConfig = {
         has: [{ type: "host", value: new URL(mcpRelayOrigin).hostname }],
         headers: relayHeaders(),
       },
+      // Python for the code a model writes, made by python/build.mjs. Its files are compressed already.
+      { source: "/python/manifest.json", headers: [{ key: "Cache-Control", value: "no-cache" }] },
+      {
+        source: "/python/:build/:file",
+        headers: [
+          { key: "Content-Encoding", value: "br" },
+          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+        ],
+      },
+      {
+        source: "/python/sandbox.html",
+        headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'self'; sandbox allow-scripts" }],
+      },
     ];
   },
   // The installers come with each CLI release, so the address people run always serves the one that fits it.

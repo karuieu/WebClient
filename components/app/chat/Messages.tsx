@@ -27,6 +27,7 @@ import { Markdown, MessageLink } from "@/components/app/chat/Markdown";
 import { type CopiedPart, writeMentionClipboard } from "@/components/app/mentionClipboard";
 import { PageCard, type PageCardData } from "@/components/app/chat/PageCard";
 import { type PhotoSource, PhotoTile } from "@/components/app/chat/Photo";
+import { Charts, MadeFile, type MadeFileData } from "@/components/app/chat/CodeResults";
 import { Processing } from "@/components/app/chat/Processing";
 import { Preparation } from "@/components/app/chat/Preparation";
 import { type MessageStep, type PreparationSegment, sourcesOf } from "@/lib/messages/messageBlocks";
@@ -38,7 +39,7 @@ type UserMessageData = {
   text: string;
   quote?: string | null;
   images?: PhotoSource[];
-  files?: { name: string; content: string; meta?: string }[];
+  files?: { name: string; content: string; meta?: string; isDescription?: boolean }[];
   mentions?: MessageMention[];
   decryptionFailed?: boolean;
 };
@@ -105,6 +106,8 @@ type AssistantMessageData = {
   copyText?: string;
   steps?: MessageStep[];
   pages?: { url: string; card: PageCardData }[];
+  charts?: PhotoSource[];
+  files?: MadeFileData[];
   preparation?: PreparationSegment[];
   artifacts?: ArtifactData[];
   skills?: SkillDraftData[];
@@ -383,7 +386,11 @@ export function UserMessage({
                 aria-label={`Preview ${attachment.name}`}
                 className="block cursor-pointer rounded-2xl transition-[filter] duration-150 hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
               >
-                <FileTile name={attachment.name} content={attachment.content} meta={attachment.meta} />
+                <FileTile
+                  name={attachment.name}
+                  content={attachment.isDescription ? undefined : attachment.content}
+                  meta={attachment.meta}
+                />
               </button>
             ),
           )}
@@ -681,6 +688,9 @@ export function AssistantMessage({
             {pages.map((p) => <PageCard key={p.url} url={p.url} card={p.card} />)}
           </div>
         )}
+
+        <Charts charts={message.charts ?? []} />
+        {message.files?.map((file) => <MadeFile key={file.id} file={file} />)}
 
         {message.artifacts?.map((artifact) => (
           <ArtifactCard

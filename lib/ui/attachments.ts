@@ -1,10 +1,15 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { isPaidTier } from "@/lib/account/plan";
+import { getUser } from "@/lib/account/session";
+import { python } from "@/lib/code/python";
+import { packData } from "@/lib/messages/dataFiles";
 import {
+  type ChatFile,
   type ChatImage,
-  type ChatTextFile,
   fileToChatImage,
+  fitsInMessage,
   IMAGES_UNSUPPORTED_NOTE,
   isTextFile,
   MAX_IMAGES_PER_MESSAGE,
@@ -16,8 +21,21 @@ import { extractPdfPages, joinPages } from "@/lib/projects/pdfText";
 import { isPdf, MAX_PDF_BYTES } from "@/lib/projects/projectFiles";
 import { formatBytes } from "@/lib/ui/formatBytes";
 
-export const FILE_ACCEPT =
+const TEXT_ACCEPT =
   "application/pdf,.pdf,text/*,.md,.markdown,.csv,.tsv,.json,.yaml,.yml,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.go,.rs,.java,.c,.h,.cpp,.hpp,.cs,.rb,.php,.sh,.sql,.ini,.toml,.env,.log";
+
+const XLSX = /\.xlsx$/i;
+const TABLE = /\.(csv|tsv|json)$/i;
+// A longer table goes to the model as a description, and code reads the rest.
+const MAX_WHOLE_TABLE_CHARS = 20_000;
+const FREE_MAX_DATA_FILE_BYTES = 1024 ** 2;
+const MAX_DATA_FILE_BYTES = 50 * 1024 ** 2;
+
+export function fileAccept(): string {
+  return python() ? `${TEXT_ACCEPT},.xlsx` : TEXT_ACCEPT;
+}
+
+const isWorkbook = (file: File): boolean => python() !== null && XLSX.test(file.name);
 
 interface ImageAttachments {
   images: ChatImage[];
@@ -107,9 +125,41 @@ async function readPdf(file: File): Promise<string[]> {
   return pages;
 }
 
-async function readFile(file: File): Promise<{ content: string; notice?: string }> {
+async function readDataFile(file: File, onProgress: (done: number) => void): Promise<ChatFile> {
+  const open = python();
+  if (!open) throw new Error(`"${file.name}" can't be read here.`);
+  if (file.size > FREE_MAX_DATA_FILE_BYTES && !isPaidTier(getUser()?.tier)) {
+    const limit = formatBytes(FREE_MAX_DATA_FILE_BYTES);
+    throw new Error(`"${file.name}" is too large for the Free plan (max ${limit}). Larger tables come with Pro.`);
+  }
+  if (file.size > MAX_DATA_FILE_BYTES) {
+    throw new Error(`"${file.name}" is too large to attach (max ${formatBytes(MAX_DATA_FILE_BYTES)}).`);
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const data = await packData(bytes);
+  if (!fitsInMessage(data)) throw new Error(`"${file.name}" is too large to attach, also once compressed.`);
+  const sandbox = await open({ onDownload: onProgress });
+  try {
+    await sandbox.put(file.name, bytes);
+    return { name: file.name, size: file.size, about: await sandbox.describe(file.name), data };
+  } catch (error) {
+    throw new Error(`"${file.name}" couldn't be read. It may be damaged, locked with a password or too large for this device.`, { cause: error });
+  } finally {
+    sandbox.close();
+  }
+}
+
+async function readFile(file: File, onProgress: (done: number) => void): Promise<{ file: ChatFile; notice?: string }> {
+  if (isWorkbook(file)) return { file: await readDataFile(file, onProgress) };
   const pages = isPdf(file.name, file.type) ? await readPdf(file) : null;
   const content = pages ? joinPages(pages) : await file.text();
+  if (python() && TABLE.test(file.name) && content.length > MAX_WHOLE_TABLE_CHARS) {
+    try {
+      return { file: await readDataFile(file, onProgress) };
+    } catch (error) {
+      if (content.length > MAX_TEXT_FILE_CHARS) throw error;
+    }
+  }
   if (content.length > MAX_TEXT_FILE_CHARS) {
     const [length, limit] = [content.length, MAX_TEXT_FILE_CHARS].map((count) => count.toLocaleString());
     throw new Error(
@@ -117,32 +167,40 @@ async function readFile(file: File): Promise<{ content: string; notice?: string 
     );
   }
   const blank = pages?.filter((page) => !page).length;
+  const text = { name: file.name, content };
   return blank
-    ? { content, notice: `Pages without text in "${file.name}": ${blank} of ${pages.length}. Karui can't read scans.` }
-    : { content };
+    ? { file: text, notice: `Pages without text in "${file.name}": ${blank} of ${pages.length}. Karui can't read scans.` }
+    : { file: text };
 }
 
-interface TextFileEntry {
-  id: string;
+interface ReadingFile {
   name: string;
-  content: string | null;
+  content: null;
+  /** How much of Python is here, from 0 to 1, when this file waits for it. */
+  progress?: number;
 }
 
-interface TextFileAttachments {
-  /** Every added file, in order. One still being read has no content yet. */
-  entries: TextFileEntry[];
+type FileEntry = { id: string } & (ChatFile | ReadingFile);
+
+export function isRead<T extends object>(entry: T): entry is Exclude<T, { content: null }> {
+  return !("content" in entry) || entry.content !== null;
+}
+
+interface FileAttachments {
+  /** Every added file, in order. One still being read has null for its content. */
+  entries: FileEntry[];
   addFiles: (input: FileList | File[]) => Promise<void>;
   removeFile: (id: string) => void;
-  setFiles: (files: ChatTextFile[]) => void;
+  setFiles: (files: ChatFile[]) => void;
 }
 
 export function useTextFileAttachments(
   onError: (message: string) => void,
   onNotice: (message: string) => void,
-): TextFileAttachments {
-  const [entries, setEntries] = useState<TextFileEntry[]>([]);
+): FileAttachments {
+  const [entries, setEntries] = useState<FileEntry[]>([]);
   const latest = useRef(entries);
-  const update = useCallback((next: TextFileEntry[]) => {
+  const update = useCallback((next: FileEntry[]) => {
     latest.current = next;
     setEntries(next);
   }, []);
@@ -150,7 +208,7 @@ export function useTextFileAttachments(
   const addFiles = useCallback(
     async (input: FileList | File[]) => {
       const list = Array.from(input).filter(
-        (file) => !file.type.startsWith("image/") && (isPdf(file.name, file.type) || isTextFile(file)),
+        (file) => !file.type.startsWith("image/") && (isPdf(file.name, file.type) || isTextFile(file) || isWorkbook(file)),
       );
       const room = MAX_TEXT_FILES_PER_MESSAGE - latest.current.length;
       if (list.length > room) onError(`You can attach up to ${MAX_TEXT_FILES_PER_MESSAGE} files per message.`);
@@ -158,14 +216,18 @@ export function useTextFileAttachments(
       if (added.length === 0) return;
       update([...latest.current, ...added.map(({ id, file }) => ({ id, name: file.name, content: null }))]);
 
+      const replace = (id: string, next: FileEntry) =>
+        update(latest.current.map((entry) => (entry.id === id ? next : entry)));
       const removed = (id: string) => !latest.current.some((entry) => entry.id === id);
       for (const { id, file } of added) {
         if (removed(id)) continue;
         try {
-          const { content, notice } = await readFile(file);
+          const { file: read, notice } = await readFile(file, (progress) => {
+            if (!removed(id)) replace(id, { id, name: file.name, content: null, progress });
+          });
           if (removed(id)) continue;
           if (notice) onNotice(notice);
-          update(latest.current.map((entry) => (entry.id === id ? { ...entry, content } : entry)));
+          replace(id, { id, ...read });
         } catch (error) {
           if (removed(id)) continue;
           update(latest.current.filter((entry) => entry.id !== id));
@@ -182,8 +244,7 @@ export function useTextFileAttachments(
   );
 
   const setFiles = useCallback(
-    (files: ChatTextFile[]) =>
-      update(files.map(({ name, content }) => ({ id: crypto.randomUUID(), name, content }))),
+    (files: ChatFile[]) => update(files.map((file) => ({ id: crypto.randomUUID(), ...file }))),
     [update],
   );
 
