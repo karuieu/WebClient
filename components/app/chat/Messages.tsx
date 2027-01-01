@@ -11,10 +11,14 @@ import {
   ChevronRight,
   Copy,
   Download,
+  Ellipsis,
+  GitBranch,
   Lock,
+  Pencil,
   RotateCcw,
 } from "@/components/kit/icons";
 import { LogoMark } from "@/components/kit/Logo";
+import { Menu } from "@/components/kit/Menu";
 import { Spinner } from "@/components/kit/Spinner";
 import { type ArtifactType, codeLanguageOf } from "@/lib/artifacts/artifacts";
 import { cx } from "@/lib/ui/cx";
@@ -32,6 +36,8 @@ import { Preparation } from "@/components/app/chat/Preparation";
 import { type MessageStep, type PreparationSegment, sourcesOf } from "@/lib/messages/messageBlocks";
 import type { QuestionData } from "@/components/app/chat/Questions";
 
+type Variant = { index: number; total: number };
+
 type UserMessageData = {
   id: string;
   role: "user";
@@ -40,6 +46,7 @@ type UserMessageData = {
   images?: PhotoSource[];
   files?: { name: string; content: string; meta?: string }[];
   mentions?: MessageMention[];
+  variant?: Variant;
   decryptionFailed?: boolean;
 };
 
@@ -115,7 +122,7 @@ type AssistantMessageData = {
   status?: string | null;
   error?: string | null;
   retryLabel?: string;
-  variant?: { index: number; total: number };
+  variant?: Variant;
   decryptionFailed?: boolean;
 };
 
@@ -129,6 +136,13 @@ interface ActionButtonProps {
   children: React.ReactNode;
 }
 
+// Without a hover, a tap focuses the message, which its tabIndex allows, and that shows its actions.
+const shownOnDemand =
+  "pointer-events-none opacity-0 group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 group-has-[:focus-visible]/msg:pointer-events-auto group-has-[:focus-visible]/msg:opacity-100 [@media(hover:none)]:group-focus-within/msg:pointer-events-auto [@media(hover:none)]:group-focus-within/msg:opacity-100";
+
+const actionButton =
+  "grid size-8 cursor-pointer place-items-center rounded-full text-muted transition-[background-color,color,transform] duration-150 hover:bg-surface hover:text-fg active:scale-[0.92] pointer-coarse:size-10";
+
 function ActionButton({ label, onClick, children }: ActionButtonProps) {
   return (
     <button
@@ -136,7 +150,7 @@ function ActionButton({ label, onClick, children }: ActionButtonProps) {
       aria-label={label}
       title={label}
       onClick={onClick}
-      className="grid size-8 cursor-pointer place-items-center rounded-full text-muted transition-[background-color,color,transform] duration-150 hover:bg-surface hover:text-fg active:scale-[0.92]"
+      className={actionButton}
     >
       {children}
     </button>
@@ -178,6 +192,31 @@ function CopyButton({ text, html }: { text: string; html?: string }) {
         </motion.span>
       </AnimatePresence>
     </ActionButton>
+  );
+}
+
+function VariantSwitch({
+  of,
+  variant,
+  onVariant,
+}: {
+  of: "answer" | "version";
+  variant: Variant | undefined;
+  onVariant?: (dir: -1 | 1) => void;
+}) {
+  if (!variant || variant.total < 2) return null;
+  return (
+    <div className="ml-1 flex items-center font-mono text-[11.5px] text-muted">
+      <ActionButton label={`Previous ${of}`} onClick={() => onVariant?.(-1)}>
+        <ChevronLeft className="size-3.5" />
+      </ActionButton>
+      <span className="min-w-8 text-center tabular-nums">
+        {variant.index}/{variant.total}
+      </span>
+      <ActionButton label={`Next ${of}`} onClick={() => onVariant?.(1)}>
+        <ChevronRight className="size-3.5" />
+      </ActionButton>
+    </div>
   );
 }
 
@@ -290,13 +329,19 @@ function ArtifactGlyph({ type }: { type: ArtifactType }): React.JSX.Element {
 
 interface UserMessageProps {
   message: UserMessageData;
+  isLast?: boolean;
   enter?: boolean;
+  onEdit?: () => void;
+  onVariant?: (dir: -1 | 1) => void;
   onOpenArtifact?: (mention: ArtifactMention) => void;
 }
 
 export function UserMessage({
   message,
+  isLast,
   enter = true,
+  onEdit,
+  onVariant,
   onOpenArtifact,
 }: UserMessageProps): React.JSX.Element {
   const reduce = useReducedMotion();
@@ -368,7 +413,8 @@ export function UserMessage({
       initial={enter && (reduce ? { opacity: 0 } : { opacity: 0, y: 16, scale: 0.98 })}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={spring}
-      className="group/msg flex flex-col items-end gap-2"
+      tabIndex={-1}
+      className="group/msg flex flex-col items-end gap-2 outline-none"
     >
       {attachments.length > 0 && (
         <div className="flex max-w-[85%] flex-wrap justify-end gap-2">
@@ -396,28 +442,40 @@ export function UserMessage({
         </div>
       )}
 
-      <div className="flex max-w-[85%] items-end gap-1">
-        <div className="opacity-0 transition-opacity duration-150 group-hover/msg:opacity-100 group-focus-within/msg:opacity-100">
-          {!message.decryptionFailed && (
-            <CopyButton text={copied.text} html={message.mentions?.length ? copied.html : undefined} />
-          )}
-        </div>
-        <div className="min-w-0 origin-bottom-right rounded-[20px] rounded-br-md bg-surface-2 px-4 py-2.5 text-[0.9375rem] leading-relaxed">
-          {message.decryptionFailed ? (
-            <Undecryptable />
-          ) : (
-            <>
-              {message.quote && (
-                <p className="mb-2 line-clamp-3 border-l-2 border-line-strong pl-3 text-[13.5px] text-muted">
-                  {message.quote}
-                </p>
-              )}
-              <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-                {userMessageText(message.text, mentions.map(({ at }) => at), renderInline)}
+      <div className="max-w-[85%] origin-bottom-right rounded-[20px] rounded-br-md bg-surface-2 px-4 py-2.5 text-[0.9375rem] leading-relaxed">
+        {message.decryptionFailed ? (
+          <Undecryptable />
+        ) : (
+          <>
+            {message.quote && (
+              <p className="mb-2 line-clamp-3 border-l-2 border-line-strong pl-3 text-[13.5px] text-muted">
+                {message.quote}
               </p>
-            </>
-          )}
-        </div>
+            )}
+            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {userMessageText(message.text, mentions.map(({ at }) => at), renderInline)}
+            </p>
+          </>
+        )}
+      </div>
+      <div className="-mb-5 flex items-center empty:hidden pointer-coarse:-mb-7 pointer-coarse:-mr-1">
+        {!message.decryptionFailed && (
+          <div
+            className={cx(
+              "flex transition-opacity duration-150",
+              shownOnDemand,
+              isLast && "[@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
+            )}
+          >
+            {onEdit && (
+              <ActionButton label="Edit" onClick={onEdit}>
+                <Pencil className="size-3.5" />
+              </ActionButton>
+            )}
+            <CopyButton text={copied.text} html={message.mentions?.length ? copied.html : undefined} />
+          </div>
+        )}
+        <VariantSwitch of="version" variant={message.variant} onVariant={onVariant} />
       </div>
     </motion.div>
   );
@@ -625,6 +683,8 @@ export function AssistantMessage({
   isLast,
   enter = true,
   onRetry,
+  onBranch,
+  branching,
   onVariant,
   onOpenArtifact,
   onDownloadArtifact,
@@ -635,6 +695,8 @@ export function AssistantMessage({
   isLast?: boolean;
   enter?: boolean;
   onRetry?: () => void;
+  onBranch?: () => void;
+  branching?: boolean;
   onVariant?: (dir: -1 | 1) => void;
   onOpenArtifact?: (a: ArtifactData) => void;
   onDownloadArtifact?: (a: ArtifactData) => void;
@@ -645,15 +707,16 @@ export function AssistantMessage({
   const busy = message.streaming;
   const text = busy ? withoutUnfinishedLink(message.text) : message.text;
   const sources = React.useMemo(() => sourcesOf(message.steps ?? []), [message.steps]);
-  const variant = message.variant;
   const pages = message.pages ?? [];
+  const [menuOpen, setMenuOpen] = React.useState(false);
 
   return (
     <motion.div
       initial={enter && (reduce ? { opacity: 0 } : { opacity: 0, y: 10 })}
       animate={{ opacity: 1, y: 0 }}
       transition={spring}
-      className="group/msg flex gap-4"
+      tabIndex={-1}
+      className="group/msg flex gap-4 outline-none"
     >
       <LogoMark className="mt-[3px] size-5 shrink-0" />
 
@@ -715,10 +778,10 @@ export function AssistantMessage({
         {!busy && (
           <div
             className={cx(
-              "-ml-2 mt-3 flex flex-wrap items-center gap-0.5 transition-opacity duration-150",
-              isLast
+              "-ml-2 mt-3 flex flex-wrap items-center gap-0.5 transition-opacity duration-150 pointer-coarse:-ml-3 pointer-coarse:mt-2 pointer-coarse:gap-0",
+              isLast || menuOpen || branching
                 ? "opacity-100"
-                : "opacity-0 group-hover/msg:opacity-100 group-focus-within/msg:opacity-100",
+                : shownOnDemand,
             )}
           >
             {!message.decryptionFailed && <CopyButton text={message.copyText ?? message.text} />}
@@ -727,19 +790,27 @@ export function AssistantMessage({
                 <RotateCcw className="size-3.5" />
               </ActionButton>
             )}
-            {variant && variant.total > 1 && (
-              <div className="ml-1 flex items-center font-mono text-[11.5px] text-muted">
-                <ActionButton label="Previous answer" onClick={() => onVariant?.(-1)}>
-                  <ChevronLeft className="size-3.5" />
-                </ActionButton>
-                <span className="min-w-8 text-center tabular-nums">
-                  {variant.index}/{variant.total}
-                </span>
-                <ActionButton label="Next answer" onClick={() => onVariant?.(1)}>
-                  <ChevronRight className="size-3.5" />
-                </ActionButton>
-              </div>
+            {onBranch && !message.error && (
+              <Menu
+                label="More actions"
+                items={[{ label: "Branch chat from here", icon: <GitBranch />, onSelect: onBranch }]}
+                placement="bottom-start"
+                sheetTitle="More actions"
+                onOpenChange={setMenuOpen}
+              >
+                {({ open, triggerProps }) => (
+                  <button
+                    {...triggerProps}
+                    aria-label="More actions"
+                    title="More actions"
+                    className={cx(actionButton, open && "bg-surface text-fg")}
+                  >
+                    {branching ? <Spinner className="size-3.5" /> : <Ellipsis className="size-3.5" />}
+                  </button>
+                )}
+              </Menu>
             )}
+            <VariantSwitch of="answer" variant={message.variant} onVariant={onVariant} />
             {(message.model || message.stopped) && (
               <span className="ml-2 font-mono text-[11.5px] text-muted">
                 {[message.model, message.stopped ? "You stopped this answer." : undefined]

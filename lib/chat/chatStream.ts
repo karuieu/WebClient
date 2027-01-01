@@ -33,6 +33,8 @@ interface ChatStreamState {
   saved: Message[] | null;
   retryResponse: string | null;
   discarded: string[];
+  /** The turn that an edited question gives a new version of. */
+  replaced: Message[];
   error: unknown;
 }
 
@@ -135,11 +137,12 @@ interface StartSendStreamOptions {
   request: TurnRequest;
   userMessage: Message;
   discard?: string[];
+  replaced?: Message[];
   ready?: Promise<void>;
 }
 
 export function startSendStream(options: StartSendStreamOptions): boolean {
-  const { chatId, history, request, userMessage, discard = [], ready } = options;
+  const { chatId, history, request, userMessage, discard = [], replaced = [], ready } = options;
   if (!canStartStream(chatId)) return false;
 
   const state: ChatStreamState = {
@@ -153,6 +156,7 @@ export function startSendStream(options: StartSendStreamOptions): boolean {
     saved: null,
     retryResponse: null,
     discarded: discard,
+    replaced,
     error: null,
   };
   streams.set(chatId, state);
@@ -163,7 +167,7 @@ export function startSendStream(options: StartSendStreamOptions): boolean {
     try {
       await ready;
       throwIfStopped(signal);
-      if (history.length === 0) void nameNewChat(chatId, request);
+      if (history.length === 0 && replaced.length === 0) void nameNewChat(chatId, request);
 
       const saved = await sendMessage(
         chatId,
@@ -183,6 +187,7 @@ export function startSendStream(options: StartSendStreamOptions): boolean {
           signal,
         },
         discard,
+        replaced,
       );
 
       state.phase = "done";
@@ -216,6 +221,7 @@ export function startRetryStream(target: RetryTarget): boolean {
     saved: null,
     retryResponse: null,
     discarded: [],
+    replaced: [],
     error: null,
   };
   streams.set(chatId, state);

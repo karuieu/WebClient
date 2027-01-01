@@ -9,11 +9,11 @@ import {
   deleteChat,
   getChats,
   getMessages,
-  type Message,
   renameChat,
   starChat,
 } from "@/lib/chat/chat";
 import { chatCreated, chatRenamed, chatsChanged, projectsChanged } from "@/lib/core/events";
+import { visibleMessages } from "@/lib/messages/conversation";
 import { parseMessageContent } from "@/lib/messages/vision";
 import {
   assignChatToProject,
@@ -79,7 +79,7 @@ function newestFirst(a: Chat, b: Chat): number {
 async function firstUserMessage(chatId: string): Promise<string> {
   try {
     const messages = await getMessages(chatId);
-    const userMessage = messages.find((message: Message) => message.role === "user");
+    const userMessage = visibleMessages(messages, {}).find((message) => message.role === "user");
     if (!userMessage) return "";
     const parsed = parseMessageContent(userMessage.content);
     if (parsed.text) return parsed.text;

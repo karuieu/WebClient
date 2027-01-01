@@ -146,15 +146,19 @@ export function useComposer({
       files: ChatTextFile[] = [],
     ) => {
       const catalog = skillStateRef.current?.catalog;
-      const skill = reference && catalog?.status === "ready"
+      const base = content.length - splitQuote(content).text.length;
+      const command = reference?.at === undefined
+        ? undefined
+        : /^\/\S+/.exec(content.slice(base + reference.at))?.[0];
+      const listed = reference && catalog?.status === "ready"
         ? catalog.items.find((item) => item.id === reference.id && item.source === reference.source)
         : undefined;
-      const base = content.length - splitQuote(content).text.length;
+      // A skill that isn't in the catalog stays chosen, so the composer can say that it is gone.
+      const skill = listed ?? (reference && command
+        ? { id: reference.id, source: reference.source, name: command.slice(1), description: "" }
+        : undefined);
       const read = readMentions(content, [
-        {
-          at: skill && reference?.at !== undefined ? base + reference.at : -1,
-          label: skill ? skillCommandName(skill.name) : "",
-        },
+        { at: command && reference?.at !== undefined ? base + reference.at : -1, label: command ?? "" },
         ...artifacts.map(({ at, title }) => ({ at: at === undefined ? -1 : base + at, label: `@${title}` })),
       ]);
       const [skillAt, ...artifactAts] = read.offsets;
