@@ -1,4 +1,4 @@
-import { currentAuthKey, getMe } from "@/lib/account/auth";
+import { currentAuthKey, getMe, secondFactor } from "@/lib/account/auth";
 import {
   base64ToUint8Array,
   bytesToBase64,
@@ -196,7 +196,7 @@ export async function addPasskey(
     method: "POST",
     body: JSON.stringify({
       auth_key: await currentAuthKey(password),
-      ...(code && { code, method: /^\d{6}$/.test(code) ? "app" : "backup" }),
+      ...(code && secondFactor(code)),
     }),
   });
 

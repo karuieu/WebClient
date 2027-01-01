@@ -1,125 +1,189 @@
 "use client";
 
 import * as React from "react";
+import { Group, Row } from "@/components/app/settings/Layout";
 import { Button } from "@/components/kit/Button";
+import { Dialog } from "@/components/kit/Dialog";
 import { Field } from "@/components/kit/Field";
-import { Check } from "@/components/kit/icons";
-import { cx } from "@/lib/ui/cx";
 
 const WORD = "DELETE";
 
+export type Deletion = "data" | "account";
+
 type DangerSettingsProps = {
-  deletingData?: boolean;
-  dataError?: string | null;
+  asking: Deletion | null;
+  onAsk: (deletion: Deletion | null) => void;
+  error?: string | null;
+  loading?: boolean;
   onDeleteData: (password: string) => void;
-  requestingAccount?: boolean;
-  accountError?: string | null;
   accountRequested?: boolean;
   onRequestAccountDeletion: (password: string) => void;
 };
 
-type CardProps = {
-  title: string;
-  children: React.ReactNode;
-  className?: string;
-};
-
-function Card({ title, children, className }: CardProps) {
+export function DangerSettings(p: DangerSettingsProps): React.JSX.Element {
+  const dialog = { error: p.error, loading: p.loading, onClose: () => p.onAsk(null) };
   return (
-    <section className={cx("rounded-2xl border border-danger/35 p-5", className)}>
-      <h3 className="text-[15px] font-medium tracking-[-0.01em]">{title}</h3>
-      {children}
-    </section>
+    <>
+      <Group>
+        <Row
+          label="Delete all data"
+          description="Removes every chat, project and memory file. Your account and plan stay."
+          control={<DeleteButton label="Delete all data" onClick={() => p.onAsk("data")} />}
+        />
+        <Row
+          label="Delete account"
+          description="Removes your account and everything in it, and ends a paid plan right away."
+          control={<DeleteButton label="Delete account" onClick={() => p.onAsk("account")} />}
+        />
+      </Group>
+      <DeleteDataDialog {...dialog} open={p.asking === "data"} onSubmit={p.onDeleteData} />
+      <DeleteAccountDialog
+        {...dialog}
+        open={p.asking === "account"}
+        requested={p.accountRequested}
+        onSubmit={p.onRequestAccountDeletion}
+      />
+    </>
   );
 }
 
-export function DangerSettings(p: DangerSettingsProps): React.JSX.Element {
+function DeleteButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button variant="dangerGhost" aria-label={label} onClick={onClick}>
+      Delete
+    </Button>
+  );
+}
+
+type DeletionDialogProps = {
+  open: boolean;
+  error?: string | null;
+  loading?: boolean;
+  onSubmit: (password: string) => void;
+  onClose: () => void;
+};
+
+function DeleteDataDialog({ open, error, loading, onSubmit, onClose }: DeletionDialogProps) {
+  const formId = React.useId();
   const [password, setPassword] = React.useState("");
   const [word, setWord] = React.useState("");
-  const [accountPassword, setAccountPassword] = React.useState("");
-  const canDelete = password.length > 0 && word === WORD;
+  const ready = !!password && word === WORD;
+
+  React.useEffect(() => {
+    if (!open) {
+      setPassword("");
+      setWord("");
+    }
+  }, [open]);
 
   return (
-    <>
-      <Card title="Delete all data">
-        <p className="mt-1.5 max-w-[34rem] text-pretty text-[13.5px] leading-relaxed text-muted">
-          Removes every chat, project, memory file, your custom instructions and your name. Your account and
-          plan stay, empty. This can&apos;t be undone.
-        </p>
-        <form
-          className="mt-5 grid gap-4 sm:grid-cols-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (canDelete) p.onDeleteData(password);
-          }}
-        >
-          <Field
-            id="danger-password"
-            label="Password"
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            error={p.dataError}
-          />
-          <Field
-            id="danger-word"
-            label={`Type ${WORD} to confirm`}
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            value={word}
-            onChange={(e) => setWord(e.target.value)}
-            className="font-mono"
-          />
-          <div className="flex justify-end sm:col-span-2">
-            <Button type="submit" variant="danger" disabled={!canDelete} loading={p.deletingData}>
-              Delete all data
-            </Button>
-          </div>
-        </form>
-      </Card>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Delete all data?"
+      description="Every chat, project and memory file goes, with your custom instructions and your name. This can't be undone."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form={formId} variant="danger" disabled={!ready} loading={loading}>
+            Delete all data
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (ready) onSubmit(password);
+        }}
+      >
+        <Field
+          id={`${formId}-password`}
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          error={error}
+          data-autofocus
+        />
+        <Field
+          id={`${formId}-word`}
+          label={`Type ${WORD} to confirm`}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          value={word}
+          onChange={(e) => setWord(e.target.value)}
+        />
+      </form>
+    </Dialog>
+  );
+}
 
-      <Card title="Delete account" className="mt-4">
-        <p className="mt-1.5 max-w-[34rem] text-pretty text-[13.5px] leading-relaxed text-muted">
-          Deletes your account and everything in it, and ends a paid plan right away. We&apos;ll email you a
-          link; nothing happens until you confirm on the page it opens.
-        </p>
-        {p.accountRequested ? (
-          <p className="mt-5 flex items-center gap-2.5 rounded-xl bg-surface px-4 py-3 text-[13.5px]">
-            <Check className="size-4" />
-            Check your inbox and open the link to finish.
-          </p>
-        ) : (
-          <form
-            className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-start"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (accountPassword) p.onRequestAccountDeletion(accountPassword);
-            }}
-          >
-            <Field
-              id="danger-account-password"
-              label="Password"
-              type="password"
-              autoComplete="current-password"
-              value={accountPassword}
-              onChange={(e) => setAccountPassword(e.target.value)}
-              error={p.accountError}
-              className="flex-1"
-            />
-            <Button
-              type="submit"
-              variant="secondary"
-              disabled={!accountPassword}
-              loading={p.requestingAccount}
-              className="sm:mt-7"
-            >
-              Email me a link
-            </Button>
-          </form>
-        )}
-      </Card>
-    </>
+function DeleteAccountDialog(
+  { open, requested, error, loading, onSubmit, onClose }: DeletionDialogProps & { requested?: boolean },
+) {
+  const formId = React.useId();
+  const [password, setPassword] = React.useState("");
+
+  React.useEffect(() => {
+    if (!open) setPassword("");
+  }, [open]);
+
+  if (requested) {
+    return (
+      <Dialog
+        open={open}
+        onClose={onClose}
+        step="sent"
+        title="Check your inbox"
+        description="Open the link we sent you to finish. Until then nothing is deleted."
+        footer={<Button onClick={onClose}>Done</Button>}
+      />
+    );
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      step="password"
+      title="Delete your account?"
+      description="We'll email you a link. Nothing is deleted until you confirm on the page it opens."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form={formId} disabled={!password} loading={loading}>
+            Email me a link
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (password) onSubmit(password);
+        }}
+      >
+        <Field
+          id={`${formId}-password`}
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          error={error}
+          data-autofocus
+        />
+      </form>
+    </Dialog>
   );
 }

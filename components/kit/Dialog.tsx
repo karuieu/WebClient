@@ -12,6 +12,7 @@ const FOCUSABLE =
 export function useModalFocus(
   open: boolean,
   panelRef: React.RefObject<HTMLElement | null>,
+  step?: string,
 ): (e: React.KeyboardEvent) => void {
   const returnFocus = React.useRef<HTMLElement | null>(null);
 
@@ -20,17 +21,23 @@ export function useModalFocus(
     returnFocus.current = document.activeElement as HTMLElement | null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    requestAnimationFrame(() => {
-      const panel = panelRef.current;
-      const autofocus = panel?.querySelector<HTMLElement>("[data-autofocus]");
-      const firstFocusable = panel?.querySelector<HTMLElement>(FOCUSABLE);
-      (autofocus ?? firstFocusable)?.focus();
-    });
     return () => {
       document.body.style.overflow = previousOverflow;
       returnFocus.current?.focus?.();
     };
-  }, [open, panelRef]);
+  }, [open]);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const frame = requestAnimationFrame(() => {
+      const panel = panelRef.current;
+      const target = panel?.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+        panel?.querySelector<HTMLElement>("[data-autofocus]") ??
+        panel?.querySelector<HTMLElement>(FOCUSABLE);
+      target?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, step, panelRef]);
 
   return (e) => {
     if (e.key !== "Tab") return;
@@ -56,6 +63,7 @@ export function Dialog({
   children,
   footer,
   className,
+  step,
 }: {
   open: boolean;
   onClose: () => void;
@@ -64,11 +72,13 @@ export function Dialog({
   children?: React.ReactNode;
   footer?: React.ReactNode;
   className?: string;
+  /** A dialog that swaps its content names the step here, so focus moves into the new one. */
+  step?: string;
 }): React.ReactPortal | null {
   const reduce = useReducedMotion();
   const mounted = useMounted();
   const panelRef = React.useRef<HTMLDivElement>(null);
-  const trapTab = useModalFocus(open, panelRef);
+  const trapTab = useModalFocus(open, panelRef, step);
   const titleId = React.useId();
   const descId = React.useId();
 
@@ -117,21 +127,25 @@ export function Dialog({
             exit={panelExit}
             transition={{ type: "spring", bounce: 0, duration: 0.38 }}
             className={cx(
-              "relative w-full max-w-[26rem] rounded-t-[22px] border border-line bg-elevated p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-soft sm:rounded-[22px] sm:pb-6",
+              "relative flex max-h-[92dvh] w-full max-w-[26rem] flex-col overflow-hidden rounded-t-[22px] border border-line bg-elevated pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-soft sm:max-h-full sm:rounded-[22px] sm:pb-6",
               className,
             )}
           >
-            <h2 id={titleId} className="text-[1.0625rem] font-medium tracking-[-0.015em]">
-              {title}
-            </h2>
-            {description && (
-              <div id={descId} className="mt-2 text-pretty text-[14px] leading-relaxed text-muted">
-                {description}
-              </div>
-            )}
-            {children && <div className="mt-5">{children}</div>}
+            <div className="min-h-0 overflow-y-auto overscroll-contain px-6 pt-6 pb-1">
+              <h2 id={titleId} className="text-[1.0625rem] font-medium tracking-[-0.015em]">
+                {title}
+              </h2>
+              {description && (
+                <div id={descId} className="mt-2 text-pretty text-[14px] leading-relaxed text-muted">
+                  {description}
+                </div>
+              )}
+              {children && <div className="mt-5">{children}</div>}
+            </div>
             {footer && (
-              <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{footer}</div>
+              <div className="flex shrink-0 flex-col-reverse gap-2 px-6 pt-5 sm:flex-row sm:justify-end">
+                {footer}
+              </div>
             )}
           </motion.div>
         </div>

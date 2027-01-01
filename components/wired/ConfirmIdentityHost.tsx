@@ -43,10 +43,10 @@ export function ConfirmIdentityHost(): React.JSX.Element {
       purpose={pending?.purpose}
       error={error}
       loading={busy}
-      onConfirm={async (secret, source) => {
+      onConfirm={async (secret) => {
         if (!pending) return;
         setBusy(true);
-        const result = await confirmIdentity(pending.check, secret, source);
+        const result = await confirmIdentity(pending.check, secret);
         if (open.current !== pending) return;
         if (!result.error) return finish(true);
         setBusy(false);

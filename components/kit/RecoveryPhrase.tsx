@@ -2,22 +2,14 @@
 
 import * as React from "react";
 import { Button } from "@/components/kit/Button";
+import { CopyButton } from "@/components/kit/CopyButton";
 import { cx } from "@/lib/ui/cx";
-import { Check, Copy, Download, Eye, EyeOff } from "@/components/kit/icons";
+import { Download, Eye, EyeOff } from "@/components/kit/icons";
 
 export function RecoveryPhrase({ words }: { words: string[] }): React.JSX.Element {
-  const [copied, setCopied] = React.useState(false);
   const [shown, setShown] = React.useState(false);
   const hideRef = React.useRef<HTMLButtonElement>(null);
   const text = words.join(" ");
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch {}
-  };
 
   React.useEffect(() => {
     if (shown) hideRef.current?.focus();
@@ -74,10 +66,7 @@ export function RecoveryPhrase({ words }: { words: string[] }): React.JSX.Elemen
             Hide
           </Button>
         )}
-        <Button variant="secondary" onClick={copy} className="flex-1">
-          {copied ? <Check /> : <Copy />}
-          {copied ? "Copied" : "Copy"}
-        </Button>
+        <CopyButton text={text} className="flex-1" />
         <Button variant="secondary" onClick={download} className="flex-1">
           <Download />
           Download

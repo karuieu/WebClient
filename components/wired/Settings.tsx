@@ -70,13 +70,14 @@ import { type RateRow, type RatesState, UsageSettings } from "@/components/app/s
 import { MemorySettings } from "@/components/app/settings/Memory";
 import { ProvidersSettings } from "@/components/app/settings/Providers";
 import { BillingSettings } from "@/components/app/settings/Billing";
-import { DangerSettings } from "@/components/app/settings/Danger";
+import { DangerSettings, type Deletion } from "@/components/app/settings/Danger";
 import { deviceName, DevicesGroup, SignOutDeviceDialog } from "@/components/app/settings/Devices";
-import { AddPasskeyDialog, PasskeysGroup, RemovePasskeyDialog, WithoutPrfDialog } from "@/components/app/settings/Passkeys";
+import { AddPasskeyDialog, PasskeyRows, RemovePasskeyDialog, WithoutPrfDialog } from "@/components/app/settings/Passkeys";
 import {
   BackupCodesDialog,
   ChangePasswordDialog,
   type ChangePasswordErrors,
+  type ChangePasswordStep,
   RecoveryPhraseDialog,
   SecuritySettings,
   TwoFactorConfirmDialog,
@@ -427,7 +428,7 @@ function PasskeysSection() {
 
   return (
     <>
-      <PasskeysGroup
+      <PasskeyRows
         passkeys={passkeys}
         supported={passkeysSupported()}
         onAdd={async () => {
@@ -530,9 +531,10 @@ function DevicesSection() {
 function SecuritySection() {
   const { showSuccess, showError } = useToast();
   const { user } = useSession();
-  const [passwordOpen, setPasswordOpen] = React.useState(false);
-  const [passwordErrors, setPasswordErrors] = React.useState<ChangePasswordErrors>({});
-  const [emailState, setEmailState] = React.useState<"idle" | "sending" | "sent">("idle");
+  const [passwordChange, setPasswordChange] = React.useState<
+    { step: ChangePasswordStep; errors?: ChangePasswordErrors } | null
+  >(null);
+  const [emailSending, setEmailSending] = React.useState(false);
   const [status, setStatus] = React.useState<TwoFactorStatus | null>(null);
   const [setup, setSetup] = React.useState<TwoFactorSetupState | null>(null);
   const [confirm, setConfirm] = React.useState<"off" | "codes" | null>(null);
@@ -611,45 +613,40 @@ function SecuritySection() {
           setPhrase({ replacing: !!recovery?.enabled });
         }}
         onChangePassword={async () => {
-          setPasswordErrors({});
           const current = await getTwoFactorStatus().catch(() => null);
           if (!current) return showError("Couldn't check two-factor. Please try again.");
           setStatus(current);
-          setPasswordOpen(true);
+          setPasswordChange({ step: "password" });
         }}
       />
       <ChangePasswordDialog
-        open={passwordOpen}
+        open={passwordChange !== null}
+        step={passwordChange?.step ?? "password"}
         twoFactor={!!status?.enabled}
-        errors={passwordErrors}
+        errors={passwordChange?.errors}
         loading={busy}
         onSubmit={async (v) => {
-          if (v.password.length < 8) {
-            return setPasswordErrors({
-              password: "Password must be at least 8 characters",
-            });
-          }
-          if (v.password !== v.confirm) return setPasswordErrors({ confirm: "Passwords do not match" });
-          setPasswordErrors({});
+          const fail = (errors: ChangePasswordErrors) =>
+            setPasswordChange({ step: errors.code ? "code" : "password", errors });
+          if (v.password.length < 8) return fail({ password: "Password must be at least 8 characters" });
+          if (v.password !== v.confirm) return fail({ confirm: "Passwords do not match" });
+          if (status?.enabled && passwordChange?.step === "password") return setPasswordChange({ step: "code" });
           setBusy(true);
           let result: Awaited<ReturnType<typeof changePassword>>;
           try {
-            result = await changePassword(
-              v.current,
-              v.password,
-              status?.enabled ? { code: v.code, method: v.source } : undefined,
-            );
+            result = await changePassword(v.current, v.password, status?.enabled ? v.code : undefined);
           } catch (e) {
             result = { error: errorText(e, "Couldn't change the password") };
           }
           setBusy(false);
           if (!result.error) {
-            setPasswordOpen(false);
+            setPasswordChange(null);
             showSuccess("Password changed.");
-          } else if (result.field) setPasswordErrors({ [result.field]: result.error });
+          } else if (result.field) fail({ [result.field]: result.error });
           else showError(result.error);
         }}
-        onClose={() => setPasswordOpen(false)}
+        onBack={() => setPasswordChange({ step: "password" })}
+        onClose={() => setPasswordChange(null)}
       />
       <RecoveryPhraseDialog
         open={phrase !== null}
@@ -702,35 +699,32 @@ function SecuritySection() {
         error={error}
         loading={busy}
         emailHint={user?.email ? maskEmail(user.email) : undefined}
-        emailSending={emailState === "sending"}
-        emailSent={emailState === "sent"}
+        emailSending={emailSending}
         onSendEmailCode={async () => {
-          setEmailState("sending");
+          setEmailSending(true);
           setError(null);
           try {
             await sendTwoFactorEmailCode();
-            setEmailState("sent");
           } catch (e) {
             setError(errorText(e, "Couldn't send the code"));
-            setEmailState((s) => (s === "sending" ? "idle" : s));
+          } finally {
+            setEmailSending(false);
           }
         }}
-        onConfirm={(code, source) =>
+        onConfirm={(code, fromEmail) =>
           run(async () => {
             if (confirm === "off") {
-              await disableTwoFactor(code, source);
+              await disableTwoFactor(code, fromEmail);
               showSuccess("Two-factor is off.");
             } else {
-              setNewCodes(await regenerateBackupCodes(code, source));
+              setNewCodes(await regenerateBackupCodes(code));
             }
-            setEmailState("idle");
             setConfirm(null);
             load();
           }, "Couldn't confirm it's you")}
         onClose={() => {
           setConfirm(null);
           setError(null);
-          setEmailState("idle");
         }}
       />
       <BackupCodesDialog open={newCodes !== null} codes={newCodes ?? []} onClose={() => setNewCodes(null)} />
@@ -741,52 +735,46 @@ function SecuritySection() {
 function DangerSection() {
   const router = useRouter();
   const { showSuccess, showError } = useToast();
-  const [busy, setBusy] = React.useState<"data" | "account" | null>(null);
-  const [dataError, setDataError] = React.useState<string | null>(null);
-  const [accountError, setAccountError] = React.useState<string | null>(null);
+  const [asking, setAsking] = React.useState<Deletion | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
   const [requested, setRequested] = React.useState(false);
+
+  const run = async (action: () => Promise<void>, fallback: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (e) {
+      if (e instanceof NotConfirmedError) showError(e.message);
+      else setError(errorText(e, fallback));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <DangerSettings
-      deletingData={busy === "data"}
-      dataError={dataError}
-      onDeleteData={async (password) => {
-        setBusy("data");
-        setDataError(null);
-        try {
+      asking={asking}
+      onAsk={(deletion) => {
+        setError(null);
+        setAsking(deletion);
+      }}
+      error={error}
+      loading={busy}
+      onDeleteData={(password) =>
+        run(async () => {
           await deleteAllData(password);
           chatsChanged.emit();
           showSuccess("All data deleted. Your account is still active.");
           router.replace("/new");
-        } catch (error) {
-          if (error instanceof NotConfirmedError) {
-            showError(error.message);
-          } else {
-            setDataError(error instanceof Error ? error.message : "Failed to delete data");
-          }
-        } finally {
-          setBusy(null);
-        }
-      }}
-      requestingAccount={busy === "account"}
-      accountError={accountError}
+        }, "Failed to delete data")}
       accountRequested={requested}
-      onRequestAccountDeletion={async (password) => {
-        setBusy("account");
-        setAccountError(null);
-        try {
+      onRequestAccountDeletion={(password) =>
+        run(async () => {
           await requestAccountDeletion(password);
           setRequested(true);
-        } catch (error) {
-          if (error instanceof NotConfirmedError) {
-            showError(error.message);
-          } else {
-            setAccountError(error instanceof Error ? error.message : "Failed to send the confirmation email");
-          }
-        } finally {
-          setBusy(null);
-        }
-      }}
+        }, "Failed to send the confirmation email")}
     />
   );
 }

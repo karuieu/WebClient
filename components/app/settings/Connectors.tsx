@@ -391,7 +391,7 @@ function Marketplace(p: ConnectorsSettingsProps) {
         description={disconnecting?.custom
           ? "Chats won't be able to use this connector. Its saved connection will be removed. You can add it again later."
           : "Chats won't be able to use this connector until you connect it again."}
-        className="max-h-[90dvh] overflow-y-auto [&_h2]:[overflow-wrap:anywhere]"
+        className="[&_h2]:[overflow-wrap:anywhere]"
         footer={
           <>
             <Button variant="secondary" className="min-h-11" onClick={closeDisconnect} data-autofocus>

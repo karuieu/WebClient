@@ -340,7 +340,6 @@ function ConnectDialog({
     <Dialog
       open={open}
       onClose={cancel}
-      className={c.setup ? "max-h-[90dvh] overflow-y-auto" : undefined}
       title={expired ? `Sign in to ${c.name}` : `Connect ${c.name}`}
       description={description}
       footer={

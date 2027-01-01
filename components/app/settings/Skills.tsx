@@ -25,6 +25,7 @@ type SkillLimits = { skills: number; name: number; description: number; content:
 type KaruiSkillItem = {
   id: string;
   name: string;
+  summary: string;
   description: string;
   content: string;
   install: "always" | "default" | "optional";
@@ -228,7 +229,7 @@ function KaruiSkillRow({ skill, onOpen, showStatus }: KaruiSkillRowProps) {
     <div className={ROW}>
       <button type="button" onClick={onOpen} className={cx(OPEN_ROW, "flex items-center gap-3")}>
         <span className="min-w-0 flex-1">
-          <RowText name={skill.name} meta={`from Karui · ${skill.description}`} />
+          <RowText name={skill.name} meta={skill.summary} />
         </span>
         {status && <span className="shrink-0 font-mono text-[11.5px] text-muted">{status}</span>}
         <ChevronRight className="size-3.5 shrink-0 text-muted" />

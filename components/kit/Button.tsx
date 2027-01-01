@@ -3,7 +3,7 @@ import { cx } from "@/lib/ui/cx";
 import { ArrowRight } from "@/components/kit/icons";
 import { Spinner } from "@/components/kit/Spinner";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "onInverse";
+type Variant = "primary" | "secondary" | "ghost" | "danger" | "dangerGhost" | "onInverse";
 type Size = "md" | "lg";
 
 const variants: Record<Variant, string> = {
@@ -11,6 +11,7 @@ const variants: Record<Variant, string> = {
   secondary: "bg-elevated text-fg ring-1 ring-inset ring-line-strong hover:bg-surface",
   ghost: "text-fg hover:bg-surface",
   danger: "bg-danger text-on-danger hover:opacity-90",
+  dangerGhost: "text-danger hover:bg-danger/10",
   onInverse: "bg-on-inverse text-inverse hover:opacity-90",
 };
 

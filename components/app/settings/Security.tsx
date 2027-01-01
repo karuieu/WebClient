@@ -2,13 +2,15 @@
 
 import * as React from "react";
 import { Button } from "@/components/kit/Button";
+import { CopyButton } from "@/components/kit/CopyButton";
 import { Dialog } from "@/components/kit/Dialog";
 import { Checkbox, Field } from "@/components/kit/Field";
-import { AlertCircle, Check, Copy, Download } from "@/components/kit/icons";
+import { Download } from "@/components/kit/icons";
 import { QrCode } from "@/components/kit/QrCode";
 import { RecoveryPhrase } from "@/components/kit/RecoveryPhrase";
 import { Segmented } from "@/components/kit/Segmented";
-import { Group, Row, SectionIntro } from "@/components/app/settings/Layout";
+import { SecondFactorField } from "@/components/app/SecondFactorField";
+import { Group, Row } from "@/components/app/settings/Layout";
 
 export type TwoFactorStatus = { enabled: boolean; enabledAt?: string | null; backupCodesLeft?: number };
 export type RecoveryStatus = { enabled: boolean; createdAt?: string | null };
@@ -65,8 +67,8 @@ function DeleteChecksGroup({ checks, twoFactorOn, onChange }: DeleteChecksGroupP
     onChange(Object.fromEntries(DELETE_ACTIONS.map((action) => [action.id, check])) as DeleteChecks);
 
   return (
-    <Group title="Ask before deleting">
-      <Row label="Deleting" description={CHECK_TEXT[mode]}>
+    <Group title="Deleting">
+      <Row label="Ask before deleting" description={CHECK_TEXT[mode]}>
         {checks && (
           <Segmented
             id="delete-checks"
@@ -147,13 +149,9 @@ export function SecuritySettings({
   let twoFactorControl: React.ReactNode = null;
   if (twoFactor !== null) {
     twoFactorControl = twoFactorOn ? (
-      <button
-        type="button"
-        onClick={onTurnOff}
-        className="h-9 cursor-pointer rounded-full px-4 text-[13.5px] font-medium text-danger transition-colors duration-150 hover:bg-danger/10"
-      >
+      <Button variant="dangerGhost" onClick={onTurnOff}>
         Turn off
-      </button>
+      </Button>
     ) : (
       <Button variant="secondary" onClick={onSetUp}>
         Set up
@@ -163,26 +161,32 @@ export function SecuritySettings({
 
   return (
     <>
-      <Group title="Password">
+      <Group title="Signing in">
         <Row
           label="Password"
-          description="Keeps your chats, passkeys and recovery phrase. Signs out your other devices."
+          description="Changing it signs out your other devices."
           control={
             <Button variant="secondary" onClick={onChangePassword}>
               Change
             </Button>
           }
         />
-      </Group>
-
-      {passkeys}
-
-      <Group
-        title="Two-factor authentication"
-        footer={twoFactorOn
-          ? "Keep your backup codes somewhere safe. Without them or your phone, we can't sign you in."
-          : undefined}
-      >
+        <Row
+          label={
+            <span className="inline-flex items-center gap-2">
+              Recovery phrase
+              {hasPhrase && <OnBadge />}
+            </span>
+          }
+          description={hasPhrase && recovery?.createdAt
+            ? `Created ${formatDate(recovery.createdAt)}. With your email it resets your password, so keep it offline.`
+            : "12 words that reset your password without losing your chats."}
+          control={recovery === null ? null : (
+            <Button variant="secondary" onClick={onCreateRecovery}>
+              {hasPhrase ? "Replace" : "Create"}
+            </Button>
+          )}
+        />
         <Row
           label={
             <span className="inline-flex items-center gap-2">
@@ -204,38 +208,12 @@ export function SecuritySettings({
             }
           />
         )}
-      </Group>
-
-      <DeleteChecksGroup checks={deleteChecks} twoFactorOn={twoFactorOn} onChange={onDeleteChecks} />
-
-      <Group
-        title="Recovery phrase"
-        footer="Anyone with the phrase and your email can reset your password. Keep it offline."
-      >
-        <Row
-          label={
-            <span className="inline-flex items-center gap-2">
-              Recovery phrase
-              {hasPhrase && <OnBadge />}
-            </span>
-          }
-          description={hasPhrase && recovery?.createdAt
-            ? `Created ${formatDate(recovery.createdAt)}.`
-            : "12 words that reset your password without losing your chats."}
-          control={recovery === null ? null : (
-            <Button variant="secondary" onClick={onCreateRecovery}>
-              {hasPhrase ? "Replace" : "Create"}
-            </Button>
-          )}
-        />
+        {passkeys}
       </Group>
 
       {devices}
 
-      <SectionIntro>
-        Two-factor protects your account if your password leaks. A recovery phrase gets your chats back if you
-        forget it.
-      </SectionIntro>
+      <DeleteChecksGroup checks={deleteChecks} twoFactorOn={twoFactorOn} onChange={onDeleteChecks} />
     </>
   );
 }
@@ -277,6 +255,7 @@ export function RecoveryPhraseDialog({
         onClose={() => {
           if (saved) onClose();
         }}
+        step={step}
         title="Save your recovery phrase"
         description="These 12 words reset your password without losing your chats. This is the only time you'll see them."
         footer={
@@ -302,6 +281,7 @@ export function RecoveryPhraseDialog({
     <Dialog
       open={open}
       onClose={onClose}
+      step={step}
       title={replacing ? "Replace your recovery phrase?" : "Create a recovery phrase"}
       description={replacing
         ? "Your current phrase stops working. Confirm your password to continue."
@@ -344,33 +324,28 @@ type ChangePasswordValues = {
   password: string;
   confirm: string;
   code: string;
-  source: "app" | "backup";
 };
-export type ChangePasswordErrors = Partial<
-  Record<"current" | "password" | "confirm" | "code", string | null>
->;
-const EMPTY_PASSWORD_CHANGE: ChangePasswordValues = {
-  current: "",
-  password: "",
-  confirm: "",
-  code: "",
-  source: "app",
-};
+export type ChangePasswordStep = "password" | "code";
+export type ChangePasswordErrors = Partial<Record<keyof ChangePasswordValues, string>>;
+const EMPTY_PASSWORD_CHANGE: ChangePasswordValues = { current: "", password: "", confirm: "", code: "" };
 
-/** Rewrap the same AES key to preserve chats and recovery; require a second factor when enabled. */
 export function ChangePasswordDialog({
   open,
+  step,
   twoFactor,
   errors = {},
   loading,
   onSubmit,
+  onBack,
   onClose,
 }: {
   open: boolean;
+  step: ChangePasswordStep;
   twoFactor?: boolean;
   errors?: ChangePasswordErrors;
   loading?: boolean;
   onSubmit: (values: ChangePasswordValues) => void;
+  onBack: () => void;
   onClose: () => void;
 }): React.JSX.Element {
   const formId = React.useId();
@@ -382,16 +357,50 @@ export function ChangePasswordDialog({
     if (!open) setValues(EMPTY_PASSWORD_CHANGE);
   }, [open]);
 
-  const { current, password, confirm, code, source } = values;
-  const digits = source === "app";
-  const codeReady = !twoFactor || (digits ? code.length === 6 : !!code.trim());
+  const { current, password, confirm, code } = values;
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSubmit(values);
+  };
+
+  if (step === "code") {
+    return (
+      <Dialog
+        open={open}
+        onClose={onClose}
+        step={step}
+        title="Enter your 2FA code"
+        footer={
+          <>
+            <Button variant="secondary" onClick={onBack} disabled={loading}>
+              Back
+            </Button>
+            <Button type="submit" form={formId} loading={loading} disabled={!code.trim()}>
+              Change password
+            </Button>
+          </>
+        }
+      >
+        <form id={formId} onSubmit={submit}>
+          <SecondFactorField
+            id={`${formId}-code`}
+            label="Code"
+            value={code}
+            onChange={(next) => update({ code: next })}
+            error={errors.code}
+          />
+        </form>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog
       open={open}
       onClose={onClose}
+      step={step}
       title="Change your password"
-      description="Your chats, passkeys and recovery phrase stay as they are. You stay signed in here; other devices are signed out."
+      description="Your other devices get signed out. Your chats stay."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -401,9 +410,9 @@ export function ChangePasswordDialog({
             type="submit"
             form={formId}
             loading={loading}
-            disabled={!current || !password || !confirm || !codeReady}
+            disabled={!current || !password || !confirm}
           >
-            Change password
+            {twoFactor ? "Continue" : "Change password"}
           </Button>
         </>
       }
@@ -412,8 +421,8 @@ export function ChangePasswordDialog({
         id={formId}
         className="flex flex-col gap-4"
         onSubmit={(e) => {
-          e.preventDefault();
-          onSubmit(values);
+          update({ code: "" });
+          submit(e);
         }}
       >
         <Field
@@ -445,52 +454,13 @@ export function ChangePasswordDialog({
           onChange={(e) => update({ confirm: e.target.value })}
           error={errors.confirm}
         />
-        {twoFactor && (
-          <>
-            <Segmented
-              id={`${formId}-source`}
-              label="Code from"
-              size="sm"
-              options={[
-                { value: "app", label: "Authenticator app" },
-                { value: "backup", label: "Backup code" },
-              ]}
-              value={source}
-              onChange={(nextSource) => update({ source: nextSource, code: "" })}
-            />
-            <Field
-              key={source}
-              id={`${formId}-code`}
-              label={digits ? "6-digit code" : "Backup code"}
-              inputMode={digits ? "numeric" : "text"}
-              autoComplete="one-time-code"
-              autoCapitalize="none"
-              spellCheck={false}
-              maxLength={digits ? 6 : 11}
-              placeholder={digits ? "000000" : "xxxxx-xxxxx"}
-              value={code}
-              onChange={(e) => update({ code: digits ? e.target.value.replace(/\D/g, "") : e.target.value })}
-              error={errors.code}
-              className="font-mono"
-            />
-          </>
-        )}
       </form>
     </Dialog>
   );
 }
 
 function BackupCodes({ codes }: { codes: string[] }): React.JSX.Element {
-  const [copied, setCopied] = React.useState(false);
   const text = codes.join("\n");
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch {}
-  };
 
   const download = () => {
     const url = URL.createObjectURL(new Blob([`Karui backup codes\n\n${text}\n`], { type: "text/plain" }));
@@ -507,10 +477,7 @@ function BackupCodes({ codes }: { codes: string[] }): React.JSX.Element {
         {codes.map((code) => <li key={code}>{code}</li>)}
       </ol>
       <div className="mt-3 flex gap-2">
-        <Button variant="secondary" onClick={copy} className="flex-1">
-          {copied ? <Check /> : <Copy />}
-          {copied ? "Copied" : "Copy"}
-        </Button>
+        <CopyButton text={text} className="flex-1" />
         <Button variant="secondary" onClick={download} className="flex-1">
           <Download />
           Download
@@ -565,6 +532,7 @@ export function TwoFactorSetupDialog({
         onClose={() => {
           if (saved) onClose();
         }}
+        step={step}
         title="Save your backup codes"
         description="Each code signs you in once if you lose your phone. This is the only time you'll see them."
         footer={
@@ -591,9 +559,10 @@ export function TwoFactorSetupDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title={scan ? "Scan this code" : "Set up two-factor"}
+      step={step}
+      title="Set up two-factor"
       description={scan
-        ? "Open your authenticator app, add an account and scan the code. Then enter the 6 digits it shows."
+        ? "Scan the code with your authenticator app, then enter the 6 digits it shows."
         : "Confirm your password to continue."}
       footer={
         <>
@@ -622,31 +591,34 @@ export function TwoFactorSetupDialog({
       >
         {scan ? (
           <>
-            {uri && (
-              <QrCode
-                value={uri}
-                label="QR code for your authenticator app"
-                className="mx-auto size-44 p-1"
-              />
-            )}
-            {secret && (
-              <p className="text-center text-[12.5px] leading-relaxed text-muted">
-                Can&apos;t scan it? Enter this key instead:
-                <span className="mt-1 block select-all break-all font-mono text-[13px] tracking-[0.04em] text-fg">
-                  {secret.match(/.{1,4}/g)?.join(" ")}
-                </span>
-              </p>
-            )}
+            <div className="flex items-center gap-4">
+              {uri && (
+                <QrCode
+                  value={uri}
+                  label="QR code for your authenticator app"
+                  className="size-40 shrink-0"
+                />
+              )}
+              {secret && (
+                <div className="min-w-0 text-[12.5px] leading-relaxed text-muted">
+                  Can&apos;t scan it? Enter this key:
+                  <p className="mt-1 mb-2.5 select-all font-mono text-[13px] text-fg">
+                    {secret.match(/.{1,4}/g)?.join(" ")}
+                  </p>
+                  <CopyButton text={secret} />
+                </div>
+              )}
+            </div>
             <Field
               id="setup-code"
               label="6-digit code"
               inputMode="numeric"
               autoComplete="one-time-code"
               maxLength={6}
+              placeholder="000000"
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
               error={error}
-              className="font-mono"
               data-autofocus
             />
           </>
@@ -667,13 +639,8 @@ export function TwoFactorSetupDialog({
   );
 }
 
-type TwoFactorCodeSource = "app" | "backup" | "email";
-
-function codeSourceLabel(source: TwoFactorCodeSource): string {
-  if (source === "app") return "6-digit code";
-  if (source === "backup") return "Backup code";
-  return "Code from email";
-}
+const LINK_CLASS =
+  "cursor-pointer text-[0.8125rem] text-muted underline-offset-4 hover:text-fg hover:underline disabled:cursor-default disabled:opacity-45";
 
 /** Email recovery may turn two-factor off but cannot generate replacement backup codes. */
 export function TwoFactorConfirmDialog({
@@ -681,9 +648,8 @@ export function TwoFactorConfirmDialog({
   kind,
   error,
   loading,
-  emailHint,
+  emailHint = "your email",
   emailSending,
-  emailSent,
   onSendEmailCode,
   onConfirm,
   onClose,
@@ -694,45 +660,28 @@ export function TwoFactorConfirmDialog({
   loading?: boolean;
   emailHint?: string;
   emailSending?: boolean;
-  emailSent?: boolean;
-  onSendEmailCode?: () => void;
-  onConfirm: (code: string, source: TwoFactorCodeSource) => void;
+  onSendEmailCode: () => void;
+  onConfirm: (code: string, fromEmail: boolean) => void;
   onClose: () => void;
 }): React.JSX.Element {
   const formId = React.useId();
-  const [source, setSource] = React.useState<TwoFactorCodeSource>("app");
+  const [fromEmail, setFromEmail] = React.useState(false);
   const [code, setCode] = React.useState("");
 
   React.useEffect(() => {
     if (!open) {
-      setSource("app");
+      setFromEmail(false);
       setCode("");
     }
   }, [open]);
 
   const off = kind === "off";
-  const digits = source !== "backup";
-  const waitingForEmail = source === "email" && !emailSent;
-  const options: { value: TwoFactorCodeSource; label: string }[] = [
-    { value: "app", label: "Authenticator app" },
-    { value: "backup", label: "Backup code" },
-    ...(off && onSendEmailCode ? [{ value: "email" as const, label: "Email" }] : []),
-  ];
-  const resendLink = source === "email" ? (
-    <button
-      type="button"
-      onClick={onSendEmailCode}
-      disabled={emailSending}
-      className="cursor-pointer font-sans text-[0.8125rem] text-muted underline-offset-4 hover:text-fg hover:underline disabled:opacity-45"
-    >
-      Send a new code
-    </button>
-  ) : undefined;
 
   return (
     <Dialog
       open={open}
       onClose={onClose}
+      step={fromEmail ? "email" : "code"}
       title={off ? "Turn off two-factor?" : "Make new backup codes?"}
       description={off
         ? "Signing in will only ask for your password."
@@ -747,7 +696,7 @@ export function TwoFactorConfirmDialog({
             form={formId}
             variant={off ? "danger" : "primary"}
             loading={loading}
-            disabled={digits ? code.length !== 6 : !code.trim()}
+            disabled={!code.trim()}
           >
             {off ? "Turn off" : "Make new codes"}
           </Button>
@@ -756,66 +705,51 @@ export function TwoFactorConfirmDialog({
     >
       <form
         id={formId}
-        className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          onConfirm(code, source);
+          onConfirm(code, fromEmail);
         }}
       >
-        <Segmented
-          id={`${formId}-source`}
-          label="Code from"
-          size="sm"
-          options={options}
-          value={source}
-          onChange={(v) => {
-            setSource(v);
-            setCode("");
-          }}
-        />
-        {waitingForEmail ? (
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-4 rounded-2xl bg-surface px-4 py-3.5">
-              <p className="text-pretty text-[13.5px] leading-relaxed text-muted">
-                We&apos;ll send a 6-digit code to{" "}
-                <span className="text-fg">{emailHint ?? "your email"}</span>.
-              </p>
-              <Button
-                variant="secondary"
-                onClick={onSendEmailCode}
-                loading={emailSending}
-                className="shrink-0"
-              >
-                Send code
-              </Button>
-            </div>
-            {error && (
-              <p
-                role="alert"
-                className="flex items-start gap-1.5 text-[0.8125rem] leading-snug text-danger"
-              >
-                <AlertCircle className="mt-px size-3.5" />
-                {error}
-              </p>
-            )}
-          </div>
-        ) : (
+        {fromEmail ? (
           <Field
-            key={source}
-            id={`${formId}-code`}
-            label={codeSourceLabel(source)}
-            labelAside={resendLink}
-            inputMode={digits ? "numeric" : "text"}
+            key="email"
+            id={`${formId}-email-code`}
+            label="Code from email"
+            labelAside={
+              <button type="button" onClick={onSendEmailCode} disabled={emailSending} className={LINK_CLASS}>
+                Send a new code
+              </button>
+            }
+            hint={emailSending ? `Sending a code to ${emailHint}…` : `Sent to ${emailHint}.`}
+            inputMode="numeric"
             autoComplete="one-time-code"
-            autoCapitalize="none"
-            spellCheck={false}
-            maxLength={digits ? 6 : 11}
-            placeholder={digits ? "000000" : "xxxxx-xxxxx"}
+            maxLength={6}
+            placeholder="000000"
             value={code}
-            onChange={(e) => setCode(digits ? e.target.value.replace(/\D/g, "") : e.target.value)}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
             error={error}
-            className="font-mono"
-            autoFocus
+            data-autofocus
+          />
+        ) : (
+          <SecondFactorField
+            key="app"
+            id={`${formId}-code`}
+            labelAside={off && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFromEmail(true);
+                  setCode("");
+                  onSendEmailCode();
+                }}
+                className={LINK_CLASS}
+              >
+                Email me a code instead
+              </button>
+            )}
+            value={code}
+            onChange={setCode}
+            error={error}
           />
         )}
       </form>

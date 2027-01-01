@@ -29,7 +29,7 @@ const SKIP_LABEL: Record<SkipReason, string> = {
   unreadable: "couldn't be read",
 };
 
-export function selectionSize(items: PickedItem[]): { bytes: number; files: number } {
+function selectionSize(items: PickedItem[]): { bytes: number; files: number } {
   let bytes = 0;
   let files = 0;
   for (const item of items) {
@@ -283,7 +283,7 @@ interface ContextPickerProps {
   disabled?: boolean;
 }
 
-export function ContextPicker({
+function ContextPicker({
   selection,
   usage,
   plan,

@@ -202,7 +202,7 @@ function FileDialog({
           {category}
         </span>
       }
-      className="max-h-[92dvh] overflow-y-auto sm:max-w-[38rem]"
+      className="sm:max-w-[38rem]"
       footer={
         <>
           {onDelete && (

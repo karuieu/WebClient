@@ -187,6 +187,12 @@ export async function currentAuthKey(password: string): Promise<string> {
 
 type TwoFactorMethod = "app" | "backup" | "email";
 
+/** One field takes a code from the app or a backup code, and only the first is six digits. */
+export function secondFactor(typed: string): { code: string; method: TwoFactorMethod } {
+  const code = typed.replace(/\s/g, "");
+  return { code, method: /^\d{6}$/.test(code) ? "app" : "backup" };
+}
+
 export function maskEmail(email: string): string {
   const [name, domain] = email.trim().split("@");
   if (!name || !domain) return email;
@@ -353,7 +359,7 @@ export async function createRecoveryPhrase(password: string, replace: boolean): 
 export async function changePassword(
   current: string,
   next: string,
-  code?: { code: string; method: "app" | "backup" },
+  code?: string,
 ): Promise<{ error?: string; field?: "current" | "code" }> {
   const email = getUser()?.email;
   if (!email) return { error: "Not authenticated" };
@@ -391,7 +397,7 @@ export async function changePassword(
         auth_key: authKey,
         new_auth_key: newAuthKey,
         encrypted_aes_key: encryptedAESKey,
-        ...code,
+        ...(code && secondFactor(code)),
       }),
     });
     return {};
@@ -485,17 +491,17 @@ export async function sendTwoFactorEmailCode(): Promise<void> {
   await apiJSON<void>("/api/auth/2fa/email", { method: "POST" });
 }
 
-export async function disableTwoFactor(code: string, method: TwoFactorMethod): Promise<void> {
+export async function disableTwoFactor(code: string, fromEmail: boolean): Promise<void> {
   await apiJSON<void>("/api/auth/2fa/disable", {
     method: "POST",
-    body: JSON.stringify({ code, method }),
+    body: JSON.stringify(fromEmail ? { code, method: "email" } : secondFactor(code)),
   });
 }
 
-export async function regenerateBackupCodes(code: string, method: TwoFactorMethod): Promise<string[]> {
+export async function regenerateBackupCodes(code: string): Promise<string[]> {
   const data = await apiJSON<{ backup_codes: string[] }>("/api/auth/2fa/backup-codes", {
     method: "POST",
-    body: JSON.stringify({ code, method }),
+    body: JSON.stringify(secondFactor(code)),
   });
   return data.backup_codes;
 }
@@ -516,13 +522,12 @@ export async function setDeleteChecks(checks: DeleteChecks): Promise<void> {
 export async function confirmIdentity(
   check: "password" | "two_factor",
   secret: string,
-  method: "app" | "backup",
 ): Promise<{ error?: string }> {
   const email = getUser()?.email;
   if (!email) return { error: "Not authenticated" };
   const body = check === "password"
     ? { check, auth_key: await deriveAuthKey(email, secret) }
-    : { check, code: secret.trim(), method };
+    : { check, ...secondFactor(secret) };
   try {
     await apiJSON<void>("/api/auth/confirm", { method: "POST", body: JSON.stringify(body) });
     return {};
