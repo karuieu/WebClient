@@ -11,6 +11,7 @@ import {
   FolderInput,
   Incognito,
   incognitoCostumes,
+  LinkIcon,
   PanelRight,
   Pencil,
   Quote,
@@ -99,6 +100,7 @@ type ChatActions = {
   onStar: () => void;
   onRename: (t: string) => void;
   onMove: () => void;
+  onShare?: () => void;
   onDelete: () => void;
 };
 
@@ -159,6 +161,9 @@ export function ChatHeader({
       },
     },
     { label: "Move to project", icon: <FolderInput className="size-3.5" />, onSelect: actions.onMove },
+    ...(actions.onShare
+      ? [{ label: "Share", icon: <LinkIcon className="size-3.5" />, onSelect: actions.onShare }]
+      : []),
     { type: "separator" },
     { label: "Delete chat", icon: <Trash className="size-3.5" />, danger: true, onSelect: actions.onDelete },
   ];

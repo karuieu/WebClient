@@ -53,6 +53,7 @@ import { useToast } from "@/components/Toast";
 import { ChatView, type HeaderProject } from "@/components/app/chat/ChatView";
 import { DropOverlay } from "@/components/app/DropOverlay";
 import { useComposer } from "@/components/wired/useComposer";
+import { ShareChat } from "@/components/wired/ShareChat";
 import { LibraryContext } from "@/components/wired/useLibrary";
 import {
   artifactPanelOf,
@@ -315,6 +316,9 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
       cancelled = true;
     };
   }, [chatId, attempt, showError, setComposerModel]);
+
+  const [sharing, setSharing] = React.useState(false);
+  const closeSharing = React.useCallback(() => setSharing(false), []);
 
   const [asked, setAsked] = React.useState<Action | null>(null);
   const ask = (action: Action) => {
@@ -615,6 +619,7 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
           onStar: () => library.actions?.onStarChat(self),
           onRename: (t) => library.actions?.onRenameChat(self, t),
           onMove: () => library.actions?.onMoveChat(self),
+          onShare: copy === "current" && !stream && messages.length > 0 ? () => setSharing(true) : undefined,
           onDelete: () => library.actions?.onDeleteChat(self),
         }}
         onQuote={(text) => {
@@ -665,6 +670,14 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
           ...artifactPanelOf(openArtifact, current, () => setOpenArtifact(null)),
           ...googleDocsExport,
         }}
+      />
+      <ShareChat
+        open={sharing}
+        onClose={closeSharing}
+        chatId={chatId}
+        title={title || "New chat"}
+        messages={messages}
+        selection={selection}
       />
     </div>
   );

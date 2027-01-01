@@ -17,7 +17,7 @@ function sessionEnded(url: URL, response: Response): boolean {
     (!url.pathname.startsWith("/api/auth/") || url.pathname === "/api/auth/me");
 }
 
-/** HttpOnly cookie needs credentials: "include"; page fetch adds it for NEAR's SDK on API requests only. */
+/** HttpOnly cookie needs credentials: "include"; page fetch adds it for NEAR's SDK on API requests that don't omit it. */
 function sendCookiesToAPI(): void {
   if (typeof window === "undefined") return;
   const native = window.fetch;
@@ -26,7 +26,7 @@ function sendCookiesToAPI(): void {
 
   const withCookies = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
-    if (url.origin !== apiOrigin) return native.call(window, input, init);
+    if (url.origin !== apiOrigin || init?.credentials === "omit") return native.call(window, input, init);
 
     const send = async () => {
       const response = await native.call(window, input, { ...init, credentials: "include" });

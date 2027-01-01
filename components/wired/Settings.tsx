@@ -34,6 +34,7 @@ import { type Device, getDevices, signOutDevice, signOutOtherDevices } from "@/l
 import { addPasskey, getPasskeys, type Passkey, passkeysSupported, removePasskey } from "@/lib/account/passkeys";
 import { type BillingStatus, getBillingStatus, getModelRates, type ModelRate } from "@/lib/account/billing";
 import { modelName } from "@/lib/models/modelName";
+import { getChats } from "@/lib/chat/chat";
 import { chatExport, startChatExport } from "@/lib/chat/exportChats";
 import { chatImport, startChatImport } from "@/lib/chat/importChats";
 import { type ChatTitleMode, getChatTitleMode, setChatTitleMode } from "@/lib/chat/chatTitle";
@@ -65,7 +66,10 @@ import {
   SETTINGS_PARAM,
   settingsHref,
 } from "@/lib/ui/settingsOverlay";
+import { Group } from "@/components/app/settings/Layout";
 import { SettingsDialog, type SettingsTab } from "@/components/app/settings/SettingsDialog";
+import { SharedLinks } from "@/components/app/share/SharedLinks";
+import { toLink, useSharedLinks } from "@/components/wired/useSharedLinks";
 import { workspaceHref } from "@/components/wired/Workspace";
 import { GeneralSettings } from "@/components/app/settings/General";
 import { type RateRow, type RatesState, UsageSettings } from "@/components/app/settings/Usage";
@@ -336,6 +340,30 @@ function DataSection() {
       onImport={(files) => void startChatImport(files)}
       onStopImport={chatImport.stop}
     />
+  );
+}
+
+function SharedLinksSection() {
+  const { shares, failed, actions } = useSharedLinks(true);
+  const [titles, setTitles] = React.useState<ReadonlyMap<string, string>>(new Map());
+  React.useEffect(() => {
+    getChats().then((chats) => setTitles(new Map(chats.map(({ id, title }) => [id, title]))), () => {});
+  }, []);
+  let placeholder: string | null = null;
+  if (failed) placeholder = "Shared links are temporarily unavailable.";
+  else if (!shares) placeholder = "Loading shared links…";
+  else if (shares.length === 0) placeholder = "No shared links. Make one from the menu of a chat.";
+  return (
+    <Group title="Shared links">
+      {placeholder
+        ? <p role={shares || failed ? undefined : "status"} className="px-4 py-3.5 text-[13.5px] text-muted">{placeholder}</p>
+        : (
+          <SharedLinks
+            links={(shares ?? []).map((share) => toLink(share, titles.get(share.chatId) || "Chat"))}
+            {...actions}
+          />
+        )}
+    </Group>
   );
 }
 
@@ -830,7 +858,12 @@ export function SettingsOverlay(): React.JSX.Element {
         providers: <ProvidersSection />,
         billing: <BillingSection />,
         security: <SecuritySection />,
-        data: <DataSection />,
+        data: (
+          <>
+            <DataSection />
+            <SharedLinksSection />
+          </>
+        ),
         danger: <DangerSection />,
       }}
     />
