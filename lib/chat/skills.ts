@@ -28,6 +28,8 @@ export type SkillForChat = Pick<Skill, "id" | "name" | "description" | "content"
 export interface KaruiSkill {
   id: string;
   name: string;
+  /** For people; the model reads `description` to tell when the skill applies. */
+  summary: string;
   description: string;
   content: string;
   install: "always" | "default" | "optional";

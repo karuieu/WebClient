@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Group, Row } from "@/components/app/settings/Layout";
+import { SecondFactorField } from "@/components/app/SecondFactorField";
+import { Row } from "@/components/app/settings/Layout";
 import { FormAlert } from "@/components/auth/FormAlert";
 import { Button } from "@/components/kit/Button";
 import { Dialog } from "@/components/kit/Dialog";
@@ -11,18 +12,18 @@ import type { Passkey } from "@/lib/account/passkeys";
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 
-type PasskeysGroupProps = {
+type PasskeyRowsProps = {
   passkeys: Passkey[] | null;
   supported: boolean;
   onAdd: () => void;
   onRemove: (passkey: Passkey) => void;
 };
 
-export function PasskeysGroup({ passkeys, supported, onAdd, onRemove }: PasskeysGroupProps): React.JSX.Element {
+export function PasskeyRows({ passkeys, supported, onAdd, onRemove }: PasskeyRowsProps): React.JSX.Element {
   return (
-    <Group title="Passkeys">
+    <>
       <Row
-        label="Sign in with a passkey"
+        label="Passkeys"
         description={supported
           ? "Use your fingerprint, face or PIN instead of your password."
           : "This browser doesn't support passkeys."}
@@ -51,7 +52,7 @@ export function PasskeysGroup({ passkeys, supported, onAdd, onRemove }: Passkeys
           }
         />
       ))}
-    </Group>
+    </>
   );
 }
 
@@ -83,7 +84,7 @@ export function AddPasskeyDialog(
       open={open}
       onClose={onClose}
       title="Add a passkey"
-      description="It opens your chats without your password or a 2FA code."
+      description="Enter your password. Your browser then asks for your fingerprint, face or PIN."
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -106,7 +107,7 @@ export function AddPasskeyDialog(
         <FormAlert message={error} />
         <Field
           id={`${formId}-password`}
-          label="Your password"
+          label="Password"
           type="password"
           autoComplete="current-password"
           value={password}
@@ -114,17 +115,7 @@ export function AddPasskeyDialog(
           data-autofocus
         />
         {twoFactor && (
-          <Field
-            id={`${formId}-code`}
-            label="2FA code"
-            placeholder="6 digits or a backup code"
-            autoComplete="one-time-code"
-            autoCapitalize="none"
-            spellCheck={false}
-            maxLength={11}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-          />
+          <SecondFactorField id={`${formId}-code`} value={code} onChange={setCode} />
         )}
       </form>
     </Dialog>

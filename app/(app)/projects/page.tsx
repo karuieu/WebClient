@@ -1,28 +1,17 @@
 "use client";
 
-import { isPaidTier, PLAN_NAMES, planOf } from "@/lib/account/plan";
-import { useContext, useMemo, useRef, useState } from "react";
+import { isPaidTier } from "@/lib/account/plan";
+import { useContext, useMemo, useState } from "react";
 import { PRICING_URL } from "@/app/siteUrl";
 import { useRouter } from "next/navigation";
-import { createProject, uploadProjectFiles } from "@/lib/projects/projects";
+import { createProject } from "@/lib/projects/projects";
 import { projectsChanged } from "@/lib/core/events";
-import {
-  fromDataTransfer,
-  fromInput,
-  LIBRARY_LIMITS,
-  type PickedPath,
-  type PreparedFile,
-  prepareFiles,
-} from "@/lib/projects/projectFiles";
 import { useSession } from "@/components/SessionProvider";
 import { useToast } from "@/components/Toast";
 import { type ProjectCardData, ProjectsView } from "@/components/app/ProjectsView";
 import { ProjectFormDialog, ProjectLimitDialog } from "@/components/app/ProjectDialogs";
-import type { ContextSelection } from "@/components/app/project/Library";
 import { LibraryContext } from "@/components/wired/useLibrary";
 import { openProjectOn } from "@/components/wired/ProjectScreen";
-
-const emptySelection: ContextSelection = { items: [], skipped: [] };
 
 export default function ProjectsPage(): React.JSX.Element {
   const router = useRouter();
@@ -32,11 +21,7 @@ export default function ProjectsPage(): React.JSX.Element {
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<"create" | "limit" | null>(null);
   const [saving, setSaving] = useState(false);
-  const [selection, setSelection] = useState<ContextSelection>(emptySelection);
-  const prepared = useRef(new Map<string, PreparedFile[]>());
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
-  const tier = isPaidTier(user?.tier) ? "pro" : "free";
   const cards = useMemo(
     () =>
       [...raw.projects]
@@ -54,28 +39,6 @@ export default function ProjectsPage(): React.JSX.Element {
   const normalizedQuery = query.trim().toLowerCase();
   const toSidebar = (project: ProjectCardData) => ({ id: project.id, name: project.name });
 
-  const choose = async (picked: PickedPath[]) => {
-    try {
-      const ready = await prepareFiles(
-        picked,
-        (reading) => setSelection((previous) => ({ ...previous, reading: reading || undefined })),
-      );
-      for (const [id, files] of ready.files) prepared.current.set(id, files);
-      setSelection((previous) => ({
-        items: [...previous.items, ...ready.items],
-        skipped: [...previous.skipped, ...ready.skipped],
-      }));
-    } catch {
-      showError("Couldn't read those files");
-    }
-  };
-
-  const openCreate = () => {
-    setSelection(emptySelection);
-    prepared.current.clear();
-    setDialog(tier === "free" && raw.projects.length >= 1 ? "limit" : "create");
-  };
-
   return (
     <>
       <ProjectsView
@@ -85,7 +48,7 @@ export default function ProjectsPage(): React.JSX.Element {
         loading={loading}
         query={query}
         onQueryChange={setQuery}
-        onNew={openCreate}
+        onNew={() => setDialog(!isPaidTier(user?.tier) && raw.projects.length >= 1 ? "limit" : "create")}
         actions={{
           onStar: (project) => actions?.onToggleStarProject(project.id),
           onEdit: (project) => actions?.onEditProject(toSidebar(project)),
@@ -95,55 +58,20 @@ export default function ProjectsPage(): React.JSX.Element {
       <ProjectFormDialog
         open={dialog === "create"}
         saving={saving}
-        progress={progress}
         onClose={() => setDialog(null)}
         onSubmit={async (draft) => {
           setSaving(true);
-          let projectId: string | null = null;
           try {
-            const project = await createProject(draft.name, draft.goal);
-            projectId = project.id;
+            const { id } = await createProject(draft.name, draft.goal);
             projectsChanged.emit();
-            const files = selection.items.flatMap((i) => prepared.current.get(i.id) ?? []);
-            if (files.length > 0) {
-              setSaving(false);
-              await uploadProjectFiles(
-                project.id,
-                files.map((f) => ({ path: f.path, content: f.content, preview: f.preview })),
-                (done, total) => setProgress({ done, total }),
-              );
-              openProjectOn(project.id, "library");
-            }
+            openProjectOn(id, "library");
             setDialog(null);
-            router.push(`/projects/${project.id}`);
+            router.push(`/projects/${id}`);
           } catch (error) {
             showError(error instanceof Error ? error.message : "Failed to create project");
-            if (projectId) {
-              setDialog(null);
-              router.push(`/projects/${projectId}`);
-            }
           } finally {
             setSaving(false);
-            setProgress(null);
           }
-        }}
-        context={{
-          selection,
-          usage: {
-            used: 0,
-            files: 0,
-            limit: LIBRARY_LIMITS[tier].bytes,
-            maxFiles: LIBRARY_LIMITS[tier].files,
-          },
-          plan: PLAN_NAMES[planOf(user?.tier)],
-          onAddFiles: (files) => void choose(fromInput(files, false)),
-          onAddFolder: (files) => void choose(fromInput(files, true)),
-          onDropData: (data) => void fromDataTransfer(data).then(choose),
-          onRemove: (id) => {
-            prepared.current.delete(id);
-            setSelection((s) => ({ ...s, items: s.items.filter((i) => i.id !== id) }));
-          },
-          onUpgrade: tier === "free" ? () => window.location.assign(PRICING_URL) : undefined,
         }}
       />
       <ProjectLimitDialog
