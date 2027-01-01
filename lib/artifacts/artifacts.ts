@@ -380,39 +380,61 @@ export function withSiteFile(content: string, name: SiteFile, text: string): str
 }
 
 // WebRTC isn't covered by CSP, so it is the one way out a script would still have. A new frame has it again. The
-// web app stops that frame's script by keeping the nonce from the page (HIDE_NONCE) and the iOS app gives the page no
+// web app stops that frame's script by keeping the nonce from the page (KEEP_NONCE) and the iOS app gives the page no
 // way into its frames, but a downloaded page can still get it back.
 const NO_WEBRTC = "for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'RTCIceCandidate', 'RTCSessionDescription']) delete window[name];";
 
-// A page that knows the nonce can put it on a script in a nested srcdoc frame, where WebRTC is back. Reading it off
-// an element is one way to learn it; the others are the policy in a violation report and the value an observer gets
-// when the browser empties the attribute.
-const HIDE_NONCE = `(() => {
+// The web app's own policy, which the frame inherits, runs only scripts with its nonce. A page that knows the nonce
+// could put it on a script in a nested srcdoc frame, where WebRTC is back. So the markup carries it only on this
+// first script, which takes it off itself and gives it to the page's scripts as a property that reads empty: to
+// parsed ones when the observer runs, which is before each of them does, and to the ones a script makes at once.
+const KEEP_NONCE = `
   const { apply } = Reflect;
-  for (const { prototype } of [HTMLElement, SVGElement, MathMLElement]) {
+  const { nonce } = document.currentScript;
+  document.currentScript.removeAttribute("nonce");
+  const [allowHtml, allowSvg] = [HTMLElement, SVGElement, MathMLElement].map(({ prototype }) => {
     const { set } = Object.getOwnPropertyDescriptor(prototype, "nonce");
     Object.defineProperty(prototype, "nonce", { configurable: false, get: () => "", set(value) { apply(set, this, [value]); } });
+    return (element) => apply(set, element, [nonce]);
+  });
+  const allow = (node) => {
+    if (node instanceof HTMLScriptElement) allowHtml(node);
+    else if (node instanceof SVGScriptElement) allowSvg(node);
+  };
+  new MutationObserver((changes) => {
+    for (const { addedNodes } of changes) addedNodes.forEach(allow);
+  }).observe(document, { childList: true, subtree: true });
+  const allowMade = (made) => {
+    allow(made);
+    made.querySelectorAll?.("script").forEach(allow);
+    return made;
+  };
+  for (const [prototype, names] of [
+    [Document.prototype, ["createElement", "createElementNS", "importNode"]],
+    [Node.prototype, ["cloneNode"]],
+    [Range.prototype, ["createContextualFragment"]],
+  ]) {
+    for (const name of names) {
+      const make = prototype[name];
+      prototype[name] = function (...args) { return allowMade(apply(make, this, args)); };
+    }
   }
-  const { get: oldValue } = Object.getOwnPropertyDescriptor(MutationRecord.prototype, "oldValue");
-  const { get: attributeName } = Object.getOwnPropertyDescriptor(MutationRecord.prototype, "attributeName");
-  Object.defineProperty(MutationRecord.prototype, "oldValue", { configurable: false, get() { return apply(attributeName, this, []) === "nonce" ? "" : apply(oldValue, this, []); } });
+  const { get: templateContent } = Object.getOwnPropertyDescriptor(HTMLTemplateElement.prototype, "content");
+  Object.defineProperty(HTMLTemplateElement.prototype, "content", { get() { return allowMade(apply(templateContent, this, [])); } });
+  Object.defineProperty(SecurityPolicyViolationEvent.prototype, "originalPolicy", { configurable: false, get: () => "" });
   delete window.ReportingObserver;
-  const { stopImmediatePropagation } = Event.prototype;
-  addEventListener("securitypolicyviolation", (event) => apply(stopImmediatePropagation, event, []), true);
-})();`;
+`;
 
-// The web app's own policy, which the frame inherits, blocks on… attributes because they can't carry its nonce.
-// This runs each one as a copy of a script that has it, with the names an attribute's code can use.
-const ATTRIBUTE_HANDLERS = `(() => {
-  const blank = document.createElement("script");
-  blank.nonce = document.currentScript.nonce;
+// The inherited policy blocks on… attributes because they can't carry its nonce. This runs each one as a script that
+// can, with the names an attribute's code can use.
+const ATTRIBUTE_HANDLERS = `
   const names = [];
   for (const name in document.createElement("body")) if (name.startsWith("on")) names.push(name);
   const selector = names.map((name) => "[" + name + "]").join();
   const bind = (element, name) => {
     const code = element.getAttribute(name);
     if (code === null) return;
-    const script = blank.cloneNode();
+    const script = document.createElement("script");
     script.textContent = "document.currentScript.handler = function (event) { with (document) with (this.form || {}) with (this) {\\n" + code + "\\n} }";
     document.head.append(script);
     script.remove();
@@ -434,7 +456,11 @@ const ATTRIBUTE_HANDLERS = `(() => {
       }
     }
   }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: names });
-})();`;
+`;
+
+function firstScript(nonce: string | undefined, afterNonce = ""): string {
+  return nonce ? `<script nonce="${nonce}">{${NO_WEBRTC}${KEEP_NONCE}${afterNonce}}</script>` : `<script>${NO_WEBRTC}</script>`;
+}
 
 // Running scripts are 'unsafe-inline' and never a nonce: a nonce would also let a script that reads it load from
 // any address. In the web app's frame the inherited policy still asks for the nonce. CSP doesn't stop a page from
@@ -457,16 +483,13 @@ function beforeClose(html: string, tag: string, text: string): string {
 
 /** index.html with style.css inlined, script.js only with run; its CSP lets nothing load or leave. */
 export function composeSite(files: SiteFiles, run?: { nonce?: string }): string {
-  const nonce = run?.nonce ? ` nonce="${run.nonce}"` : "";
   const html = stripActiveContent(files["index.html"])
     .replace(/<link\b[^>]*>/gi, "")
     .replace(/^\s*<!doctype[^>]*>/i, "");
   const viewport = /<meta[^>]+name\s*=\s*["']?viewport/i.test(html) ? "" : VIEWPORT_META;
   const head = `<meta charset="utf-8">${viewport}`;
   const styles = `<style>${inlined(files["style.css"])}</style><style>${MOBILE_GUARD_STYLES}</style>`;
-  const scripts = run
-    ? `<script${nonce}>${NO_WEBRTC}${nonce && HIDE_NONCE}</script><script${nonce}>${inlined(files["script.js"])}</script>`
-    : "";
+  const scripts = run ? `${firstScript(run.nonce)}<script>${inlined(files["script.js"])}</script>` : "";
   const body = beforeClose(beforeClose(html, "head", styles), "body", scripts);
   return `<!doctype html>${siteCsp(run ? "'unsafe-inline'" : "'none'")}${head}${body}`;
 }
@@ -507,9 +530,6 @@ export function runningPage(
   const elements = elementsIn(page);
   for (const element of elements) {
     if (element.tagName === "link") defaultTreeAdapter.detachNode(element);
-    if (element.tagName !== "script" || !nonce) continue;
-    // A script that is a custom element is told its attributes before the browser hides the nonce.
-    element.attrs = [...element.attrs.filter(({ name }) => name !== "nonce" && name !== "is"), { name: "nonce", value: nonce }];
   }
   const guard = parseFragment(`<style>${MOBILE_GUARD_STYLES}</style>`);
   elements.find(({ tagName }) => tagName === "head")?.childNodes.push(...guard.childNodes);
@@ -521,11 +541,8 @@ export function runningPage(
   const fragmentHead = isWholeDocument(stripActiveContent(content))
     ? ""
     : `<title>${escapeHtml(title)}</title><style>${FRAGMENT_STYLES}</style>`;
-  const scripts = nonce
-    ? `<script nonce="${nonce}">${NO_WEBRTC}</script><script nonce="${nonce}">${ATTRIBUTE_HANDLERS}${HIDE_NONCE}</script>`
-    : `<script>${NO_WEBRTC}</script>`;
   const html = page.childNodes.filter(isHtmlElement).map((element) => serializeOuter(element)).join("");
-  return `<!doctype html>${siteCsp("'unsafe-inline'")}<meta charset="utf-8">${viewport}${scripts}${fragmentHead}${html}`;
+  return `<!doctype html>${siteCsp("'unsafe-inline'")}<meta charset="utf-8">${viewport}${firstScript(nonce, ATTRIBUTE_HANDLERS)}${fragmentHead}${html}`;
 }
 
 /** Browsers hide a nonce from attributes, but the property keeps it. */

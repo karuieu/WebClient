@@ -46,12 +46,12 @@ const CAP_ENDPOINT = process.env.NEXT_PUBLIC_CAP_ENDPOINT;
 // request.url is right.
 const REDIRECT_BASE = process.env.NEXT_PUBLIC_SITE_URL;
 
-// Scripts run only with this response's nonce and what they load ('strict-dynamic'), so an injected <script>
-// or on… attribute doesn't; 'self' is the fallback for browsers without 'strict-dynamic'. Styles stay inline
-// because components set style attributes. Cap's proof of work needs wasm, and only development needs eval
-// and HMR sockets.
+// Inline scripts run only with this response's nonce, so an injected one or an on… attribute doesn't, and files load
+// only from the app itself. A page in a srcdoc frame inherits this policy, so 'strict-dynamic' must stay out.
+// Styles stay inline because components set style attributes. Cap's proof of work needs wasm, and only development
+// needs eval and HMR sockets.
 function contentSecurityPolicy(nonce: string): string {
-  const script = ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", "'wasm-unsafe-eval'"];
+  const script = ["'self'", `'nonce-${nonce}'`, "'wasm-unsafe-eval'"];
   if (IS_DEV) script.push("'unsafe-eval'");
 
   const connect = ["'self'", API_URL];
