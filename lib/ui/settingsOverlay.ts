@@ -1,6 +1,15 @@
 export const SETTINGS_PARAM = "settings";
 
-const SETTINGS_TABS = ["general", "usage", "memory", "providers", "billing", "security", "danger"] as const;
+const SETTINGS_TABS = [
+  "general",
+  "usage",
+  "memory",
+  "providers",
+  "billing",
+  "security",
+  "data",
+  "danger",
+] as const;
 
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 

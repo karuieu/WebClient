@@ -6,7 +6,7 @@ import {
   photoAad,
 } from "@/lib/account/crypto";
 import { onSessionCleared, requireAesKey } from "@/lib/account/session";
-import { API_URL, apiFetch } from "@/lib/core/api";
+import { API_URL, apiFetch, type apiJSON } from "@/lib/core/api";
 import { HttpError, statusOf } from "@/lib/core/errors";
 import type { StoredPhoto } from "@/lib/messages/vision";
 
@@ -112,4 +112,38 @@ export function openPhoto(chatId: string, messageId: string, photo: StoredPhoto)
     });
   opening.set(photo.id, load);
   return load;
+}
+
+export type PhotoPlace = { chatId: string; messageId: string; id: string };
+
+// The most the server reads in one request.
+const PHOTOS_PER_READ = 100;
+
+/** The bytes of many photos, one answer of the server at a time. A photo that is gone or doesn't open is left out. */
+export async function* photoPages(
+  photos: PhotoPlace[],
+  request: typeof apiJSON,
+): AsyncGenerator<Map<string, Uint8Array<ArrayBuffer>>> {
+  const key = await requireAesKey();
+  const places = new Map(photos.map((photo) => [photo.id, photo]));
+  let pending = [...places.keys()];
+  while (pending.length) {
+    const asked = pending.slice(0, PHOTOS_PER_READ);
+    const { photos: sealed } = await request<{ photos: { id: string; encrypted_data: string }[] }>(
+      "/api/chats/photos/read",
+      { method: "POST", body: JSON.stringify({ photo_ids: asked }) },
+    );
+    const opened = await Promise.all(sealed.map(async ({ id, encrypted_data }) => {
+      const place = places.get(id);
+      if (!place) return [];
+      const aad = photoAad(place.chatId, place.messageId, id);
+      return decryptBytes(key, base64ToUint8Array(encrypted_data), aad).then((bytes) => [[id, bytes] as const], () => []);
+    }));
+    yield new Map(opened.flat());
+    const answered = new Set(sealed.map(({ id }) => id));
+    pending = [
+      ...(sealed.length ? asked.filter((id) => !answered.has(id)) : []),
+      ...pending.slice(PHOTOS_PER_READ),
+    ];
+  }
 }
