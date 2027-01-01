@@ -35,7 +35,7 @@ export interface ChatTextFile {
 }
 
 export const MAX_TEXT_FILES_PER_MESSAGE = 5;
-const MAX_TEXT_FILE_CHARS = 200_000;
+export const MAX_TEXT_FILE_CHARS = 200_000;
 
 const TEXT_FILE_EXTENSIONS = new Set([
   ".txt",
@@ -79,28 +79,6 @@ export function isTextFile(file: File): boolean {
   const dot = file.name.lastIndexOf(".");
   if (dot === -1) return file.type === "";
   return TEXT_FILE_EXTENSIONS.has(file.name.slice(dot).toLowerCase());
-}
-
-function readAsText(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("Failed to read file"));
-    reader.readAsText(file);
-  });
-}
-
-export async function fileToChatTextFile(file: File): Promise<ChatTextFile> {
-  if (!isTextFile(file)) {
-    throw new Error(`"${file.name}" is not a supported text file type.`);
-  }
-  const content = await readAsText(file);
-  if (content.length > MAX_TEXT_FILE_CHARS) {
-    throw new Error(
-      `"${file.name}" is too large to attach (max ${MAX_TEXT_FILE_CHARS.toLocaleString()} characters).`,
-    );
-  }
-  return { name: file.name, content };
 }
 
 export function modelSupportsImages(modelId: string): boolean {

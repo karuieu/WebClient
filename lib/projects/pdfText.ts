@@ -14,6 +14,15 @@ function loadPdfJs(): Promise<PdfJs> {
 }
 
 export async function extractPdfText(file: File): Promise<string> {
+  return joinPages(await extractPdfPages(file));
+}
+
+export function joinPages(pages: string[]): string {
+  return pages.filter(Boolean).join("\n\n");
+}
+
+/** The text of every page in order, empty for a page without any. */
+export async function extractPdfPages(file: File): Promise<string[]> {
   const pdfjsLib = await loadPdfJs();
   const task = pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), disableFontFace: true });
   try {
@@ -30,7 +39,7 @@ export async function extractPdfText(file: File): Promise<string> {
       pages.push(text.trim());
       page.cleanup();
     }
-    return pages.filter(Boolean).join("\n\n");
+    return pages;
   } finally {
     await task.destroy();
   }

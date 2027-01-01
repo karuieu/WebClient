@@ -24,7 +24,7 @@ import { Sheet } from "@/components/kit/Sheet";
 import { Spinner } from "@/components/kit/Spinner";
 import { useMediaQuery } from "@/components/kit/useMounted";
 import { cx } from "@/lib/ui/cx";
-import { AttachmentViewer, FileTile, type ViewerAttachment } from "@/components/app/chat/AttachmentViewer";
+import { AttachmentViewer, SmallFileTile, type ViewerAttachment } from "@/components/app/chat/AttachmentViewer";
 import { ModelPicker } from "@/components/app/ModelPicker";
 import {
   ARTIFACT_KINDS,
@@ -47,7 +47,11 @@ import type { CopiedMention } from "@/components/app/mentionClipboard";
 
 export type ComposerAttachment =
   & { id: string }
-  & ({ kind: "image"; name: string; src: string } | Extract<ViewerAttachment, { kind: "file" }>);
+  & (
+    | { kind: "image"; name: string; src: string }
+    | { kind: "reading"; name: string }
+    | Extract<ViewerAttachment, { kind: "file" }>
+  );
 
 const spring = { type: "spring", bounce: 0, duration: 0.35 } as const;
 
@@ -179,7 +183,8 @@ export function Composer({
 
   const mobile = useMediaQuery("(max-width: 639px)");
   const [addOpen, setAddOpen] = React.useState(false);
-  const [previewed, setPreviewed] = React.useState<number | null>(null);
+  const [previewed, setPreviewed] = React.useState<string | null>(null);
+  const viewable = attachments.filter((attachment) => attachment.kind !== "reading");
   const commandListId = React.useId();
   const [caret, setCaret] = React.useState(value.length);
   const [commandDismissed, setCommandDismissed] = React.useState(false);
@@ -349,7 +354,8 @@ export function Composer({
     e.target.value = "";
     setAddOpen(false);
   };
-  const canSend = !sending && !pendingCommand && !skills?.error && (
+  const reading = viewable.length < attachments.length;
+  const canSend = !sending && !reading && !pendingCommand && !skills?.error && (
     composerHasText(value, codeBlocks) || !!skills?.selected || attachments.length > 0 ||
     !!artifacts?.selected.length
   );
@@ -437,7 +443,7 @@ export function Composer({
           >
             <ul className="flex flex-wrap gap-2 px-3 pt-3">
               <AnimatePresence initial={false} mode="popLayout">
-                {attachments.map((attachment, index) => (
+                {attachments.map((attachment) => (
                   <motion.li
                     key={attachment.id}
                     layout
@@ -447,26 +453,32 @@ export function Composer({
                     transition={spring}
                     className="group/att relative"
                   >
-                    <button
-                      type="button"
-                      onClick={() => setPreviewed(index)}
-                      aria-label={`Preview ${attachment.name}`}
-                      className="block cursor-pointer rounded-xl transition-[filter] duration-150 hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
-                    >
-                      {attachment.kind === "image" ? (
-                        <Image
-                          unoptimized
-                          loading="eager"
-                          src={attachment.src}
-                          alt=""
-                          width={64}
-                          height={64}
-                          className="size-16 rounded-xl border border-line object-cover"
-                        />
-                      ) : (
-                        <FileTile name={attachment.name} content={attachment.content} small />
-                      )}
-                    </button>
+                    {attachment.kind === "reading" ? (
+                      <span role="status" aria-label={`Reading ${attachment.name}`} className="block">
+                        <SmallFileTile name={attachment.name} reading />
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewed(attachment.id)}
+                        aria-label={`Preview ${attachment.name}`}
+                        className="block cursor-pointer rounded-xl transition-[filter] duration-150 hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+                      >
+                        {attachment.kind === "image" ? (
+                          <Image
+                            unoptimized
+                            loading="eager"
+                            src={attachment.src}
+                            alt=""
+                            width={64}
+                            height={64}
+                            className="size-16 rounded-xl border border-line object-cover"
+                          />
+                        ) : (
+                          <SmallFileTile name={attachment.name} />
+                        )}
+                      </button>
+                    )}
                     {onRemoveAttachment && (
                       <button
                         type="button"
@@ -726,9 +738,9 @@ export function Composer({
         </div>
       </div>
       <AttachmentViewer
-        attachments={attachments}
-        index={previewed}
-        onIndexChange={setPreviewed}
+        attachments={viewable}
+        index={previewed === null ? null : viewable.findIndex(({ id }) => id === previewed)}
+        onIndexChange={(index) => setPreviewed(viewable[index].id)}
         onClose={() => setPreviewed(null)}
       />
     </form>

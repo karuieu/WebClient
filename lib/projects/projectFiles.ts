@@ -37,7 +37,7 @@ export const LIBRARY_LIMITS = {
 } as const;
 
 const MAX_TEXT_FILE_BYTES = 2 * MB;
-const MAX_PDF_BYTES = 50 * MB;
+export const MAX_PDF_BYTES = 50 * MB;
 
 const IGNORED_DIRS = new Set([
   "node_modules",
@@ -180,6 +180,10 @@ function extension(name: string): string {
   return dot <= 0 ? "" : name.slice(dot + 1).toLowerCase();
 }
 
+export function isPdf(name: string, mime: string): boolean {
+  return extension(name) === "pdf" || mime === "application/pdf";
+}
+
 export type PickedItem =
   | { kind: "file"; id: string; name: string; size: number }
   | { kind: "folder"; id: string; name: string; files: { path: string; size: number }[] };
@@ -199,10 +203,10 @@ export function checkPath(path: string, size: number, mime = ""): PathCheck {
   if (name === ".env" || name.startsWith(".env.")) return { skip: "secret", at: path };
   if (LOCKFILES.has(name)) return { skip: "lockfile", at: path };
 
-  const ext = extension(name);
-  if (ext === "pdf" || mime === "application/pdf") {
+  if (isPdf(name, mime)) {
     return size > MAX_PDF_BYTES ? { skip: "too-big", at: path } : { skip: null, pdf: true };
   }
+  const ext = extension(name);
   const isText = mime.startsWith("text/") ||
     mime === "application/json" ||
     mime === "application/xml" ||

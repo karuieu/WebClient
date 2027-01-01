@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useModalFocus } from "@/components/kit/Dialog";
 import { ChevronLeft, ChevronRight, FileText, X } from "@/components/kit/icons";
+import { Spinner } from "@/components/kit/Spinner";
 import { useMounted } from "@/components/kit/useMounted";
 import { type PhotoSource, usePhoto } from "@/components/app/chat/Photo";
 import { cx } from "@/lib/ui/cx";
@@ -13,7 +14,7 @@ export type ViewerAttachment =
   | ({ kind: "image" } & PhotoSource)
   | { kind: "file"; name: string; content: string; meta?: string };
 
-const PROSE_FILE = /\.(txt|md|markdown)$/i;
+const PROSE_FILE = /\.(txt|md|markdown|pdf)$/i;
 
 const darkControl = "grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-white transition-[background-color,opacity] duration-150 hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white disabled:pointer-events-none disabled:opacity-30";
 
@@ -22,34 +23,42 @@ function lineCount(content: string): string {
   return count === 1 ? "1 line" : `${count} lines`;
 }
 
-interface FileTileProps {
-  name: string;
-  content: string;
-  meta?: string;
-  small?: boolean;
+function splitName(name: string): { base: string; type: string | null } {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? { base: name.slice(0, dot), type: name.slice(dot + 1) } : { base: name, type: null };
 }
 
-export function FileTile({ name, content, meta, small }: FileTileProps): React.JSX.Element {
-  const dot = name.lastIndexOf(".");
-  const type = dot > 0 ? name.slice(dot + 1) : null;
-  const base = type ? name.slice(0, dot) : name;
-  const badge = type && (
+function TypeBadge({ type }: { type: string }) {
+  return (
     <span className="max-w-full self-start truncate rounded-full border border-line-strong px-1.5 py-px text-[10px] font-medium uppercase leading-4 tracking-[0.02em] text-muted">
       {type}
     </span>
   );
+}
 
-  if (small) {
-    return (
-      <span
-        title={name}
-        className="flex size-16 flex-col justify-between rounded-xl border border-line bg-surface p-1.5 text-left"
-      >
-        <span className="line-clamp-2 break-all text-[10px] leading-tight">{base}</span>
-        {badge}
+export function SmallFileTile({ name, reading }: { name: string; reading?: boolean }): React.JSX.Element {
+  const { base, type } = splitName(name);
+  return (
+    <span
+      title={name}
+      className="flex size-16 flex-col justify-between rounded-xl border border-line bg-surface p-1.5 text-left"
+    >
+      <span className={cx("line-clamp-2 break-all text-[10px] leading-tight", reading && "text-muted")}>
+        {base}
       </span>
-    );
-  }
+      {reading ? <Spinner /> : type && <TypeBadge type={type} />}
+    </span>
+  );
+}
+
+interface FileTileProps {
+  name: string;
+  content: string;
+  meta?: string;
+}
+
+export function FileTile({ name, content, meta }: FileTileProps): React.JSX.Element {
+  const { base, type } = splitName(name);
   return (
     <span
       title={name}
@@ -60,7 +69,7 @@ export function FileTile({ name, content, meta, small }: FileTileProps): React.J
         <span className="mt-0.5 block text-[11px] text-muted">{lineCount(content)}</span>
         {meta && <span className="block text-[11px] text-muted">{meta}</span>}
       </span>
-      {badge}
+      {type && <TypeBadge type={type} />}
     </span>
   );
 }
