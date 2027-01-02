@@ -10,15 +10,11 @@ export function Sheet({
   open,
   onClose,
   title,
-  id,
-  panelRef,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
-  id?: string;
-  panelRef?: React.Ref<HTMLDivElement>;
   children: React.ReactNode;
 }): React.ReactPortal | null {
   const reduce = useReducedMotion();
@@ -49,8 +45,6 @@ export function Sheet({
             className="absolute inset-0 bg-black/40 backdrop-blur-[2px]"
           />
           <motion.div
-            ref={panelRef}
-            id={id}
             role="dialog"
             aria-modal="true"
             aria-label={title}

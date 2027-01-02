@@ -1,12 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Popover } from "@base-ui/react/popover";
+import { AnimatePresence, motion } from "motion/react";
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Lock } from "@/components/kit/icons";
 import { Sheet } from "@/components/kit/Sheet";
 import { useMediaQuery } from "@/components/kit/useMounted";
 import { Segmented } from "@/components/kit/Segmented";
-import { menuStyles } from "@/components/kit/menuStyles";
+import { menuStyles, popupPosition } from "@/components/kit/menuStyles";
 import { cx } from "@/lib/ui/cx";
 import type { ReasoningEffort } from "@/lib/models/reasoning";
 
@@ -37,7 +38,7 @@ function Badge({ children, solid }: { children: React.ReactNode; solid?: boolean
 
 type Page = "main" | "more";
 
-const PANEL_GAP = 20;
+const PAGE_PADDING = 6;
 
 interface ModelPickerProps {
   options: ModelOption[];
@@ -63,14 +64,10 @@ export function ModelPicker({
   const [open, setOpen] = React.useState(false);
   const [hover, setHover] = React.useState<string | null>(null);
   const [page, setPage] = React.useState<Page>("main");
-  const [maxHeight, setMaxHeight] = React.useState<number>();
-  const rootRef = React.useRef<HTMLDivElement>(null);
-  const sheetRef = React.useRef<HTMLDivElement>(null);
+  const [pageHeight, setPageHeight] = React.useState<number>();
+  const panelRef = React.useRef<HTMLDivElement>(null);
   const focusAfterPageChange = React.useRef(false);
   const mobile = useMediaQuery("(max-width: 639px)");
-  const triggerRef = React.useRef<HTMLButtonElement>(null);
-  const reduce = useReducedMotion();
-  const panelId = React.useId();
 
   const current = options.find((option) => option.id === value) ?? options[0];
   const main = options.filter((option) => !option.more);
@@ -79,38 +76,35 @@ export function ModelPicker({
   const hasEffortPicker = efforts.length > 0 && !!onEffortChange;
   const effortLabel = efforts.find((option) => option.value === effort)?.label;
 
-  React.useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!rootRef.current?.contains(target) && !sheetRef.current?.contains(target)) setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
-
-  React.useLayoutEffect(() => {
-    if (!open || mobile) return;
-    const measure = () => setMaxHeight((triggerRef.current?.getBoundingClientRect().top ?? 0) - PANEL_GAP);
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [open, mobile]);
+  const changeOpen = (next: boolean) => {
+    if (next) {
+      setPage(current?.more ? "more" : "main");
+      setPageHeight(undefined);
+      setHover(null);
+    }
+    setOpen(next);
+  };
 
   const goTo = (next: Page) => {
     focusAfterPageChange.current = true;
     setHover(null);
     setPage(next);
+  };
+
+  const measurePage = React.useCallback((element: HTMLDivElement | null) => {
+    if (!element) return;
+    const observer = new ResizeObserver(() => setPageHeight(element.offsetHeight));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const moveFocus = (event: React.KeyboardEvent) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const rows = Array.from(event.currentTarget.querySelectorAll("button"));
+    const from = rows.indexOf(document.activeElement as HTMLButtonElement);
+    rows.at(from < 0 && step < 0 ? -1 : (from + step) % rows.length)?.focus();
   };
 
   const focusPage = (element: HTMLDivElement | null) => {
@@ -276,8 +270,13 @@ export function ModelPicker({
       {fixed ? fixedHead : (
         <motion.div
           layoutScroll
-          className="relative min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain p-1.5"
+          initial={false}
+          animate={{ height: pageHeight === undefined ? "auto" : pageHeight + 2 * PAGE_PADDING }}
+          transition={spring}
+          style={{ padding: PAGE_PADDING }}
+          className="relative min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain"
           onPointerLeave={() => setHover(null)}
+          onKeyDown={moveFocus}
         >
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
@@ -288,7 +287,7 @@ export function ModelPicker({
               exit={{ opacity: 0 }}
               transition={{ duration: 0.12, ease: "easeOut" }}
             >
-              {page === "more" ? morePage : mainPage}
+              <div ref={measurePage}>{page === "more" ? morePage : mainPage}</div>
             </motion.div>
           </AnimatePresence>
         </motion.div>
@@ -348,62 +347,60 @@ export function ModelPicker({
     );
   }
 
-  return (
-    <div ref={rootRef} className="relative min-w-0">
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => {
-          if (!open) {
-            setPage(current?.more ? "more" : "main");
-            setHover(null);
-          }
-          setOpen((o) => !o);
-        }}
-        className={cx(
-          "flex h-9 max-w-full cursor-pointer items-center gap-1.5 rounded-full px-3 font-mono text-[12px] tracking-[-0.01em] transition-[background-color,color,transform] duration-150 active:scale-[0.97]",
-          open ? "bg-surface text-fg" : "text-muted hover:bg-surface hover:text-fg",
-        )}
-      >
-        {label}
-        <ChevronDown
-          className={cx("size-3.5 shrink-0 transition-transform duration-300 ease-out-soft", open && "rotate-180")}
-        />
-      </button>
+  const trigger = (props: React.ComponentProps<"button">) => (
+    <button
+      {...props}
+      type="button"
+      className={cx(
+        "flex h-9 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-full px-3 font-mono text-[12px] tracking-[-0.01em] transition-[background-color,color,transform] duration-150 active:scale-[0.97]",
+        open ? "bg-surface text-fg" : "text-muted hover:bg-surface hover:text-fg",
+      )}
+    >
+      {label}
+      <ChevronDown
+        className={cx("size-3.5 shrink-0 transition-transform duration-300 ease-out-soft", open && "rotate-180")}
+      />
+    </button>
+  );
 
-      <AnimatePresence>
-        {open && !mobile && (
-          <motion.div
-            id={panelId}
-            role="dialog"
+  if (mobile) {
+    return (
+      <>
+        {trigger({ "aria-haspopup": "dialog", "aria-expanded": open, onClick: () => changeOpen(!open) })}
+        <Sheet open={open} onClose={() => setOpen(false)} title="Model">
+          {body}
+        </Sheet>
+      </>
+    );
+  }
+
+  return (
+    <Popover.Root open={open} onOpenChange={changeOpen}>
+      <Popover.Trigger render={trigger} />
+      <Popover.Portal>
+        <Popover.Positioner
+          side="top"
+          align="end"
+          collisionAvoidance={{ fallbackAxisSide: "none" }}
+          {...popupPosition}
+          className="z-50"
+        >
+          <Popover.Popup
+            ref={panelRef}
             aria-label="Model"
-            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.98, transition: { duration: 0.14 } }}
-            transition={spring}
-            style={{ maxHeight }}
+            data-focus="within"
+            initialFocus={(openType) =>
+              openType === "keyboard" ? panelRef.current?.querySelector<HTMLElement>('[aria-selected="true"]') : panelRef.current}
             className={cx(
               menuStyles.panel,
-              "absolute bottom-full right-0 z-50 mb-2 flex w-[min(340px,calc(100vw-2rem))] origin-bottom-right flex-col overflow-hidden",
+              menuStyles.motion,
+              "flex max-h-(--available-height) w-[min(340px,var(--available-width))] flex-col overflow-hidden",
             )}
           >
             {body}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <Sheet
-        open={open && mobile}
-        onClose={() => setOpen(false)}
-        title="Model"
-        id={panelId}
-        panelRef={sheetRef}
-      >
-        {body}
-      </Sheet>
-    </div>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
