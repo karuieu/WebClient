@@ -5,8 +5,7 @@ import { type ArtifactReference, parseArtifactReferences } from "@/lib/messages/
 import type { ModelImage } from "@/lib/messages/context";
 import { modelFacts } from "@/lib/models/catalog";
 
-// Images and text attachments in chat. A message's ciphertext holds a JSON envelope that lists them; models
-// that cannot read images are never sent them.
+// A message's ciphertext holds a JSON envelope listing its images; models that cannot read images are never sent them.
 
 export interface ChatImage {
   name: string;

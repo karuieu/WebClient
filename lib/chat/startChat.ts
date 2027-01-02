@@ -13,8 +13,7 @@ export async function startChat(
   await ensureChatModelAvailable(first.model);
   const chat = { ...(await createChat(id, memoryEnabled)), project_id: projectId };
   if (projectId) {
-    // A chat left outside the project would get the user's memory instead of the project's, so it goes rather
-    // than stays.
+    // A chat outside the project would get the user's memory instead of the project's, so it is deleted.
     await assignChatToProject(projectId, id).catch(async () => {
       await deleteChat(id).catch(() => {});
       throw new Error("Couldn't start a chat in this project");

@@ -41,15 +41,13 @@ const RELAY_ORIGIN = new URL(
 ).origin;
 const RELAY_HOST = new URL(RELAY_ORIGIN).hostname;
 const CAP_ENDPOINT = process.env.NEXT_PUBLIC_CAP_ENDPOINT;
-// Next builds request.url from its own listen address, not the Host header, so behind a reverse proxy a
-// redirect would send visitors to localhost. Dev runs without a proxy and without this variable, where
-// request.url is right.
+// Behind a reverse proxy Next builds request.url from its listen address (localhost), not the Host header,
+// so redirects need this variable. Dev runs without it.
 const REDIRECT_BASE = process.env.NEXT_PUBLIC_SITE_URL;
 
-// Scripts run only with this response's nonce and what they load ('strict-dynamic'), so an injected <script>
-// or on… attribute doesn't; 'self' is the fallback for browsers without 'strict-dynamic'. Styles stay inline
-// because components set style attributes. Cap's proof of work needs wasm, and only development needs eval
-// and HMR sockets.
+// Only scripts with this response's nonce run, plus what they load ('strict-dynamic'), so an injected one
+// doesn't. 'self' is for browsers without 'strict-dynamic'. Styles stay inline because components set style
+// attributes. Cap's proof of work needs wasm.
 function contentSecurityPolicy(nonce: string): string {
   const script = ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", "'wasm-unsafe-eval'"];
   if (IS_DEV) script.push("'unsafe-eval'");
@@ -79,8 +77,7 @@ function contentSecurityPolicy(nonce: string): string {
   return csp.join("; ");
 }
 
-// Next reads the nonce from the request's CSP header and puts it on its own scripts; the root layout reads
-// x-nonce.
+// Next reads the nonce from the CSP header for its own scripts; the root layout reads x-nonce.
 function withContentSecurityPolicy(request: NextRequest): NextResponse {
   const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
   const csp = contentSecurityPolicy(nonce);

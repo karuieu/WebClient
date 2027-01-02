@@ -8,6 +8,7 @@ import { PanelLeft, Plus } from "@/components/kit/icons";
 import { LogoMark } from "@/components/kit/Logo";
 import { Tooltip } from "@/components/kit/Tooltip";
 import { Sidebar, type SidebarProps } from "@/components/app/Sidebar";
+import { saveDisplaySetting, useDisplaySetting } from "@/lib/ui/displaySetting";
 
 const HIDDEN_KEY = "karui-sidebar-hidden";
 
@@ -91,16 +92,10 @@ interface AppShellProps {
 export function AppShell({ sidebar, banner, children }: AppShellProps): React.JSX.Element {
   const reduce = useReducedMotion();
   const router = useRouter();
-  const [hidden, setHidden] = React.useState(false);
+  const hidden = useDisplaySetting(HIDDEN_KEY) === "1";
   const [drawer, setDrawer] = React.useState(false);
   const peek = usePeek();
   const drawerRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    try {
-      setHidden(localStorage.getItem(HIDDEN_KEY) === "1");
-    } catch {}
-  }, []);
 
   React.useEffect(() => {
     if (!drawer) return;
@@ -143,12 +138,9 @@ export function AppShell({ sidebar, banner, children }: AppShellProps): React.JS
   }, [drawer]);
 
   const setHiddenPersist = (nextHidden: boolean) => {
-    setHidden(nextHidden);
+    saveDisplaySetting(HIDDEN_KEY, nextHidden ? "1" : "0");
     peek.close();
     if (nextHidden) peek.disarm();
-    try {
-      localStorage.setItem(HIDDEN_KEY, nextHidden ? "1" : "0");
-    } catch {}
   };
 
   // Ctrl on Linux/Windows, Cmd on macOS; comma is matched by e.code because Shift turns e.key into "<".

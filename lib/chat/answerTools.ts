@@ -69,8 +69,7 @@ const ALIAS_PREFIX: Record<ContextKind, string> = {
 
 const aliasOf = (kind: ContextKind, i: number): string => `${ALIAS_PREFIX[kind]}${i + 1}`;
 
-// Short aliases instead of UUIDs save tokens in every prompt. They map back to real ids only here, so an
-// invented id never reaches the app.
+// Short aliases save tokens. They map back to real ids only here, so an invented id never reaches the app.
 type ContextAliases = Map<string, { kind: ContextKind; id: string; label?: string }>;
 
 export function contextAliases(index: ContextIndex): ContextAliases {
@@ -316,7 +315,7 @@ export interface AnswerRound {
   fetchesLeft: number;
   // Web results, pages or tool output are in the context: from then on every connector call asks first.
   untrusted: boolean;
-  // The user's messages, the results' addresses and the pages read so far: where a page's address may come from.
+  // Where a page address may come from.
   addressSources: string;
   finalAnswer: boolean;
 }
@@ -483,8 +482,8 @@ type SearchUnavailable = Extract<Notice, { kind: "search_unavailable" }>;
 
 const SEARCH_EXHAUSTED_CODE = "search_exhausted";
 
-// The query is sealed to Karui's enclave, which asks the search provider. There is no route around it: when
-// the enclave can't be reached or verified, the answer goes on without search.
+// The query is sealed to Karui's enclave, which asks the search provider. If the enclave can't be reached or
+// verified, the answer goes on without search.
 async function runSearch(
   query: string,
 ): Promise<{ results: SearchResult[]; unavailable?: SearchUnavailable }> {

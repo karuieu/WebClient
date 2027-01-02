@@ -6,6 +6,7 @@ import { Button } from "@/components/kit/Button";
 import { Dialog } from "@/components/kit/Dialog";
 import { Check, Folder, FolderMinus, Plus } from "@/components/kit/icons";
 import { cx } from "@/lib/ui/cx";
+import { useChanged } from "@/components/kit/useChanged";
 
 type DeleteKind = "chat" | "project" | "file" | "version";
 
@@ -131,10 +132,9 @@ export function ProjectPickerDialog({
   currentProjectId,
 }: ProjectPickerDialogProps): React.JSX.Element {
   const [selected, setSelected] = React.useState<string | null>(currentProjectId ?? null);
-
-  React.useEffect(() => {
-    if (open) setSelected(currentProjectId ?? null);
-  }, [open, currentProjectId]);
+  const openChanged = useChanged(open);
+  const projectChanged = useChanged(currentProjectId);
+  if (open && (openChanged || projectChanged)) setSelected(currentProjectId ?? null);
 
   const options: { id: string | null; name: string; meta?: string; icon: React.ReactNode }[] = [
     ...projects.map((project) => ({

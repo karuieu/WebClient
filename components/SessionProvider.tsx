@@ -4,8 +4,9 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useR
 import { useRouter } from "next/navigation";
 import { afterLoginPath } from "@/lib/account/afterLogin";
 import { clearSession, getUser, isSignedIn, restoreKey, updateUser, type User } from "@/lib/account/session";
-import { checkSession, getAuthControls, getMe } from "@/lib/account/auth";
+import { checkSession, getMe } from "@/lib/account/auth";
 import { setSessionRejectedHandler } from "@/lib/core/api";
+import { useAuthControls } from "@/components/auth/useAuthControls";
 
 interface SessionContextType {
   isInitialized: boolean;
@@ -33,8 +34,7 @@ export function useSession(): SessionContextType {
   return useContext(SessionContext);
 }
 
-// Redirect auth visitors only after verifying a complete session including the AES key; true while loading or
-// redirecting so callers hide the form.
+// True while loading or redirecting, so callers hide the form. Redirects only a verified session with its AES key.
 export function useRedirectIfLoggedIn(): boolean {
   const { isInitialized, isLoggedIn, sessionVerified } = useSession();
   const router = useRouter();
@@ -55,6 +55,7 @@ export function SessionProvider({ children }: { children: ReactNode }): React.JS
   const [sessionVerified, setSessionVerified] = useState(false);
   const [appPaused, setAppPaused] = useState(false);
   const sessionLive = useRef(false);
+  const controls = useAuthControls(isInitialized && isLoggedIn);
 
   const endSession = useCallback(async (): Promise<void> => {
     sessionLive.current = false;
@@ -75,8 +76,7 @@ export function SessionProvider({ children }: { children: ReactNode }): React.JS
     let cancelled = false;
 
     (async () => {
-      // Restore the IndexedDB key before startup; verify the session apart so network outages don't block
-      // cached use.
+      // The key comes first and the session is verified apart, so a network outage doesn't block cached use.
       const signedIn = isSignedIn();
       const storedUser = getUser();
       const hasKey = await restoreKey();
@@ -118,21 +118,14 @@ export function SessionProvider({ children }: { children: ReactNode }): React.JS
   }, [endSession]);
 
   useEffect(() => {
-    if (!isInitialized || !isLoggedIn) return;
-
-    const refresh = async () => {
-      const controls = await getAuthControls().catch(() => null);
-      if (!controls) return;
-      setAppPaused(!controls.login_enabled);
-      if (controls.signed_in !== false) return;
-      // A new password replaces the cookie, and this answer may still be about the old one, so ask again.
-      const { status } = await checkSession();
+    if (!isInitialized || !isLoggedIn || !controls) return;
+    setAppPaused(!controls.login_enabled);
+    if (controls.signed_in !== false) return;
+    // A new password replaces the cookie, and this answer may still be about the old one, so ask again.
+    void checkSession().then(({ status }) => {
       if (status === "rejected" && sessionLive.current) void endSession();
-    };
-    void refresh();
-    const timer = window.setInterval(refresh, 15_000);
-    return () => window.clearInterval(timer);
-  }, [isInitialized, isLoggedIn, endSession]);
+    });
+  }, [controls, isInitialized, isLoggedIn, endSession]);
 
   const refreshUser = useCallback(async (): Promise<void> => {
     const freshUser = await getMe();

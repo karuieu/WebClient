@@ -22,6 +22,7 @@ import { Spinner } from "@/components/kit/Spinner";
 import { cx } from "@/lib/ui/cx";
 import { PAGE_ACTION, PageActions } from "@/components/app/PageActions";
 import { Group, LIST_FRAME, Row, SectionIntro } from "@/components/app/settings/Layout";
+import { useChanged } from "@/components/kit/useChanged";
 
 type MemoryPrefs = { enabled: boolean; flagsPerPass: number; liveWrites: boolean };
 export type MemoryFileItem = {
@@ -88,10 +89,9 @@ function CategoryDialog({
 }: CategoryDialogProps) {
   const formId = React.useId();
   const [name, setName] = React.useState(initial);
-
-  React.useEffect(() => {
-    if (open) setName(initial);
-  }, [open, initial]);
+  const openChanged = useChanged(open);
+  const initialChanged = useChanged(initial);
+  if (open && (openChanged || initialChanged)) setName(initial);
 
   const trimmed = name.trim();
   const taken = trimmed !== initial.trim() && isTaken(trimmed);
@@ -164,13 +164,13 @@ function FileDialog({
   const [name, setName] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [content, setContent] = React.useState("");
-
-  React.useEffect(() => {
-    if (!open) return;
+  const openChanged = useChanged(open);
+  const fileChanged = useChanged(file);
+  if (open && (openChanged || fileChanged)) {
     setName(file?.name ?? "");
     setDescription(file?.description ?? "");
     setContent(file?.content ?? "");
-  }, [open, file]);
+  }
 
   React.useEffect(() => {
     if (justCreated) contentRef.current?.focus();

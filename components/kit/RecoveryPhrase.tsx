@@ -8,12 +8,7 @@ import { Download, Eye, EyeOff } from "@/components/kit/icons";
 
 export function RecoveryPhrase({ words }: { words: string[] }): React.JSX.Element {
   const [shown, setShown] = React.useState(false);
-  const hideRef = React.useRef<HTMLButtonElement>(null);
   const text = words.join(" ");
-
-  React.useEffect(() => {
-    if (shown) hideRef.current?.focus();
-  }, [shown]);
 
   const download = () => {
     const url = URL.createObjectURL(new Blob([`Karui recovery phrase\n\n${text}\n`], { type: "text/plain" }));
@@ -57,7 +52,7 @@ export function RecoveryPhrase({ words }: { words: string[] }): React.JSX.Elemen
       <div className="mt-3 flex gap-2">
         {shown && (
           <Button
-            ref={hideRef}
+            autoFocus
             variant="secondary"
             onClick={() => setShown(false)}
             className="flex-1"

@@ -49,7 +49,6 @@ function transform(node: Nodes): void {
   }));
 }
 
-/** Splits a one-line numbered list ("1. A 2. B 3. C") that Markdown reads as a single item. */
 export function remarkRunOnList(): (node: Nodes) => void {
   return transform;
 }

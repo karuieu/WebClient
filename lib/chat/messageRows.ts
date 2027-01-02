@@ -13,10 +13,9 @@ export interface RawMessage {
   created_at: string;
 }
 
-// The most the server reads in one request.
 const CHATS_PER_READ = 100;
 
-/** The encrypted messages of many chats, one answer of the server at a time. A chat that is gone has no entry. */
+/** The encrypted messages of many chats, one server answer at a time. A chat that is gone has no entry. */
 export async function* messageRowPages(
   chatIds: string[],
   request: typeof apiJSON,

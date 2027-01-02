@@ -61,9 +61,7 @@ function Upgrade(): React.JSX.Element | null {
     })();
   }, [params, router, refreshUser, wantsMax]);
 
-  useEffect(() => {
-    if ((checkout === "confirming" || checkout === "pending") && current === plan) setCheckout("done");
-  }, [checkout, current, plan]);
+  if ((checkout === "confirming" || checkout === "pending") && current === plan) setCheckout("done");
 
   const openCheckout = async () => {
     const resp = await apiFetch(`${API_URL}/api/billing/checkout?plan=${plan}&start_now=true`);

@@ -5,14 +5,14 @@ let cached: string | null = null;
 let session = 0;
 let drawsFormulas = false;
 
-// The prompt depends on the token, so the next account in the same tab must fetch its own, also when a
-// request from before the sign-out is still on its way.
+// The prompt depends on the token: the next account in the tab must fetch its own, even if a request from
+// before sign-out is still pending.
 onSessionCleared(() => {
   cached = null;
   session++;
 });
 
-/** Asks for the prompt that allows LaTeX. A client that doesn't call this can't draw formulas and would show raw LaTeX. */
+/** Only for a client that draws formulas: the prompt then lets the model write LaTeX. */
 export function allowFormulas(): void {
   drawsFormulas = true;
 }

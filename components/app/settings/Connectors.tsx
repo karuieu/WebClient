@@ -25,6 +25,7 @@ import {
   ConnectorDetail,
   ConnectorsDiscover,
 } from "@/components/app/settings/ConnectorsDiscover";
+import { useChanged } from "@/components/kit/useChanged";
 
 export { ConnectError } from "@/components/app/settings/ConnectorParts";
 export type { ConnectorItem } from "@/lib/connectors/connectorItems";
@@ -149,16 +150,14 @@ function AddDialog({
   const [route, setRoute] = React.useState<ConnectorRoute>("browser");
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
-
-  React.useEffect(() => {
-    if (!open) return;
+  if (useChanged(open) && open) {
     setName("");
     setUrl("");
     setToken("");
     setRoute("browser");
     setError(null);
     setBusy(false);
-  }, [open]);
+  }
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();

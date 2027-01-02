@@ -88,8 +88,7 @@ async function decide(
   return result;
 }
 
-// Helper calls send the template's "low" explicitly: left unset, GLM thinks at max, spending a whole answer's
-// worth of tokens on a short decision.
+// Send "low" explicitly: unset, GLM thinks at max and spends a whole answer's tokens on a short decision.
 export function helperReasoningParams(model: string, provider: ProviderId): Record<string, unknown> {
   const levels = getReasoningLevelsFor(model, provider);
   const level = levels.find((l) => templateEffort(model, l) === "low") ?? null;
@@ -244,8 +243,8 @@ export async function recoverMemoryWrite(
   return null;
 }
 
-// The write phase sees one file's full content and no other file. Never creates files: a new topic needs the
-// whole tree to avoid duplicates, so it stays a proposal for the organising pass.
+// Never creates files: a new topic needs the whole tree to avoid duplicates, so it becomes a proposal for
+// the organising pass.
 
 const EDIT_MEMORY_FILE_TOOL = {
   name: "edit_memory_file",
@@ -286,12 +285,12 @@ type MemoryWriteDecision =
   | { kind: "edit"; content: string; description: string; summary: string }
   | { kind: "proposal"; text: string };
 
-// Edits that keep less than this fraction of a file are rejected. edit_memory_file rewrites whole files, and
-// a cheap model can silently drop facts; the edit becomes a proposal instead.
+// Edits keeping less than this fraction of a file become proposals: edit_memory_file rewrites whole files,
+// and a cheap model can silently drop facts.
 const EDIT_MIN_KEPT_RATIO = 0.5;
 
-// The write policy is enforced in code, not in the prompt: nothing changes without an explicit user request.
-// A call to an edit tool the model was never given becomes a proposal.
+// The write policy lives in code, not the prompt: nothing changes without an explicit user request.
+// A call to a tool the model was not given becomes a proposal.
 export function parseMemoryWriteDecision(
   calls: ToolCall[],
   file: Pick<MemoryFileForChat, "content" | "description">,
@@ -360,9 +359,8 @@ export async function decideMemoryWrite(
   return parseMemoryWriteDecision(toolCalls, file, request);
 }
 
-// Organising pass: the model reads the facts the chat model flagged and the whole memory tree, and returns
-// create/update operations. The browser applies them and encrypts each field, so the server only receives
-// ciphertext.
+// Organising pass: the model returns create/update operations. The browser applies and encrypts them,
+// so the server only sees ciphertext.
 
 const REWRITE_MEMORY_TOOL = {
   name: "rewrite_memory",
@@ -477,10 +475,9 @@ export interface MemoryOperation {
   content: string;
 }
 
-// The model must see file ids, or it cannot point at a file to update and creates duplicates. Only files it
-// saw in full may be updated, since update_file replaces the whole content.
-// The tree is JSON with the keys the tools answer in: shown a file's content as an unlabelled element body,
-// Gemma wrote it back without its "content" key.
+// Without file ids the model creates duplicates instead of updating. Only files it saw in full may be updated,
+// since update_file replaces everything. JSON with the tools' own keys: given a file as an unlabelled element
+// body, Gemma wrote it back without "content".
 function serializeMemoryTree(tree: MemoryTreeCategory[]): { block: string; shown: Set<string> } {
   const shown = new Set<string>();
   let budget = MEMORY_TREE_MAX_CHARS;
@@ -530,8 +527,8 @@ function parseMemoryOperations(calls: ToolCall[]): MemoryOperation[] {
   return out;
 }
 
-// Throws when the provider has no model for this role. Otherwise the run would 'succeed' with zero operations
-// and the cursors would advance past conversations that never reached memory.
+// Throws without a model for this role: otherwise the run succeeds with zero operations and the cursors
+// advance past conversations that never reached memory.
 export async function organizeMemoryE2E(
   provider: ProviderId,
   tree: MemoryTreeCategory[],
@@ -739,8 +736,7 @@ function buildCompressionInput(turns: CompressionTurn[], previousSummary: string
   return parts.join("\n");
 }
 
-// Summarises older turns with a model in the enclave. Compression is an improvement, not a precondition: on
-// failure the old turns are simply trimmed.
+// Optional: when summarising fails, the older turns are trimmed instead.
 export async function compressHistoryE2E(
   target: HelperTarget,
   turns: CompressionTurn[],

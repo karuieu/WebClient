@@ -212,7 +212,7 @@ async function gatewayError(answer: Response): Promise<HttpError> {
   return new HttpError(refusal.error?.message || `HTTP error ${answer.status}`, answer.status);
 }
 
-// Turns can carry members of our own, which are nobody else's business.
+// Turns can carry fields of our own; only the wire fields may reach the gateway.
 function wireMessage(turn: PhalaMessage): PhalaMessage {
   const { role, content, reasoning_content, tool_calls, tool_call_id } = turn;
   return { role, content, reasoning_content, tool_calls, tool_call_id };
@@ -251,8 +251,8 @@ async function askModel(
       if (error instanceof HttpError && error.code === KEY_CHANGED) gatewayKey = null;
       throw error;
     }
-    // Phala re-verifies a host before its old session expires, so a pin can go stale between two sends. Nothing
-    // was generated yet, so the request goes out again on a fresh route, once.
+    // Phala re-verifies a host before its session expires, so a pin can go stale. Nothing was generated yet,
+    // so retry once on a fresh route.
     forgetRoute(model);
   }
 }
@@ -263,7 +263,6 @@ interface PhalaStreamResult {
   inputTokens: number;
   outputTokens: number;
   verified: boolean;
-  // The model reached its output limit in the middle of the answer.
   cutOff: boolean;
   toolCalls: PhalaToolCall[];
 }
@@ -299,7 +298,7 @@ interface StreamPhalaOptions {
   reasoningParams?: Record<string, unknown>;
   signal?: AbortSignal;
   tools?: PhalaFunctionTool[];
-  // The call being written and its arguments so far, which are not complete JSON yet.
+  // Arguments so far: not complete JSON yet.
   onToolCall?: (name: string, args: string) => void;
 }
 

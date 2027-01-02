@@ -1,12 +1,11 @@
 import type { NextConfig } from "next";
 import { execFileSync } from "node:child_process";
 
-// The app's CSP carries a per-request nonce, so middleware.ts sets it; this file keeps the relay's and the rest.
+// The nonce-based CSP is set in middleware.ts; this file sets the rest.
 const isDevBuild = process.env.NODE_ENV !== "production";
 
-// The connector relay (public/mcp-sandbox.*) runs on its own origin so the app can
-// keep connect-src locked to our API while MCP connectors reach any server. The
-// relay holds no session, key or conversation, and only the app may frame it.
+// The connector relay (public/mcp-sandbox.*) runs on its own origin, so the app's connect-src stays locked to
+// our API while connectors reach any server. It holds no session, key or conversation, and only the app may frame it.
 const mcpRelayOrigin = new URL(
   process.env.NEXT_PUBLIC_MCP_SANDBOX_ORIGIN || (isDevBuild ? "http://127.0.0.1:3000" : "https://mcp.karui.eu")
 ).origin;
@@ -112,8 +111,9 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: false,
   },
+  // next build can't read eslint-suppressions.json and would fail on every recorded effect; npm run lint checks them.
   eslint: {
-    ignoreDuringBuilds: false,
+    ignoreDuringBuilds: true,
   },
 };
 

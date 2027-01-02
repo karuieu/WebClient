@@ -8,6 +8,7 @@ import { Segmented } from "@/components/kit/Segmented";
 import { useTheme } from "@/lib/ui/theme";
 import { cx } from "@/lib/ui/cx";
 import { Group, Row } from "@/components/app/settings/Layout";
+import { useChanged } from "@/components/kit/useChanged";
 
 type GeneralSettingsProps = {
   displayName: string;
@@ -35,9 +36,8 @@ export function GeneralSettings(p: GeneralSettingsProps): React.JSX.Element {
   const { preference, setPreference } = useTheme();
   const [name, setName] = React.useState(p.displayName);
   const [full, setFull] = React.useState(p.fullName);
-
-  React.useEffect(() => setName(p.displayName), [p.displayName]);
-  React.useEffect(() => setFull(p.fullName), [p.fullName]);
+  if (useChanged(p.displayName)) setName(p.displayName);
+  if (useChanged(p.fullName)) setFull(p.fullName);
 
   const profileDirty = name.trim() !== p.displayName || full.trim() !== p.fullName;
 

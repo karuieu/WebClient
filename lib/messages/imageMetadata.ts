@@ -114,7 +114,6 @@ function jpegWithoutMetadata(file: Uint8Array): Uint8Array | null {
     at = end;
     if (marker !== 0xda) continue;
 
-    // The compressed picture runs to the next marker.
     const scan = at;
     while (at < file.length && !endsJpegScan(file, at)) {
       at++;

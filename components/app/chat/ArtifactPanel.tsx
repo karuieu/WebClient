@@ -14,7 +14,7 @@ import {
 } from "@/components/kit/icons";
 import { Menu, type MenuItem } from "@/components/kit/Menu";
 import { Segmented } from "@/components/kit/Segmented";
-import { useNarrow, useNow } from "@/components/kit/useMounted";
+import { useMediaQuery, useNarrow, useNow } from "@/components/kit/useMounted";
 import {
   type ArtifactType,
   codeLanguageOf,
@@ -39,6 +39,8 @@ import {
 } from "@/components/app/project/FileVersions";
 import { RunningSite } from "@/components/app/chat/RunningSite";
 import { printSlides, SlidePresenter, SlideViewer } from "@/components/app/chat/Slides";
+import { useChanged } from "@/components/kit/useChanged";
+import { saveDisplaySetting, useDisplaySetting } from "@/lib/ui/displaySetting";
 
 const WIDTH_KEY = "karui-artifact-width";
 const MIN = 380;
@@ -62,19 +64,11 @@ export type ArtifactPanelData = {
 };
 
 function useDesktop() {
-  const [desktop, setDesktop] = React.useState(true);
-  React.useEffect(() => {
-    const mq = window.matchMedia("(min-width: 768px)");
-    const update = () => setDesktop(mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
-  return desktop;
+  return useMediaQuery("(min-width: 768px)");
 }
 
-function maxWidth() {
-  return Math.round(window.innerWidth * 0.7);
+function clampWidth(width: number) {
+  return Math.min(Math.max(width, MIN), Math.round(window.innerWidth * 0.7));
 }
 
 function IconButton({
@@ -672,7 +666,9 @@ export function ArtifactPanel({
   onClose: () => void;
 }): React.JSX.Element {
   const reduce = useReducedMotion();
-  const [width, setWidth] = React.useState(DEFAULT);
+  const savedWidth = Number(useDisplaySetting(WIDTH_KEY));
+  const [draggedWidth, setDraggedWidth] = React.useState<number | null>(null);
+  const width = draggedWidth ?? (savedWidth ? clampWidth(savedWidth) : DEFAULT);
   const [dragging, setDragging] = React.useState(false);
   const [expanded, setExpanded] = React.useState(false);
   const [edits, setEdits] = React.useState<Record<string, Edits>>({});
@@ -694,13 +690,6 @@ export function ArtifactPanel({
   const desktop = useDesktop();
 
   React.useEffect(() => {
-    try {
-      const saved = Number(localStorage.getItem(WIDTH_KEY));
-      if (saved) setWidth(Math.min(Math.max(saved, MIN), maxWidth()));
-    } catch {}
-  }, []);
-
-  React.useEffect(() => {
     if (!artifact) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) onClose();
@@ -710,24 +699,18 @@ export function ArtifactPanel({
   }, [artifact, onClose]);
 
   const open = !!artifact;
-  React.useEffect(() => {
-    if (!open) {
-      setExpanded(false);
-      setSlideSession(null);
-    }
-  }, [open]);
+  if (useChanged(open) && !open) {
+    setExpanded(false);
+    setSlideSession(null);
+  }
 
   const commit = (nextWidth: number) => {
-    const clamped = Math.min(Math.max(nextWidth, MIN), maxWidth());
-    setWidth(clamped);
-    try {
-      localStorage.setItem(WIDTH_KEY, String(clamped));
-    } catch {}
+    setDraggedWidth(null);
+    saveDisplaySetting(WIDTH_KEY, String(clampWidth(nextWidth)));
   };
 
   const startDrag = (event: React.PointerEvent<HTMLDivElement>) => {
-    // Without this the drag also selects chat text, and the browser cancels the pointer to drag that
-    // selection.
+    // Otherwise the drag selects text, and the browser cancels the pointer to drag that selection.
     event.preventDefault();
     const startX = event.clientX;
     const startWidth = width;
@@ -736,11 +719,10 @@ export function ArtifactPanel({
     setDragging(true);
     let nextWidth = startWidth;
     const move = (moveEvent: PointerEvent) => {
-      nextWidth = Math.min(Math.max(startWidth + (startX - moveEvent.clientX), MIN), maxWidth());
-      setWidth(nextWidth);
+      nextWidth = clampWidth(startWidth + (startX - moveEvent.clientX));
+      setDraggedWidth(nextWidth);
     };
-    // Fires after pointerup and pointercancel alike; a cancelled drag sends no pointerup and would leave the
-    // page unclickable.
+    // Fires after a cancelled drag too, which sends no pointerup and would leave the page unclickable.
     const end = () => {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("lostpointercapture", end);

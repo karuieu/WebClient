@@ -10,8 +10,8 @@ import { HttpError } from "@/lib/core/errors";
 
 const COMPRESSION_THRESHOLD = 0.7;
 
-// Absolute, not a fraction: Free's budget is far smaller. Keep this below the compression pool; above it the
-// 429 arrives before compression can finish, switching it off on Free.
+// Absolute, since Free's budget is far smaller. Keep it below the compression pool: above it, the 429 arrives
+// before compression finishes.
 const FREE_COMPRESSION_THRESHOLD_TOKENS = 55_000;
 
 const KEEP_VERBATIM_TURNS = 6;
@@ -88,8 +88,7 @@ export async function getCompressionQuota(): Promise<CompressionQuota> {
   };
 }
 
-// Cooldown after the pool runs out. Without it, every following message in a long chat would retry and get a
-// 429.
+// Cooldown after the pool runs out, so later messages in a long chat don't each retry into a 429.
 const quotaCooldownUntil = new Map<string, number>();
 const QUOTA_COOLDOWN_MS = 15 * 60 * 1000;
 

@@ -213,8 +213,7 @@ async function serverMetadata(issuer: string, route: ConnectorRoute): Promise<Se
 
 type Client = Pick<OAuthGrant, "clientId" | "clientSecret" | "tokenAuth">;
 
-// Re-registering would orphan the grants made under the old client, so a client from an earlier sign-in is
-// reused.
+// Re-registering would orphan the grants made under the old client, so an earlier client is reused.
 async function clientFor(
   request: SignInRequest,
   metadata: ServerMetadata,

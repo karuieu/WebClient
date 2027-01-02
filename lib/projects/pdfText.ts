@@ -2,8 +2,7 @@ type PdfJs = typeof import("pdfjs-dist");
 
 let pdfjs: Promise<PdfJs> | null = null;
 
-// pdf.js loads only when a PDF is added, and its worker is bundled as an app file so worker-src 'self' still
-// holds.
+// pdf.js loads only when a PDF is added; its worker ships as an app file so worker-src 'self' holds.
 function loadPdfJs(): Promise<PdfJs> {
   pdfjs ??= import("pdfjs-dist").then((mod) => {
     mod.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url)

@@ -436,9 +436,9 @@ const ATTRIBUTE_HANDLERS = `(() => {
   }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: names });
 })();`;
 
-// Running scripts are 'unsafe-inline' and never a nonce: a nonce would also let a script that reads it load from
-// any address. In the web app's frame the inherited policy still asks for the nonce. CSP doesn't stop a page from
-// navigating away; the app's frame-src and the phones' web views do, and a downloaded page has neither.
+// 'unsafe-inline', because a script that reads a nonce could use it to load code from any address; in the web
+// app's frame the inherited policy still asks for one. CSP doesn't stop a page from navigating away: the app's
+// frame-src and the phones' web views do, a downloaded page has neither.
 function siteCsp(scriptSrc: "'none'" | "'unsafe-inline'"): string {
   return (
     `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src ${scriptSrc}; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">`

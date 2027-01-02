@@ -126,7 +126,6 @@ function openEvents(context: ChunkedRequestContext): TransformStream<Uint8Array,
   });
 }
 
-/** The gateway's clock when it refused the request's date, otherwise null. */
 async function refusedAt(response: Response): Promise<number | null> {
   if (response.status !== 400 || !response.headers.get("content-type")?.startsWith("application/problem+json")) {
     return null;
@@ -138,11 +137,7 @@ async function refusedAt(response: Response): Promise<number | null> {
 // The gateway's clock minus this device's, learned only from sealed answers.
 let clockOffsetMs = 0;
 
-/**
- * Seals a chat request to the attested key and opens the gateway's answer. Reading its body fails with
- * UnverifiedAnswerError unless the gateway wrote every byte and the end arrived. `post` takes the sealed request to
- * the relay and returns its event stream.
- */
+/** Reading the body fails with UnverifiedAnswerError unless the gateway wrote every byte and the end arrived. */
 export async function exchangeSealed(
   keyConfig: string,
   request: object,
@@ -159,8 +154,8 @@ export async function exchangeSealed(
     const gatewayMs = await refusedAt(answer);
     if (gatewayMs === null) return answer;
 
-    // Only a request that was too old when it was sent can never run. Any other could have been held back on the way
-    // and run later, so sending it again could run it twice.
+    // Only a request too old when sent can never run. Any other may have been held back and run later, so
+    // resending it could run it twice.
     const neverRuns = gatewayMs - (dateMs + performance.now() - started) > CLOCK_BEHIND_MS;
     if (!Number.isNaN(gatewayMs)) clockOffsetMs = gatewayMs - Date.now();
     if (resealed || !neverRuns) {

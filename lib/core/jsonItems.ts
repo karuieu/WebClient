@@ -9,8 +9,8 @@ const CLOSE_OBJECT = 0x7d;
 const MAX_ITEM_BYTES = 256 * 1024 * 1024;
 
 /**
- * The objects of a top-level JSON array, one text at a time, so a file larger than a string can be still opens. An item
- * that is cut off or too large comes as null. A file that isn't an array has no items.
+ * Items of a top-level JSON array, one at a time, so a file larger than a string can be read. An item cut
+ * off or too large comes as null. A file that isn't an array has no items.
  */
 export async function* jsonItems(
   json: ReadableStream<Uint8Array>,

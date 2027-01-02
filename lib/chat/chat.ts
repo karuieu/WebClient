@@ -354,7 +354,7 @@ export async function readChatMessages(chatIds: string[]): Promise<Map<string, M
   return decryptRows(key, await readMessageRows(chatIds));
 }
 
-/** Like readChatMessages, but holds only one answer of the server in memory at a time. */
+/** Like readChatMessages, but one server answer in memory at a time. */
 export async function* chatMessagePages(
   chatIds: string[],
   request: typeof apiJSON,
@@ -473,7 +473,6 @@ interface ProjectTurn {
   saveArtifacts: (content: string) => Promise<string>;
 }
 
-// What a turn reads of its chat, which a chat that isn't saved yet has too.
 type TurnChat = Pick<Chat, "memory_enabled" | "project_id" | "summary" | "summary_up_to_message_id">;
 
 async function projectTurn(chat: TurnChat | null): Promise<ProjectTurn | null> {

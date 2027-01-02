@@ -12,6 +12,7 @@ import { ConnectorsLocked } from "@/components/app/settings/Connectors";
 import { Group, Row, SectionIntro } from "@/components/app/settings/Layout";
 import { type FrameTab, SettingsFrame } from "@/components/app/settings/SettingsFrame";
 import { type LibraryUsage, UsageMeter } from "@/components/app/project/Library";
+import { useChanged } from "@/components/kit/useChanged";
 
 export type ProjectSettingsTab = "general" | "memory" | "connectors" | "skills" | "danger";
 export type YouMode = "live" | "copy" | "off";
@@ -85,8 +86,8 @@ function memoryNote(m: ProjectMemorySettings): string {
 function General(p: ProjectSettingsProps) {
   const [name, setName] = React.useState(p.project.name);
   const [goal, setGoal] = React.useState(p.project.goal);
-  React.useEffect(() => setName(p.project.name), [p.project.name]);
-  React.useEffect(() => setGoal(p.project.goal), [p.project.goal]);
+  if (useChanged(p.project.name)) setName(p.project.name);
+  if (useChanged(p.project.goal)) setGoal(p.project.goal);
   const trimmedName = name.trim();
   const trimmedGoal = goal.trim();
   const dirty = trimmedName !== p.project.name || trimmedGoal !== p.project.goal;

@@ -182,7 +182,7 @@ function authenticatorName(created: PublicKeyCredential): string | undefined {
 
 /**
  * Without PRF the secret stays readable inside the passkey, so `acceptWithoutPrf` asks the user first. A refusal
- * adds nothing and returns false. `code` is a code from the authenticator app or a backup code.
+ * adds nothing and returns false. `code` is an authenticator or backup code.
  */
 export async function addPasskey(
   password: string,

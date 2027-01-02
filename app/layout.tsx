@@ -38,8 +38,7 @@ interface RootLayoutProps {
 }
 
 export default async function RootLayout({ children }: RootLayoutProps): Promise<React.JSX.Element> {
-  // The per-request nonce from middleware.ts; reading headers renders every page per request, which the nonce
-  // needs.
+  // Per-request nonce from middleware.ts. Reading headers makes every page dynamic, which the nonce needs.
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="en" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>

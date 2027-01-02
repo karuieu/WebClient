@@ -6,6 +6,7 @@ import { Dialog } from "@/components/kit/Dialog";
 import { Field } from "@/components/kit/Field";
 import { cx } from "@/lib/ui/cx";
 import { SearchField, SelectDot } from "@/components/app/ChatsView";
+import { useChanged } from "@/components/kit/useChanged";
 
 type ProjectDraft = { name: string; goal: string };
 
@@ -21,10 +22,7 @@ export function ProjectFormDialog({
   onSubmit: (draft: ProjectDraft) => void;
 }): React.JSX.Element {
   const [draft, setDraft] = React.useState<ProjectDraft>({ name: "", goal: "" });
-
-  React.useEffect(() => {
-    if (open) setDraft({ name: "", goal: "" });
-  }, [open]);
+  if (useChanged(open) && open) setDraft({ name: "", goal: "" });
 
   const ready = !!draft.name.trim() && !saving;
 
@@ -108,13 +106,10 @@ export function AddChatsDialog({
 }): React.JSX.Element {
   const [query, setQuery] = React.useState("");
   const [picked, setPicked] = React.useState<Set<string>>(new Set());
-
-  React.useEffect(() => {
-    if (open) {
-      setQuery("");
-      setPicked(new Set());
-    }
-  }, [open]);
+  if (useChanged(open) && open) {
+    setQuery("");
+    setPicked(new Set());
+  }
 
   const shown = chats.filter((c) => c.title.toLowerCase().includes(query.trim().toLowerCase()));
 

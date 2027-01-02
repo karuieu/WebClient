@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Button } from "@/components/kit/Button";
 import { cx } from "@/lib/ui/cx";
+import { useChanged } from "@/components/kit/useChanged";
 
 type InstructionsSettingsProps = {
   instructions: string | null;
@@ -20,7 +21,7 @@ export function InstructionsSettings({
   onSave,
 }: InstructionsSettingsProps): React.JSX.Element {
   const [text, setText] = React.useState(instructions ?? "");
-  React.useEffect(() => setText(instructions ?? ""), [instructions]);
+  if (useChanged(instructions)) setText(instructions ?? "");
   const over = text.length > max;
   const locked = instructions === null;
 

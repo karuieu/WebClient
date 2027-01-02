@@ -49,7 +49,7 @@ function writer(effects: Effects): { take: (code: Character) => void; close: () 
   return { take, close };
 }
 
-/** `streamedFrom` is where the paragraph still being written starts; a formula left open there is hidden, not shown as code. */
+/** A formula left open at `streamedFrom`, the paragraph still being written, is hidden, not shown as code. */
 function syntax(streamedFrom: number): SyntaxExtension {
   const text = (opening: number): Tokenizer =>
     function (effects, ok, nok) {
@@ -115,7 +115,7 @@ function syntax(streamedFrom: number): SyntaxExtension {
     const inside: State = (code) => {
       if (code === null) return unclosed(code);
       if (isLineEnding(code)) {
-        // The rest of the formula can't be read while the paragraph above it is still open, so its first line decides.
+        // The rest can't be read while the paragraph above is open, so the first line decides.
         if (interrupt) return !tex().trim() || looksLikeMaths(tex()) ? finish(code) : nok(code);
         take(code);
         return lineStart;

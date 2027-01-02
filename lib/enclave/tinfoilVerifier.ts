@@ -2,9 +2,9 @@ import type { AttestationBundle, AttestationDocument } from "@tinfoilsh/verifier
 import { API_URL, apiFetch } from "@/lib/core/api";
 import { toHex } from "@/lib/enclave/hex";
 
-// Phala's gateway forwards Heavy and the Gemma helper to Tinfoil's router. The browser checks that router
-// itself: AMD's report, measured against a Sigstore-signed release of this repo. The pieces come through /api/tinfoil
-// under the app's CSP; they are signed, so the relay can withhold them but not forge them.
+// Phala's gateway forwards Heavy and the Gemma helper to Tinfoil's router, which the browser checks itself:
+// AMD's report against a Sigstore-signed release of this repo. The pieces come through /api/tinfoil, which can
+// withhold them but not forge them, as they are signed.
 const CONFIG_REPO = "tinfoilsh/confidential-model-router";
 const SNP_FORMAT = "https://tinfoil.sh/predicate/sev-snp-guest/v2";
 const RELAY = `${API_URL}/api/tinfoil`;

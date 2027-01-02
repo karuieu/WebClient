@@ -1,7 +1,7 @@
 import { findRanges, fold } from "@/lib/search/searchText";
 
-// Marks search terms in an opened chat with a CSS Custom Highlight, like quotedHighlight, so React-owned
-// message DOM stays untouched. A match split across elements isn't marked.
+// Uses a CSS Custom Highlight, not DOM edits, so React-owned message DOM stays untouched. A match split
+// across elements isn't marked.
 const HIGHLIGHT_NAME = "karui-search";
 
 function isSupported(): boolean {

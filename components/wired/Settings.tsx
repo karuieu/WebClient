@@ -87,6 +87,7 @@ import {
   TwoFactorSetupDialog,
   type TwoFactorSetupStep,
 } from "@/components/app/settings/Security";
+import { useChanged } from "@/components/kit/useChanged";
 
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || undefined;
 const COMMIT = process.env.NEXT_PUBLIC_COMMIT;
@@ -94,21 +95,25 @@ const BUILD_COMMIT = COMMIT
   ? { hash: COMMIT.slice(0, 7), url: `https://github.com/karuieu/WebClient/commit/${COMMIT}` }
   : undefined;
 
+const generalPrefListeners = new Set<() => void>();
+
+function subscribeGeneralPrefs(notify: () => void): () => void {
+  generalPrefListeners.add(notify);
+  return () => generalPrefListeners.delete(notify);
+}
+
+function notifyGeneralPrefs(): void {
+  generalPrefListeners.forEach((notify) => notify());
+}
+
 function GeneralSection({ onOpenInstructions }: { onOpenInstructions: () => void }) {
   const { user, refreshUser } = useSession();
   const { showSuccess, showError } = useToast();
-  const [titleMode, setTitleMode] = React.useState<ChatTitleMode>("ai");
-  const [artifacts, setArtifacts] = React.useState(true);
-  const [openPages, setOpenPages] = React.useState(true);
-  const [tabNames, setTabNames] = React.useState(false);
+  const titleMode = React.useSyncExternalStore(subscribeGeneralPrefs, getChatTitleMode, () => "ai" as ChatTitleMode);
+  const artifacts = React.useSyncExternalStore(subscribeGeneralPrefs, getArtifactsEnabled, () => true);
+  const openPages = React.useSyncExternalStore(subscribeGeneralPrefs, () => !getPagesAskFirst(), () => true);
+  const tabNames = React.useSyncExternalStore(subscribeGeneralPrefs, getTabNamesEnabled, () => false);
   const [busy, setBusy] = React.useState<"profile" | null>(null);
-
-  React.useEffect(() => {
-    setTitleMode(getChatTitleMode());
-    setArtifacts(getArtifactsEnabled());
-    setOpenPages(!getPagesAskFirst());
-    setTabNames(getTabNamesEnabled());
-  }, []);
 
   return (
     <GeneralSettings
@@ -131,23 +136,23 @@ function GeneralSection({ onOpenInstructions }: { onOpenInstructions: () => void
       onOpenInstructions={onOpenInstructions}
       titleMode={titleMode}
       onTitleMode={(mode) => {
-        setTitleMode(mode);
         setChatTitleMode(mode);
+        notifyGeneralPrefs();
       }}
       artifacts={artifacts}
       onArtifacts={(enabled) => {
-        setArtifacts(enabled);
         setArtifactsEnabled(enabled);
+        notifyGeneralPrefs();
       }}
       openPages={openPages}
       onOpenPages={(enabled) => {
-        setOpenPages(enabled);
         setPagesAskFirst(!enabled);
+        notifyGeneralPrefs();
       }}
       tabNames={tabNames}
       onTabNames={(enabled) => {
-        setTabNames(enabled);
         setTabNamesEnabled(enabled);
+        notifyGeneralPrefs();
       }}
       version={APP_VERSION}
       commit={BUILD_COMMIT}
@@ -804,10 +809,7 @@ export function SettingsOverlay(): React.JSX.Element {
   const requested = params.get(SETTINGS_PARAM);
   const open = isSettingsTab(requested);
   const [tab, setTab] = React.useState<SettingsTab>(open ? requested : "general");
-
-  React.useEffect(() => {
-    if (isSettingsTab(requested)) setTab(requested);
-  }, [requested]);
+  if (useChanged(requested) && isSettingsTab(requested)) setTab(requested);
 
   const close = () => setSettingsUrl(closedSettingsHref(pathname, params), "replace");
   const upgrade = () => window.location.assign(PRICING_URL);

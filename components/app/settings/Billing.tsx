@@ -6,6 +6,7 @@ import { Button, ButtonLink } from "@/components/kit/Button";
 import { Dialog } from "@/components/kit/Dialog";
 import { ArrowUpRight } from "@/components/kit/icons";
 import { Group, Row } from "@/components/app/settings/Layout";
+import { useChanged } from "@/components/kit/useChanged";
 
 type BillingSettingsProps = {
   plan: "free" | "pro" | "max";
@@ -34,9 +35,8 @@ export function BillingSettings(p: BillingSettingsProps): React.JSX.Element {
   const paid = p.plan !== "free";
   const name = p.plan === "max" ? "Max" : "Pro";
 
-  React.useEffect(() => {
-    if (!p.cancelling && !p.reactivating) setConfirm(null);
-  }, [p.cancelling, p.reactivating]);
+  const busy = !!p.cancelling || !!p.reactivating;
+  if (useChanged(busy) && !busy) setConfirm(null);
 
   return (
     <>

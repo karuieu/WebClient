@@ -17,8 +17,7 @@ import { chatsChanged } from "@/lib/core/events";
 import { thinkingSince } from "@/lib/messages/streamTags";
 import { type AnswerActivity } from "@/lib/chat/answerTools";
 
-// Keep one stream per chat outside component lifetimes so navigation does not interrupt generation or
-// persistence.
+// One stream per chat, outside components, so navigation doesn't interrupt generation or saving.
 
 type StreamPhase = "streaming" | "saving" | "done" | "error";
 

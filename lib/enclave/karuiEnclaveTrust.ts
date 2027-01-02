@@ -68,9 +68,9 @@ export const AMD_ROOTS: Record<string, AmdRoots> = {
   },
 };
 
-// Launch measurements (hex) of the enclave builds the app accepts, from measurements.json of a reproducible
-// build of the enclave repo. A new image or new firmware has a new measurement: release with both old and new
-// before the image changes, and drop the old one after. While both lists are empty the app refuses every enclave.
+// Launch measurements (hex) of accepted enclave builds, from measurements.json of a reproducible build. Before
+// the image or firmware changes, release with both old and new; drop the old one after. While both lists are
+// empty the app refuses every enclave.
 export const ACCEPTED_MEASUREMENTS: string[] = [
   // Enclave repo commit 6ff8696 on a Milan processor.
   "2ff8f5ef46a15832f81a5cfee2108decf119fab7077d997045c287bf7dcdb296fe763503de0341056d1c05cfacbc4520",

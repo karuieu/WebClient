@@ -7,8 +7,8 @@ import {
 } from "hpke";
 import { base64ToUint8Array, bytesToBase64 } from "@/lib/account/crypto";
 
-// Nothing on the way, our own server included, can read the request or the reply. The enclave's side is
-// internal/channel in its repo, and both test the same fixed vectors.
+// Nothing on the way, our server included, can read the request or the reply. The enclave's side is tested
+// against the same fixed vectors.
 
 const HYBRID = {
   suite: new CipherSuite(KEM_MLKEM768_X25519, KDF_HKDF_SHA256, AEAD_AES_256_GCM),

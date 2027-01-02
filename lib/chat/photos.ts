@@ -116,10 +116,9 @@ export function openPhoto(chatId: string, messageId: string, photo: StoredPhoto)
 
 export type PhotoPlace = { chatId: string; messageId: string; id: string };
 
-// The most the server reads in one request.
 const PHOTOS_PER_READ = 100;
 
-/** The bytes of many photos, one answer of the server at a time. A photo that is gone or doesn't open is left out. */
+/** The bytes of many photos, one server answer at a time. Photos that are gone or don't open are left out. */
 export async function* photoPages(
   photos: PhotoPlace[],
   request: typeof apiJSON,

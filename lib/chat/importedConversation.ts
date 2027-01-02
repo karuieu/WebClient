@@ -14,8 +14,8 @@ export type ImportedConversation = {
   turns: ImportedTurn[];
 };
 
-// Neither company documents its export. The shapes here come from what current open-source readers of real exports
-// describe, such as https://github.com/mohamed-chs/convoviz/tree/main/docs/dev.
+// Neither company documents its export. The shapes follow open-source readers of real exports, such as
+// https://github.com/mohamed-chs/convoviz/tree/main/docs/dev.
 
 type Node = { id: string; parent: string; at?: number; message: Fields };
 
@@ -110,7 +110,7 @@ function chatGptTurn({ message, at }: Node): ImportedTurn | null {
     return pointer && !listed.has(pointer.split("://").pop()) ? ["image"] : [];
   });
   const written = parts.map((part) => (isFields(part) ? textOf(part.text) : textOf(part))).join("");
-  // An interactive answer keeps its widget code in `parts` and its readable version here.
+  // Interactive answers keep their readable text here, not in `parts`.
   const readable = trimmed(fieldsOf(metadata.model_dil_v2).fallbackMarkdown)
     .replace(/<escape>([\s\S]*?)<\/escape>/g, "$1");
   const text = role === "assistant" ? withoutMarkers(readable || written, metadata) : written;
@@ -144,7 +144,7 @@ const DOCUMENT_LANGUAGES: Record<string, string> = {
   "application/vnd.ant.mermaid": "mermaid",
 };
 
-// Claude kept a document as the calls that wrote it. In October 2026 the tools were renamed, so each has two names.
+// Claude kept a document as the calls that wrote it. Those tools were renamed, so each has two names.
 function writeDocument(documents: Map<string, ClaudeDocument>, turn: ImportedTurn, tool: Fields): void {
   const input = fieldsOf(tool.input);
   const command = tool.name === "artifacts" ? input.command : tool.name;
@@ -209,7 +209,7 @@ function parseClaude(raw: Fields, messages: Fields[]): ImportedConversation {
   for (const [index, message] of messages.entries()) {
     const id = textOf(message.uuid) || `#${index}`;
     const parent = textOf(message.parent_message_uuid);
-    // Exports from before 2026 name no parents and list the messages in order. A first message names an all-zero parent.
+    // Older exports name no parents and list messages in order; an all-zero parent marks a first message.
     const known = ids.has(parent) || parent.startsWith("00000000-");
     nodes.set(id, { id, parent: known ? parent : previous, at: timeOf(message.created_at), message });
     previous = id;
@@ -247,7 +247,6 @@ function joined(turns: ImportedTurn[]): ImportedTurn[] {
   return kept;
 }
 
-/** One conversation of a ChatGPT or Claude export, or null when its shape isn't known. */
 export function parseConversation(raw: Fields): ImportedConversation | null {
   let parsed: ImportedConversation | null = null;
   if (isFields(raw.mapping)) parsed = parseChatGpt(raw, raw.mapping);

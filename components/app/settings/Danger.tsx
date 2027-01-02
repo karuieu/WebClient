@@ -5,6 +5,7 @@ import { Group, Row } from "@/components/app/settings/Layout";
 import { Button } from "@/components/kit/Button";
 import { Dialog } from "@/components/kit/Dialog";
 import { Field } from "@/components/kit/Field";
+import { useChanged } from "@/components/kit/useChanged";
 
 const WORD = "DELETE";
 
@@ -68,13 +69,10 @@ function DeleteDataDialog({ open, error, loading, onSubmit, onClose }: DeletionD
   const [password, setPassword] = React.useState("");
   const [word, setWord] = React.useState("");
   const ready = !!password && word === WORD;
-
-  React.useEffect(() => {
-    if (!open) {
-      setPassword("");
-      setWord("");
-    }
-  }, [open]);
+  if (useChanged(open) && !open) {
+    setPassword("");
+    setWord("");
+  }
 
   return (
     <Dialog
@@ -130,10 +128,7 @@ function DeleteAccountDialog(
 ) {
   const formId = React.useId();
   const [password, setPassword] = React.useState("");
-
-  React.useEffect(() => {
-    if (!open) setPassword("");
-  }, [open]);
+  if (useChanged(open) && !open) setPassword("");
 
   if (requested) {
     return (

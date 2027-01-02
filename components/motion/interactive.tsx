@@ -36,7 +36,7 @@ function RippleButton({
         setRipples((prev) => [
           ...prev,
           {
-            // Date.now() can repeat for two clicks in the same millisecond, producing duplicate React keys.
+            // Date.now() can repeat within a millisecond and duplicate React keys.
             id: Math.random(),
             x: event.clientX - rect.left,
             y: event.clientY - rect.top,

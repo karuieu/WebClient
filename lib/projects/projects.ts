@@ -326,8 +326,7 @@ export async function listProjectFiles(projectId: string): Promise<LibraryListin
   };
 }
 
-// Decrypted contents for the session, keyed by file and version — never written to disk (no plaintext in
-// localStorage or sessionStorage).
+// Decrypted contents for this session only, never written to disk (no plaintext in local or session storage).
 const contentCache = new Map<string, { updatedAt: string; content: string }>();
 onSessionCleared(() => contentCache.clear());
 

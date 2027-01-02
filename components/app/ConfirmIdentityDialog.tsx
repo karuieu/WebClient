@@ -5,6 +5,7 @@ import { SecondFactorField } from "@/components/app/SecondFactorField";
 import { Button } from "@/components/kit/Button";
 import { Dialog } from "@/components/kit/Dialog";
 import { Field } from "@/components/kit/Field";
+import { useChanged } from "@/components/kit/useChanged";
 
 interface ConfirmIdentityDialogProps {
   open: boolean;
@@ -28,10 +29,7 @@ export function ConfirmIdentityDialog({
 }: ConfirmIdentityDialogProps): React.JSX.Element {
   const formId = React.useId();
   const [secret, setSecret] = React.useState("");
-
-  React.useEffect(() => {
-    if (!open) setSecret("");
-  }, [open]);
+  if (useChanged(open) && !open) setSecret("");
 
   const password = check === "password";
   const ready = !!secret.trim();

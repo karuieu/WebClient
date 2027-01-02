@@ -121,8 +121,7 @@ export function ChatScreen({ chatId, project }: ChatScreenProps): React.JSX.Elem
   const [memoryOn, setMemoryOn] = React.useState(opened?.chat.memory_enabled ?? true);
   const memoryChanged = React.useRef(false);
   const [loadedProjectId, setLoadedProjectId] = React.useState(opened?.chat.project_id);
-  // The send path reads memory_enabled from the server, so a message sent right after the switch waits for it
-  // to be saved.
+  // The send path reads memory_enabled from the server, so a message waits until the switch is saved.
   const memorySave = React.useRef<Promise<void>>(Promise.resolve());
 
   const messagesRef = React.useRef(messages);

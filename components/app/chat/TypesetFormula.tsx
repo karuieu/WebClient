@@ -28,7 +28,7 @@ export function TypesetFormula({ source, display = false }: FormulaProps): React
   const html = React.useMemo(() => typeset(source.slice(2, -2), display), [source, display]);
   if (html === null) return <FormulaSource source={source} display={display} />;
 
-  // Copying and quoting take the LaTeX from the hidden source: the letters KaTeX places by hand would come out shuffled.
+  // Copy takes the LaTeX from the hidden source: KaTeX's hand-placed letters would copy shuffled.
   const formula = (
     <span className={cx("relative", display && "block w-fit min-w-full [&_.katex-display]:m-0")}>
       <span aria-hidden="true" className="absolute size-px overflow-hidden whitespace-pre [clip-path:inset(50%)]">

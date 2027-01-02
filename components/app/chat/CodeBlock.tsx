@@ -4,17 +4,17 @@ import * as React from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Copy } from "@/components/kit/icons";
 import { HighlightedCode } from "@/components/app/chat/HighlightedCode";
+import { useCopied } from "@/components/kit/useCopied";
 import { knownCodeLanguage } from "@/lib/ui/codeLanguages";
 
 export function CodeBlock({ language, code }: { language?: string; code: string }): React.JSX.Element {
-  const [copied, setCopied] = React.useState(false);
+  const [copied, markCopied] = useCopied();
   const label = language ? (knownCodeLanguage(language) ?? language) : "Code";
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
+      markCopied();
     } catch {}
   };
 

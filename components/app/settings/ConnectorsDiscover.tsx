@@ -37,6 +37,7 @@ import {
   routeOptions,
   Tile,
 } from "@/components/app/settings/ConnectorParts";
+import { useChanged } from "@/components/kit/useChanged";
 
 type CategoryFilter = "all" | ConnectorCategory;
 
@@ -288,13 +289,14 @@ function ConnectDialog({
   const attempt = React.useRef<AbortController | null>(null);
   const description = connectDescription(c, waiting, !!serverSetup);
   const submitLabel = connectSubmitLabel(error, expired);
-
-  React.useEffect(() => {
-    if (!open) return;
-    setRoute(expired ? c.route : defaultRoute({ browser }));
+  const startRoute = expired ? c.route : defaultRoute({ browser });
+  const openChanged = useChanged(open);
+  const startRouteChanged = useChanged(startRoute);
+  if (open && (openChanged || startRouteChanged)) {
+    setRoute(startRoute);
     setWaiting(false);
     setError(null);
-  }, [open, browser, expired, c.route]);
+  }
 
   const cancel = () => {
     attempt.current?.abort();

@@ -284,8 +284,6 @@ async function currentTexts(
 
 const KEEP_TAG = /<keep_version\b([^>]*?)\/?>(?:\s*<\/keep_version>)?/g;
 
-// <keep_version path="…"/> from the model becomes a <kept_version> block, which shows as a step under the
-// answer.
 async function keepVersions(
   projectId: string,
   content: string,

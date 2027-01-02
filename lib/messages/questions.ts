@@ -45,8 +45,8 @@ export function answerText(questions: Question[], picks: string[][]): string {
 }
 
 /**
- * Karui's clarifying questions, asked in a block at the end of its answer. Run it on the answer alone, so a block
- * the model only thought about stays hidden. A broken block yields no questions; a block still streaming stays hidden.
+ * Run on the answer alone, so a block the model only thought about stays hidden. A broken block yields no
+ * questions; one still streaming stays hidden.
  */
 export function parseQuestions(answer: string): { questions: Question[]; text: string } {
   let questions: Question[] = [];

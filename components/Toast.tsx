@@ -41,7 +41,7 @@ export function ToastProvider({ children }: { children: ReactNode }): React.JSX.
   }, []);
 
   const showToast = useCallback((type: Toast["type"], message: string, duration: number | null) => {
-    // Use a counter: Date.now() collisions would overwrite toast IDs and their timers.
+    // A counter, because Date.now() can repeat and overwrite a toast and its timer.
     toastSeqRef.current += 1;
     const id = `toast-${toastSeqRef.current}`;
     setToasts((prev) => [...prev, { id, type, message }]);

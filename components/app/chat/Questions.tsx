@@ -17,8 +17,7 @@ export type QuestionsData = {
 };
 
 const spring = { type: "spring", bounce: 0, duration: 0.35 } as const;
-// Keys typed in the moment the card replaces the composer were meant for the composer, not for picking an
-// option.
+// Keys typed just as the card replaces the composer were meant for the composer, not for an option.
 const KEY_GUARD_MS = 800;
 
 const row =

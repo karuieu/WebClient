@@ -1,28 +1,15 @@
 "use client";
 
 import * as React from "react";
+import { saveDisplaySetting, useDisplaySetting } from "@/lib/ui/displaySetting";
 
 const RECENT_MODE_KEY = "karui-sidebar-recent-mode";
 
 type RecentMode = "none" | "dates";
 
 export function useRecentMode(): [RecentMode, (mode: RecentMode) => void] {
-  const [mode, setMode] = React.useState<RecentMode>("dates");
-
-  React.useEffect(() => {
-    try {
-      const stored = localStorage.getItem(RECENT_MODE_KEY);
-      if (stored === "none" || stored === "dates") setMode(stored);
-    } catch {}
-  }, []);
-
-  const update = React.useCallback((next: RecentMode) => {
-    setMode(next);
-    try {
-      localStorage.setItem(RECENT_MODE_KEY, next);
-    } catch {}
-  }, []);
-
+  const mode = useDisplaySetting(RECENT_MODE_KEY) === "none" ? "none" : "dates";
+  const update = React.useCallback((next: RecentMode) => saveDisplaySetting(RECENT_MODE_KEY, next), []);
   return [mode, update];
 }
 

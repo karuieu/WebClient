@@ -187,7 +187,6 @@ export async function currentAuthKey(password: string): Promise<string> {
 
 type TwoFactorMethod = "app" | "backup" | "email";
 
-/** One field takes a code from the app or a backup code, and only the first is six digits. */
 export function secondFactor(typed: string): { code: string; method: TwoFactorMethod } {
   const code = typed.replace(/\s/g, "");
   return { code, method: /^\d{6}$/.test(code) ? "app" : "backup" };
@@ -270,8 +269,7 @@ export type RecoveryStatus = { enabled: boolean; created_at?: string };
 
 type PendingRecovery = RecoveryKit & { authKey: string };
 
-// Makes the phrase the welcome dialog shows while the raw key is at hand (only at sign-in), sealed with the
-// session key until the user confirms.
+// Creates the welcome phrase while the raw key is at hand, sealed with the session key until confirmed.
 async function prepareFirstRecovery(
   rawKey: Uint8Array<ArrayBuffer>,
   aesKey: CryptoKey,
@@ -298,7 +296,7 @@ export async function loadFirstRecovery(): Promise<string[] | null> {
   return (await readPendingRecovery())?.words ?? null;
 }
 
-// It never replaces one saved meanwhile in another tab, since the words on screen would then be useless;
+// Never replaces a phrase saved meanwhile in another tab: the words on screen would be useless.
 // `gone` means the step can't finish here.
 export async function saveFirstRecovery(): Promise<{ error?: string; gone?: boolean }> {
   const pending = await readPendingRecovery();
@@ -575,7 +573,7 @@ type SessionCheck =
 export type AuthControls = {
   registration_enabled: boolean;
   login_enabled: boolean;
-  /** Absent from an older server, which doesn't say. */
+  /** Missing from older servers. */
   signed_in?: boolean;
 };
 
@@ -624,7 +622,7 @@ export async function deleteAllData(password: string): Promise<void> {
   forgetPhotos();
 }
 
-// Only emails the confirmation link; the account is deleted when that link is opened.
+// The account is deleted only when the emailed link is opened.
 export async function requestAccountDeletion(password: string): Promise<void> {
   await apiJSON<void>("/api/auth/request-account-deletion", {
     method: "POST",

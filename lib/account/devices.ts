@@ -7,7 +7,7 @@ export type Device = {
   browser: string;
   os: string;
   signed_in_at: string;
-  /** A day in UTC, like 2026-12-31. */
+  /** A UTC date, YYYY-MM-DD. */
   last_used_on: string;
   current: boolean;
 };

@@ -1,6 +1,6 @@
 const LONGEST_HOLD_MS = 16;
 
-/** Gives a long job a function to call between its steps, so the page can still paint and answer clicks. */
+/** Call between steps so the page can still paint and answer clicks. */
 export function breather(): () => Promise<void> {
   let heldSince = performance.now();
   return async () => {

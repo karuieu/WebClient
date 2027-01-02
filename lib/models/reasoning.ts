@@ -9,9 +9,8 @@ export type ReasoningEffort = "none" | "low" | "medium" | "high" | "max";
 // DeepSeek V4.1 Flash has three levels: it also accepts "medium" and "xhigh", but reads both as "high".
 const DEEPSEEK: ReasoningEffort[] = ["none", "low", "high", "max"];
 
-// GLM 5.3, GLM 5.3 Uncensored and GLM 5.3 Flash: the chat template reads "low" as about no thinking, "high"
-// as a short thought, and anything else as "max" (measured 2026-10-09). The picker names them by effect: Off,
-// Low, High; Off sends "low" because real off makes GLM think inside the answer instead.
+// GLM 5.3 variants: the chat template reads "low" as about no thinking, "high" as a short thought, anything
+// else as "max" (measured 2026-10-09). Off sends "low": real off makes GLM think inside the answer.
 const GLM: ReasoningEffort[] = ["none", "low", "high"];
 const GLM_TEMPLATE: Partial<Record<ReasoningEffort, string>> = { none: "low", low: "high", high: "max" };
 

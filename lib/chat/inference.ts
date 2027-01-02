@@ -73,16 +73,14 @@ import {
   MEMORY_NOTE_OPEN,
 } from "@/lib/messages/streamTags";
 
-// The backend only proxies ciphertext: the browser encrypts each message to the attested enclave of the
-// turn's provider.
+// The backend only proxies ciphertext: the browser encrypts to the attested enclave of the turn's provider.
 interface CachedModel {
   providerModelIDs: Record<string, string>;
   contextWindow: number;
 }
 let modelCatalog: Record<string, CachedModel> | null = null;
 
-// The model catalogue depends on the TIER, so it has to be dropped on sign-out, or the next account in the
-// same tab inherits the previous one's.
+// The catalogue depends on the tier: drop it on sign-out, or the next account in the tab inherits it.
 onSessionCleared(() => {
   modelCatalog = null;
 });
@@ -104,8 +102,7 @@ async function loadModelCatalog(fresh = false): Promise<Record<string, CachedMod
     if (!Array.isArray(payload.models)) {
       throw new Error("Unexpected response shape from /api/ai/models");
     }
-    // Install the map only once it's complete: an empty object in the cache would make later sends skip the
-    // fetch.
+    // Cache only the complete map: a partial one would make later sends skip the fetch.
     const byModel: Record<string, CachedModel> = {};
     for (const model of payload.models) {
       byModel[model.id] = {
@@ -136,8 +133,7 @@ async function fetchModelInfo(modelId: string, provider: ProviderId, fresh = fal
   return { providerModelID: resolved, contextWindow: entry.contextWindow };
 }
 
-// The backend leaves models and providers an admin turned off out of /api/ai/models, so a fresh copy stops a
-// turn before a chat is created or an enclave is verified.
+// Models and providers an admin turned off are missing from /api/ai/models: fetch fresh before a chat or an enclave.
 export function availableModelInfo(modelId: string, provider: ProviderId): Promise<ModelInfo> {
   return fetchModelInfo(modelId, provider, true);
 }
@@ -151,11 +147,10 @@ export function prewarmProvider(modelId: string): void {
 
 export interface EnclaveVerification {
   phala: PhalaVerification;
-  // Null when Karui's own enclave didn't verify. Only web search and connectors need it; messages go without
-  // it.
+  // Null when Karui's enclave didn't verify; only web search and connectors need it.
   karui: KaruiEnclaveVerification | null;
-  // The route of the model that organises memory, which can differ from the chat model's. Left out when memory is
-  // off; null when it didn't verify.
+  // Route of the memory model, which can differ from the chat model. Left out when memory
+  // is off, null when it didn't verify.
   memory?: PhalaVerification | null;
 }
 
@@ -220,8 +215,7 @@ interface SystemPromptOptions {
   providerModelID: string;
 }
 
-// Providers cache the longest common token prefix, so stable blocks go first and per-message memory goes
-// last.
+// Providers cache token prefixes: stable blocks go first, per-message memory last.
 async function buildSystemPrompt(opts: SystemPromptOptions): Promise<string> {
   let prompt = await fetchSystemPrompt();
 
@@ -292,8 +286,7 @@ async function buildSystemPrompt(opts: SystemPromptOptions): Promise<string> {
   return prompt;
 }
 
-// Rounded down to the hour: minute precision would change the prompt prefix on every message and defeat the
-// history cache.
+// Rounded to the hour: minutes would change the prompt prefix on every message and defeat the history cache.
 function currentDatetimeForPrompt(): string {
   const hour = new Date();
   hour.setMinutes(0, 0, 0);
@@ -321,7 +314,7 @@ interface ModelTurn {
   role: "user" | "assistant";
   content: string;
   images?: ModelImage[];
-  // What the model thought before this answer. Set it only when the same model answers now.
+  // Set only when the same model answers now.
   reasoning?: string;
 }
 
@@ -359,7 +352,6 @@ export interface E2EStreamOptions {
   model: string;
   // The mobile apps' engine keeps no signed-in user in the page, so it names the plan itself.
   tier?: string;
-  // From availableModelInfo for this very turn, when the caller loaded it next to the rest of the context.
   modelInfo?: ModelInfo;
   turns: ModelTurn[];
   displayName: string;
@@ -456,8 +448,7 @@ interface AnswerTurn {
   ) => Promise<PhalaMessage[]>;
 }
 
-// No fallback to another provider: a failure, including a failed attestation, is shown as itself. A fallback
-// would let the server steer plaintext to a key of its choosing.
+// No fallback to another provider: a fallback would let the server steer plaintext to a key of its choosing.
 export async function streamE2EChat(
   opts: E2EStreamOptions,
   onToken: (token: string) => void,
@@ -632,8 +623,7 @@ export async function streamE2EChat(
   );
 }
 
-// The app runs the calls of a round once its answer is verified, and the model continues with the results. The
-// memory note is saved once the whole answer is complete.
+// Tool calls run only after the answer is verified; the memory note is saved after the whole answer.
 async function streamAnswer(
   opts: E2EStreamOptions,
   turn: AnswerTurn,

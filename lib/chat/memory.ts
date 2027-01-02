@@ -146,8 +146,8 @@ async function decryptCategory(key: CryptoKey, raw: RawCategory): Promise<Memory
   return category;
 }
 
-// Concurrent callers on a fresh account would each seed a default 'You' category. One in-flight fetch is
-// shared so only one seeds it; the server cannot dedupe, since names are encrypted.
+// Concurrent callers on a fresh account would each seed the 'You' category. One shared fetch seeds it once;
+// the server cannot dedupe, since names are encrypted.
 let inFlightTree: Promise<MemoryCategory[]> | null = null;
 
 export function getMemoryTree(): Promise<MemoryCategory[]> {
@@ -287,7 +287,7 @@ export interface MemoryFileForChat {
   readOnly?: boolean;
 }
 
-/** Decrypted memory files as the index; files reach the prompt only in the enclave. Waits for allowed. */
+/** The index of memory files. Their content reaches the prompt only in the enclave. */
 export async function getMemoryFilesForChat(allowed: Promise<boolean>): Promise<MemoryFileForChat[]> {
   if (!getMemorySettings().enabled) return [];
   const reading = readMemoryTree();
@@ -311,7 +311,7 @@ export async function getMemoryFilesForChat(allowed: Promise<boolean>): Promise<
   }
 }
 
-// Found by name. Returns nothing when memory is off, so a project never reads what the user switched off.
+// Returns nothing when memory is off, so a project never reads what the user switched off.
 export async function getYouFilesForProject(): Promise<MemoryFileForChat[]> {
   if (!getMemorySettings().enabled) return [];
   try {
@@ -576,7 +576,7 @@ interface ReadChat {
   through: string;
 }
 
-// Answers keep their blocks. An answer that couldn't be verified is left out, and so are its flags.
+// Unverified answers are left out, with their flags.
 async function readFreshTurns(key: CryptoKey, pending: PendingMemoryChat[]): Promise<ReadChat[]> {
   const messages = await readMessageRows(pending.map((chat) => chat.chat_id));
   const chats: ReadChat[] = [];
@@ -687,7 +687,7 @@ function treeForModel(tree: MemoryCategory[]) {
   }));
 }
 
-// Cursors advance after EVERY batch — an interrupted pass loses no progress and processes nothing twice.
+// Cursors advance after every batch: an interrupted pass neither loses progress nor repeats work.
 function markProcessed(batch: Pick<ChatBlock, "chatId" | "through">[]): Promise<void> {
   return apiJSON<void>("/api/memory/mark-processed", {
     method: "POST",

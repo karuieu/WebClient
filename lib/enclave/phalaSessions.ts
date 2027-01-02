@@ -27,7 +27,7 @@ const HOSTS = new Map<string | undefined, ModelHost>([
 ]);
 
 interface ModelRoute {
-  // The hosts this request may run on. The encryption covers them, so they are chosen before it.
+  // Chosen before encryption, so the encryption covers these hosts.
   sessionIds: string[];
   tinfoil: boolean;
 }

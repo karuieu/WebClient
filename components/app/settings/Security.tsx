@@ -11,6 +11,7 @@ import { RecoveryPhrase } from "@/components/kit/RecoveryPhrase";
 import { Segmented } from "@/components/kit/Segmented";
 import { SecondFactorField } from "@/components/app/SecondFactorField";
 import { Group, Row } from "@/components/app/settings/Layout";
+import { useChanged } from "@/components/kit/useChanged";
 
 export type TwoFactorStatus = { enabled: boolean; enabledAt?: string | null; backupCodesLeft?: number };
 export type RecoveryStatus = { enabled: boolean; createdAt?: string | null };
@@ -240,13 +241,10 @@ export function RecoveryPhraseDialog({
   const formId = React.useId();
   const [password, setPassword] = React.useState("");
   const [saved, setSaved] = React.useState(false);
-
-  React.useEffect(() => {
-    if (!open) {
-      setPassword("");
-      setSaved(false);
-    }
-  }, [open]);
+  if (useChanged(open) && !open) {
+    setPassword("");
+    setSaved(false);
+  }
 
   if (step === "phrase") {
     return (
@@ -352,10 +350,7 @@ export function ChangePasswordDialog({
   const [values, setValues] = React.useState(EMPTY_PASSWORD_CHANGE);
   const update = (patch: Partial<ChangePasswordValues>) =>
     setValues((prev) => ({ ...prev, ...patch }));
-
-  React.useEffect(() => {
-    if (!open) setValues(EMPTY_PASSWORD_CHANGE);
-  }, [open]);
+  if (useChanged(open) && !open) setValues(EMPTY_PASSWORD_CHANGE);
 
   const { current, password, confirm, code } = values;
   const submit = (e: React.FormEvent) => {
@@ -516,14 +511,11 @@ export function TwoFactorSetupDialog({
   const [password, setPassword] = React.useState("");
   const [code, setCode] = React.useState("");
   const [saved, setSaved] = React.useState(false);
-
-  React.useEffect(() => {
-    if (!open) {
-      setPassword("");
-      setCode("");
-      setSaved(false);
-    }
-  }, [open]);
+  if (useChanged(open) && !open) {
+    setPassword("");
+    setCode("");
+    setSaved(false);
+  }
 
   if (step === "codes") {
     return (
@@ -667,13 +659,10 @@ export function TwoFactorConfirmDialog({
   const formId = React.useId();
   const [fromEmail, setFromEmail] = React.useState(false);
   const [code, setCode] = React.useState("");
-
-  React.useEffect(() => {
-    if (!open) {
-      setFromEmail(false);
-      setCode("");
-    }
-  }, [open]);
+  if (useChanged(open) && !open) {
+    setFromEmail(false);
+    setCode("");
+  }
 
   const off = kind === "off";
 

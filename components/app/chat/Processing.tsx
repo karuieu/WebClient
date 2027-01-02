@@ -66,7 +66,6 @@ function pageLabel({ status, from }: Extract<MessageStep, { kind: "page" }>): st
 interface Row {
   label: string;
   detail?: React.ReactNode;
-  /** What the row unfolds to. */
   body?: React.ReactNode;
 }
 

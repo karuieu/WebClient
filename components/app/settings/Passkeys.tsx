@@ -8,6 +8,7 @@ import { Button } from "@/components/kit/Button";
 import { Dialog } from "@/components/kit/Dialog";
 import { Field } from "@/components/kit/Field";
 import type { Passkey } from "@/lib/account/passkeys";
+import { useChanged } from "@/components/kit/useChanged";
 
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -71,13 +72,10 @@ export function AddPasskeyDialog(
   const formId = React.useId();
   const [password, setPassword] = React.useState("");
   const [code, setCode] = React.useState("");
-
-  React.useEffect(() => {
-    if (!open) {
-      setPassword("");
-      setCode("");
-    }
-  }, [open]);
+  if (useChanged(open) && !open) {
+    setPassword("");
+    setCode("");
+  }
 
   return (
     <Dialog

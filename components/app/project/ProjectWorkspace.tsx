@@ -7,6 +7,8 @@ import { cx } from "@/lib/ui/cx";
 import { ChatHeader, type EnclaveState, type HeaderProject } from "@/components/app/chat/ChatView";
 import { Composer } from "@/components/app/Composer";
 import { ProjectPanel, type ProjectPanelProps } from "@/components/app/project/ProjectPanel";
+import { useChanged } from "@/components/kit/useChanged";
+import { saveDisplaySetting, useDisplaySetting } from "@/lib/ui/displaySetting";
 
 const HIDDEN_KEY = "karui-project-panel-hidden";
 const WIDTH_KEY = "karui-project-panel-width";
@@ -26,21 +28,10 @@ type ProjectPanelState = {
 };
 
 export function useProjectPanel(): ProjectPanelState {
-  const [hidden, setHidden] = React.useState(false);
+  const hidden = useDisplaySetting(HIDDEN_KEY) === "1";
   const [drawer, setDrawer] = React.useState(false);
 
-  React.useEffect(() => {
-    try {
-      setHidden(localStorage.getItem(HIDDEN_KEY) === "1");
-    } catch {}
-  }, []);
-
-  const persist = React.useCallback((nextHidden: boolean) => {
-    setHidden(nextHidden);
-    try {
-      localStorage.setItem(HIDDEN_KEY, nextHidden ? "1" : "0");
-    } catch {}
-  }, []);
+  const persist = (nextHidden: boolean) => saveDisplaySetting(HIDDEN_KEY, nextHidden ? "1" : "0");
 
   const desktop = () => window.matchMedia("(min-width: 768px)").matches;
 
@@ -68,7 +59,9 @@ export function ProjectWorkspace({
   const reduce = useReducedMotion();
   const { drawer, closeDrawer } = state;
   const rootRef = React.useRef<HTMLDivElement>(null);
-  const [width, setWidth] = React.useState(DEFAULT_WIDTH);
+  const savedWidth = Number(useDisplaySetting(WIDTH_KEY)) || DEFAULT_WIDTH;
+  const [draggedWidth, setDraggedWidth] = React.useState<number | null>(null);
+  const width = draggedWidth ?? Math.max(savedWidth, MIN_WIDTH);
   const [rootWidth, setRootWidth] = React.useState(Infinity);
   const [expanded, setExpanded] = React.useState(false);
   const [dragging, setDragging] = React.useState(false);
@@ -79,17 +72,8 @@ export function ProjectWorkspace({
   const following = settledWidth !== rootWidth;
   React.useEffect(() => setSettledWidth(rootWidth), [rootWidth]);
 
-  React.useEffect(() => {
-    try {
-      const saved = Number(localStorage.getItem(WIDTH_KEY));
-      if (saved) setWidth(Math.max(saved, MIN_WIDTH));
-    } catch {}
-  }, []);
-
   const editorOpen = !!panel.library.open;
-  React.useEffect(() => {
-    if (!editorOpen) setExpanded(false);
-  }, [editorOpen]);
+  if (useChanged(editorOpen) && !editorOpen) setExpanded(false);
 
   React.useEffect(() => {
     const root = rootRef.current;
@@ -102,16 +86,13 @@ export function ProjectWorkspace({
   }, []);
 
   const commit = (nextWidth: number) => {
-    const clamped = clampWidth(nextWidth);
     setExpanded(false);
-    setWidth(clamped);
-    try {
-      localStorage.setItem(WIDTH_KEY, String(clamped));
-    } catch {}
+    setDraggedWidth(null);
+    saveDisplaySetting(WIDTH_KEY, String(clampWidth(nextWidth)));
   };
 
   const startDrag = (e: React.PointerEvent<HTMLDivElement>) => {
-    // Without this the drag also selects text, and the browser cancels the pointer to drag that selection.
+    // Otherwise the drag selects text, and the browser cancels the pointer to drag that selection.
     e.preventDefault();
     const startX = e.clientX;
     const startWidth = shown;
@@ -122,10 +103,9 @@ export function ProjectWorkspace({
     let nextWidth = startWidth;
     const move = (event: PointerEvent) => {
       nextWidth = clampWidth(startWidth + (startX - event.clientX));
-      setWidth(nextWidth);
+      setDraggedWidth(nextWidth);
     };
-    // Fires after pointerup and pointercancel alike; a cancelled drag sends no pointerup and would leave the
-    // panel unclickable.
+    // Fires after a cancelled drag too, which sends no pointerup and would leave the page unclickable.
     const end = () => {
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("lostpointercapture", end);

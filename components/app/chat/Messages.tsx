@@ -16,6 +16,7 @@ import {
 } from "@/components/kit/icons";
 import { LogoMark } from "@/components/kit/Logo";
 import { Spinner } from "@/components/kit/Spinner";
+import { useCopied } from "@/components/kit/useCopied";
 import { type ArtifactType, codeLanguageOf } from "@/lib/artifacts/artifacts";
 import { cx } from "@/lib/ui/cx";
 import { composerCodeBlocks } from "@/lib/ui/composerCode";
@@ -144,7 +145,7 @@ function ActionButton({ label, onClick, children }: ActionButtonProps) {
 }
 
 function CopyButton({ text, html }: { text: string; html?: string }) {
-  const [done, setDone] = React.useState(false);
+  const [done, markCopied] = useCopied();
   return (
     <ActionButton
       label={done ? "Copied" : "Copy"}
@@ -160,8 +161,7 @@ function CopyButton({ text, html }: { text: string; html?: string }) {
           } else {
             await navigator.clipboard.writeText(text);
           }
-          setDone(true);
-          setTimeout(() => setDone(false), 1600);
+          markCopied();
         } catch {}
       }}
     >

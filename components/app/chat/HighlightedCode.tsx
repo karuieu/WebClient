@@ -51,8 +51,7 @@ const codeTheme: Record<string, React.CSSProperties> = {
   constant: number,
   inserted: { color: "var(--ok)" },
   deleted: { color: "var(--danger)" },
-  // As a theme key the class stays off the span, which would otherwise get Tailwind's `.table`
-  // (display: table).
+  // As a theme key the class stays off the span, where Tailwind's `.table` would set display: table.
   table: { display: "inline" },
 };
 

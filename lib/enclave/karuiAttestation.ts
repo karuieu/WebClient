@@ -14,11 +14,9 @@ import {
   unsignedInteger,
 } from "@/lib/enclave/der";
 
-// The app encrypts only to a key that the measured, published enclave code holds, so it checks the evidence
-// first. Our own server relays the evidence and cannot forge it: AMD's chip signs the report, AMD's keys
-// certify the chip, and the roots are in the caller's policy.
-// The checks are the ones the enclave repo's Go verifier makes (internal/attest, on Google's go-sev-guest),
-// held to the same vectors so the two cannot disagree.
+// The app encrypts only to a key the measured, published enclave code holds. Our server relays the evidence but
+// can't forge it: AMD's chip signs it, AMD's keys certify the chip, and the roots are the caller's. The
+// enclave's Go verifier shares these checks and test vectors.
 export type Evidence = { platform: string; document: string };
 
 export type AmdRoots = {
@@ -32,7 +30,7 @@ export type AttestationPolicy = {
   nonce: Uint8Array;
   measurements: Uint8Array[];
   roots: Record<string, AmdRoots>;
-  // AMD's revocation list for the generation (DER). AMD signs it, so whoever relays it cannot forge it.
+  // AMD's revocation list for the generation (DER). AMD signs it, so the relay cannot forge it.
   revocationList: (generation: string) => Promise<Uint8Array<ArrayBuffer>>;
   now: Date;
   // Accepts unsigned evidence of an enclave run outside a confidential VM. Development only.
@@ -272,8 +270,8 @@ async function assertChain(
   return ark;
 }
 
-// The list is AMD's word on which intermediate keys it has withdrawn. A list past its next update is refused:
-// whoever relays it could otherwise keep serving one from before a key was withdrawn.
+// AMD's list of withdrawn intermediate keys. A list past its next update is refused: the relay could
+// otherwise serve one from before a key was withdrawn.
 async function assertNotRevoked(
   der: Uint8Array<ArrayBuffer>,
   roots: AmdRoots,

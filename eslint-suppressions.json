@@ -1,0 +1,451 @@
+{
+  "app/(app)/artifacts/page.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "app/(app)/layout.tsx": {
+    "karui/no-react-effect": {
+      "count": 2
+    }
+  },
+  "app/(app)/new/page.tsx": {
+    "karui/no-react-effect": {
+      "count": 3
+    }
+  },
+  "app/(auth)/connectors/callback/page.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "app/(auth)/delete-account/page.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "app/(auth)/reset-password/page.tsx": {
+    "karui/no-react-effect": {
+      "count": 3
+    }
+  },
+  "app/(auth)/verify-email/page.tsx": {
+    "karui/no-react-effect": {
+      "count": 2
+    }
+  },
+  "app/(checkout)/upgrade/page.tsx": {
+    "karui/no-react-effect": {
+      "count": 3
+    },
+    "karui/no-timer": {
+      "count": 1
+    }
+  },
+  "app/error.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "app/global-error.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/SessionProvider.tsx": {
+    "karui/no-react-effect": {
+      "count": 4
+    }
+  },
+  "components/Toast.tsx": {
+    "karui/no-timer": {
+      "count": 1
+    }
+  },
+  "components/app/AppShell.tsx": {
+    "karui/no-react-effect": {
+      "count": 3
+    },
+    "karui/no-timer": {
+      "count": 2
+    }
+  },
+  "components/app/ArtifactsView.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/app/ChatsView.tsx": {
+    "karui/no-react-effect": {
+      "count": 3
+    }
+  },
+  "components/app/Composer.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/app/ComposerCommands.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/app/ComposerInput.tsx": {
+    "karui/no-react-effect": {
+      "count": 5
+    }
+  },
+  "components/app/GatewayConsentHost.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/app/ModelPicker.tsx": {
+    "karui/no-react-effect": {
+      "count": 2
+    }
+  },
+  "components/app/NewChatView.tsx": {
+    "karui/no-react-effect": {
+      "count": 2
+    }
+  },
+  "components/app/ProjectsView.tsx": {
+    "karui/no-react-effect": {
+      "count": 2
+    }
+  },
+  "components/app/SearchPalette.tsx": {
+    "karui/no-react-effect": {
+      "count": 2
+    },
+    "karui/no-timer": {
+      "count": 1
+    }
+  },
+  "components/app/Sidebar.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/app/ToolApprovalHost.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/app/artifacts/ArtifactGallery.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/app/chat/ArtifactPanel.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/app/chat/ChatView.tsx": {
+    "karui/no-react-effect": {
+      "count": 6
+    },
+    "karui/no-timer": {
+      "count": 1
+    }
+  },
+  "components/app/chat/EnclavePanel.tsx": {
+    "karui/no-react-effect": {
+      "count": 2
+    }
+  },
+  "components/app/chat/HighlightedCode.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/app/chat/NewestFirst.tsx": {
+    "karui/no-react-effect": {
+      "count": 2
+    },
+    "karui/no-timer": {
+      "count": 2
+    }
+  },
+  "components/app/chat/Photo.tsx": {
+    "karui/no-react-effect": {
+      "count": 2
+    }
+  },
+  "components/app/chat/Questions.tsx": {
+    "karui/no-react-effect": {
+      "count": 3
+    }
+  },
+  "components/app/chat/SideScroll.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/app/chat/Slides.tsx": {
+    "karui/no-react-effect": {
+      "count": 4
+    },
+    "karui/no-timer": {
+      "count": 1
+    }
+  },
+  "components/app/project/Library.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/app/project/ProjectPanel.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/app/project/ProjectWorkspace.tsx": {
+    "karui/no-react-effect": {
+      "count": 3
+    }
+  },
+  "components/app/settings/ConnectorsDiscover.tsx": {
+    "karui/no-timer": {
+      "count": 1
+    }
+  },
+  "components/app/settings/Memory.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/app/settings/SettingsFrame.tsx": {
+    "karui/no-react-effect": {
+      "count": 2
+    },
+    "karui/no-timer": {
+      "count": 1
+    }
+  },
+  "components/app/settings/Usage.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    },
+    "karui/no-timer": {
+      "count": 1
+    }
+  },
+  "components/auth/CaptchaCheckbox.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/auth/FormAlert.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/kit/CipherField.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    },
+    "karui/no-timer": {
+      "count": 2
+    }
+  },
+  "components/kit/Decrypt.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    },
+    "karui/no-timer": {
+      "count": 2
+    }
+  },
+  "components/kit/Dialog.tsx": {
+    "karui/no-react-effect": {
+      "count": 2
+    },
+    "karui/no-timer": {
+      "count": 1
+    }
+  },
+  "components/kit/InfoHint.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/kit/Menu.tsx": {
+    "karui/no-react-effect": {
+      "count": 2
+    },
+    "karui/no-timer": {
+      "count": 1
+    }
+  },
+  "components/kit/Segmented.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/kit/Sheet.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/kit/useMounted.ts": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/motion/effects.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/motion/interactive.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/motion/texts.tsx": {
+    "karui/no-react-effect": {
+      "count": 3
+    },
+    "karui/no-timer": {
+      "count": 3
+    }
+  },
+  "components/wired/ChatScreen.tsx": {
+    "karui/no-react-effect": {
+      "count": 12
+    }
+  },
+  "components/wired/ConfirmIdentityHost.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/wired/IncognitoChat.tsx": {
+    "karui/no-react-effect": {
+      "count": 2
+    }
+  },
+  "components/wired/MemoryBanner.tsx": {
+    "karui/no-react-effect": {
+      "count": 2
+    }
+  },
+  "components/wired/ProjectPages.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/wired/ProjectScreen.tsx": {
+    "karui/no-react-effect": {
+      "count": 2
+    }
+  },
+  "components/wired/ProjectSettingsHost.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/wired/SearchHost.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/wired/Settings.tsx": {
+    "karui/no-react-effect": {
+      "count": 8
+    }
+  },
+  "components/wired/WelcomeHost.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/wired/Workspace.tsx": {
+    "karui/no-react-effect": {
+      "count": 6
+    }
+  },
+  "components/wired/messageView.ts": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/wired/useArtifactMentions.ts": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/wired/useCardImages.ts": {
+    "karui/no-react-effect": {
+      "count": 2
+    }
+  },
+  "components/wired/useComposer.tsx": {
+    "karui/no-react-effect": {
+      "count": 4
+    }
+  },
+  "components/wired/useGoogleDocsExport.ts": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/wired/useLibrary.tsx": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "components/wired/useStartChat.ts": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "lib/artifacts/artifacts.ts": {
+    "karui/no-timer": {
+      "count": 1
+    }
+  },
+  "lib/chat/chatStream.ts": {
+    "karui/no-timer": {
+      "count": 1
+    }
+  },
+  "lib/connectors/mcpOAuth.ts": {
+    "karui/no-timer": {
+      "count": 1
+    }
+  },
+  "lib/connectors/mcpSandbox.ts": {
+    "karui/no-timer": {
+      "count": 1
+    }
+  },
+  "lib/core/patientJSON.ts": {
+    "karui/no-timer": {
+      "count": 1
+    }
+  },
+  "lib/ui/announcement.ts": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "lib/ui/tabTitle.ts": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "lib/ui/theme.ts": {
+    "karui/no-react-effect": {
+      "count": 1
+    }
+  },
+  "public/mcp-sandbox.js": {
+    "karui/no-timer": {
+      "count": 1
+    }
+  }
+}

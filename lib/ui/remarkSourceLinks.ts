@@ -7,12 +7,11 @@ export interface Source {
 
 const addressOf = (url: string): string => (URL.canParse(url) ? new URL(url).href : url);
 
-/** A list item that holds nothing but a link is an entry in a list of sources, not a citation. */
 function isListEntry(node: Nodes, parent: Nodes | undefined): boolean {
   return node.type === "paragraph" && parent?.type === "listItem" && node.children.length === 1;
 }
 
-/** Marks the links that cite a page the answer really used, so that a made-up address never looks like a source. */
+/** Marks links that cite a page the answer used, so a made-up address never looks like a source. */
 export function remarkSourceLinks(sources: Source[]): (node: Nodes) => void {
   const titles = new Map(sources.map(({ title, url }) => [addressOf(url), title]));
 

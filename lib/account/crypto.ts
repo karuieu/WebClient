@@ -4,8 +4,7 @@ const USER_AES_KEY_SIZE = 32;
 const PBKDF2_ITERATIONS = 600000;
 const USER_KEY_ENVELOPE_VERSION = 1;
 
-// Changing a password must re-wrap the same AES key: a plain password_hash change would leave the data sealed
-// under a forgotten password; the session key stays non-extractable.
+// A password change must re-wrap the same AES key, or the data stays sealed under the forgotten password.
 
 export function base64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   const binaryString = atob(base64);
@@ -143,7 +142,7 @@ export function importAESKey(rawKey: Uint8Array<ArrayBuffer>): Promise<CryptoKey
   return importRawKeyNonExtractable(rawKey);
 }
 
-// The envelope formats must match the backend's crypto.go, so either side can decrypt what the other wrote.
+// Envelope formats must match the backend, so either side can decrypt what the other wrote.
 
 export async function generateEncryptedAESKey(
   password: string,
@@ -206,7 +205,7 @@ export function photoAad(chatId: string, messageId: string, photoId: string): st
   return fieldAad("message-photo", chatId, messageId, photoId);
 }
 
-// Binds ciphertext to its place (aad), so a server-side move, role flip or copy fails to decrypt.
+// The aad binds ciphertext to its place, so one the server moves, copies or gives another role fails to decrypt.
 export async function encryptField(key: CryptoKey, plaintext: string, aad: string): Promise<string> {
   return seal(key, plaintext, aad);
 }

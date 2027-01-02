@@ -46,10 +46,7 @@ const browserStorageFiles = [
   // Display preferences: theme, dismissed announcement, panel visibility and widths, sidebar mode.
   "lib/ui/theme.ts",
   "lib/ui/announcement.ts",
-  "components/app/AppShell.tsx",
-  "components/app/sidebarHistory.ts",
-  "components/app/project/ProjectWorkspace.tsx",
-  "components/app/chat/ArtifactPanel.tsx",
+  "lib/ui/displaySetting.ts",
   // The signed-in profile (id, e-mail, names, plan): account data, not conversations.
   "lib/account/session.ts",
   // The connector list, encrypted with the account key before it is written.
@@ -64,6 +61,30 @@ const LAYER_MESSAGE =
 
 const HEADER_MESSAGE =
   "A file starts with its code. Say why next to the line it concerns, or not at all.";
+
+const EFFECT_MESSAGE =
+  "No new effects. Compute the value while rendering, react to a click in its handler, reset state with a key or " +
+  "useChanged, and subscribe with useSyncExternalStore. When an effect really has to keep something outside React " +
+  "in step, raise its count in eslint-suppressions.json and say why in the commit.";
+
+const TIMER_MESSAGE =
+  "No new timers. Wait for the event itself; for a label that says Copied for a moment use useCopied. When only " +
+  "time can tell, raise the count in eslint-suppressions.json and say why in the commit.";
+
+function banned(selector, message) {
+  return {
+    meta: { type: "problem", schema: [] },
+    create: (context) => ({ [selector]: (node) => context.report({ node, message }) }),
+  };
+}
+
+const noReactEffect = banned(
+  "CallExpression:matches([callee.name=/^use(Layout|Insertion)?Effect$/], [callee.property.name=/^use(Layout|Insertion)?Effect$/])",
+  EFFECT_MESSAGE
+);
+
+const TIMERS = "/^(setTimeout|setInterval|requestAnimationFrame|requestIdleCallback)$/";
+const noTimer = banned(`CallExpression:matches([callee.name=${TIMERS}], [callee.property.name=${TIMERS}])`, TIMER_MESSAGE);
 
 const fileStartsWithCode = {
   meta: { type: "suggestion", schema: [] },
@@ -136,9 +157,28 @@ const config = [
     },
   },
   {
+    files: ["**/*.{ts,tsx,mts,cts,js,jsx,mjs}"],
+    plugins: {
+      karui: {
+        rules: {
+          "file-starts-with-code": fileStartsWithCode,
+          "no-react-effect": noReactEffect,
+          "no-timer": noTimer,
+        },
+      },
+    },
+    rules: {
+      "karui/no-react-effect": "error",
+      "karui/no-timer": "error",
+    },
+  },
+  {
     files: ["app/**/*.{ts,tsx}", "components/**/*.{ts,tsx}", "lib/**/*.{ts,tsx}"],
-    plugins: { karui: { rules: { "file-starts-with-code": fileStartsWithCode } } },
     rules: { "karui/file-starts-with-code": "error" },
+  },
+  {
+    files: ["components/kit/useCopied.ts", "components/auth/useAuthControls.ts"],
+    rules: { "karui/no-timer": "off" },
   },
   {
     files: browserStorageFiles,

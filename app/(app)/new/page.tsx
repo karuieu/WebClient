@@ -48,9 +48,7 @@ function NewChat(): React.JSX.Element {
   const { starting, start } = useStartChat();
   textRef.current = composer.message;
 
-  useEffect(() => {
-    if (!incognito) setIncognitoFirst(null);
-  }, [incognito]);
+  if (!incognito && incognitoFirst) setIncognitoFirst(null);
 
   useEffect(() => registerDraftRescue(() => textRef.current), []);
   const setComposerText = composer.setText;

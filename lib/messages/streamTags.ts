@@ -110,7 +110,7 @@ const PARTIAL_CALL = new RegExp(
   "g",
 );
 
-// How much of the end is the start of a connector tag, when it is more than ordinary text would be.
+// Characters at the end of the text that may start a connector tag.
 function connectorTagTail(text: string): number {
   const tags = [
     ["<connector_call>", "<connector_"],

@@ -8,8 +8,7 @@ import { requireAesKey } from "@/lib/account/session";
 // This module must not import ./chat (chat.ts imports it).
 
 export const SKILL_LIMITS = { name: 64, description: 200, content: 12_000 } as const;
-// Counted in the browser only: the chat model reads the whole index on every message and the user's own plan
-// pays for it.
+// Counted only in the browser: the model reads the whole index on every message, paid from the user's plan.
 export const SKILL_COUNT_LIMIT = { free: 10, pro: 100 } as const;
 
 export interface Skill {
@@ -201,7 +200,7 @@ async function karuiSkillsForChat(): Promise<SkillForChat[]> {
     .map(({ id, name, description, content }) => ({ id, name, description, content, source: "karui" }));
 }
 
-/** Skills a chat may use: enabled user and Karui skills; explicit picks require a successful load. */
+/** Explicit picks require a successful load. */
 export async function getSkillsForChat(
   allowedIds?: AllowedSkillIds,
   mode: "optional" | "required" = "optional",
@@ -265,7 +264,7 @@ function draftOf(rawAttrs: string, inner: string): SkillDraft {
   };
 }
 
-/** Skills the model wrote in its answer; run on the answer alone so drafted skills stay hidden. */
+/** Run on the answer alone, so drafted skills stay hidden. */
 export function parseSkillDrafts(answer: string): { drafts: SkillDraft[]; text: string } {
   const drafts: SkillDraft[] = [];
   let text = answer.replace(SKILL_BLOCK, (_, rawAttrs: string, inner: string) => {

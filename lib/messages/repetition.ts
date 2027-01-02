@@ -21,7 +21,7 @@ export function findLoopCut(text: string): number {
   return -1;
 }
 
-// How long the rest of the stream is still read after a repetition cut; an answer that hasn't ended by then is refused.
+// The rest of the stream is read this long after a repetition cut; an answer not ended by then is refused.
 export const DRAIN_LIMIT_MS = 30_000;
 
 export function createLoopGuard(): (text: string) => number {

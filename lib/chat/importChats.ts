@@ -17,7 +17,6 @@ import { packMessageContent } from "@/lib/messages/vision";
 export type SkipReason = "unreadable" | "empty" | "tooLarge";
 
 export type ImportProgress = {
-  /** How much of the file is read. */
   percent: number;
   imported: number;
   alreadyHere: number;
